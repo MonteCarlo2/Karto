@@ -97,7 +97,7 @@ export const BETTER_WHEN: Record<CriteriaMetric, "up" | "down" | null> = {
 
 export type Criterion = { metric: CriteriaMetric; op: ">=" | "<="; value: number };
 
-export type PriceAction = { type: "price"; direction: "lower" | "raise"; stepPercent: 1 | 2 | 3; reason: string };
+export type PriceAction = { type: "price"; direction: "lower" | "raise"; stepPercent: 1 | 2 | 3 | 5; reason: string };
 
 /** Допустимые ступени изменения ставки в рекламе, %. Программа считает новую ставку и проверяет её (минимум WB, рост не больше чем в 3 раза). */
 export const BID_STEPS = [5, 10, 15, 20] as const;
@@ -105,7 +105,7 @@ export type AdsPauseAction = { type: "ads_pause"; campaignId: string; reason: st
 export type AdsResumeAction = { type: "ads_resume"; campaignId: string; reason: string };
 export type AdsBidAction = { type: "ads_bid"; campaignId: string; direction: "lower" | "raise"; stepPercent: 5 | 10 | 15 | 20; reason: string };
 /** Тестовая кампания по товару: создаётся без запуска и без списания денег. */
-export type AdsCreateTestAction = { type: "ads_create_test"; reason: string };
+export type AdsCreateTestAction = { type: "ads_create_test"; reason: string; /** Предел расхода пробы без заказа, ₽. */ capRub?: number };
 
 /** Убрать товар из рекламной кампании или вернуть/добавить его в другую кампанию магазина (кампании берутся только из данных кабинета). */
 export type AdsRemoveNmAction = { type: "ads_remove_nm"; campaignId: string; reason: string };
@@ -265,8 +265,8 @@ export function parsePlanAction(raw: unknown, ctx: ParseContext): PlanAction | n
   const promoId = typeof a.promoId === "string" ? a.promoId : typeof a.promoId === "number" ? String(a.promoId) : "";
   if (a.type === "price") {
     const step = Number(a.stepPercent);
-    if ((a.direction !== "lower" && a.direction !== "raise") || ![1, 2, 3].includes(step)) return null;
-    return { type: "price", direction: a.direction, stepPercent: step as 1 | 2 | 3, reason };
+    if ((a.direction !== "lower" && a.direction !== "raise") || ![1, 2, 3, 5].includes(step)) return null;
+    return { type: "price", direction: a.direction, stepPercent: step as 1 | 2 | 3 | 5, reason };
   }
   if (a.type === "characteristics_edit" && Array.isArray(a.changes) && ctx.charcs) {
     const seen = new Set<number>();

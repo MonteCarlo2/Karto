@@ -210,6 +210,9 @@ export type TaskFact = {
   unitSaleNoDeliveries: boolean;
   /** D, R, d, r, b за 90 дней (разложение логистики на 1 продажу). */
   unitSaleD: number | null;
+  /** Расходы на продажу взяты из свежего окна отчёта: дней и продаж. */
+  expensesDays?: number | null;
+  expensesSales?: number | null;
   unitSaleR: number | null;
   unitSaleDeliveryUnit: number | null;
   unitSaleReturnUnit: number | null;

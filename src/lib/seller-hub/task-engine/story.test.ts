@@ -41,7 +41,7 @@ describe("taskStory: факт, причина, действие", () => {
     assert.match(story.fact, /Цена 1\s688 ₽ не покрывает расходы/);
     assert.match(story.fact, /теряете 164 ₽/);
     assert.match(story.cause ?? "", /комиссия WB, логистика и закупка \(900 ₽\)/);
-    assert.equal(story.action, "Поставьте цену не ниже 1 942 ₽.".replace(" ", " "));
+    assert.match(story.action ?? "", /шагами по 5%.*1\s?772.*около 1\s?942/);
   });
 
   it("без безубыточной цены не обещает цену", () => {

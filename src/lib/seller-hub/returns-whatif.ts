@@ -48,13 +48,15 @@ export function buildReturnsWhatIf(input: {
     const cost = item.costPrice ?? null;
     if (price == null || !(price > 0) || cost == null || !(cost > 0)) continue;
     const args = { paidStorage: input.paidStorage, nmId, costPerUnit: cost, taxRatePercent: null, currentPrice: price, stockFbo: item.stockFbo ?? null };
-    const now = productUnitSaleEconomics({ realization, ...args });
-    if (!now || now.u == null) continue;
+    // «Сейчас» — та же цифра, что в товарах и задачах; эффект возвратов считаем по доставкам и прибавляем к ней.
+    const shown = productUnitSaleEconomics({ realization, ...args });
+    const now = productUnitSaleEconomics({ realization, ...args, modelOnly: true });
+    if (!now || now.u == null || !shown || shown.u == null) continue;
     const hypothetical: SellerRealizationSnapshot = {
       ...realization,
       delivery90: { ...realization.delivery90, [nmId]: { ...d, R: d.R * WHATIF_FACTOR, returnCost: d.returnCost * WHATIF_FACTOR } },
     };
-    const next = productUnitSaleEconomics({ realization: hypothetical, ...args });
+    const next = productUnitSaleEconomics({ realization: hypothetical, ...args, modelOnly: true });
     if (!next || next.u == null) continue;
     const salesPerMonth = (Math.max(0, d.netSalesQty) / 90) * 30;
     const gain = (next.u - now.u) * salesPerMonth;
@@ -65,8 +67,8 @@ export function buildReturnsWhatIf(input: {
       deliveries90: d.D,
       returns90: d.R,
       returnRate: d.R / d.D,
-      profitNow: Math.round(now.u * 100) / 100,
-      profitWhatIf: Math.round(next.u * 100) / 100,
+      profitNow: Math.round(shown.u * 100) / 100,
+      profitWhatIf: Math.round((shown.u + (next.u - now.u)) * 100) / 100,
       salesPerMonth: Math.round(salesPerMonth * 10) / 10,
       gainPerMonth: Math.round(gain),
     });

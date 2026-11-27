@@ -15,6 +15,8 @@ export type MarginSource = "sku" | "account";
 export type ProductTone = "ok" | "warn" | "danger" | "muted";
 
 export type ProductMarginBreakdown = {
+  /** Удержания, логистика и приёмка взяты из свежего окна отчёта. */
+  fresh?: { days: number; sales: number };
   p: number;
   k: number;
   l: number;
@@ -314,6 +316,7 @@ export function saleMargin(input: {
           rReturn: unitSale.r,
           b: unitSale.b,
           D: unitSale.D,
+          fresh: unitSale.fresh,
           s: unitSale.s,
           a: unitSale.a,
           c: 0,
@@ -358,6 +361,7 @@ export function saleMargin(input: {
         rReturn: unitSale.r,
         b: unitSale.b,
         D: unitSale.D,
+        fresh: unitSale.fresh,
         s: unitSale.s,
         a: unitSale.a,
         c: input.cost,
@@ -1490,9 +1494,9 @@ const READOUT_COPY: Record<ReadoutSectionId, { title: string; about: string; met
   },
   margin: {
     title: "Маржа на 1 продажу",
-    about: "Сколько остаётся с одной продажи после логистики по доставкам за 90 дней, удержаний WB и вашей закупки. Факт за 28 дней — отдельно в рублях, без процента.",
+    about: "Сколько остаётся с одной продажи после удержаний WB, логистики и вашей закупки. Расходы берутся из самого свежего периода отчёта WB, где набралось хотя бы 5 продаж. Факт за 28 дней — отдельно в рублях, без процента.",
     method:
-      "Логистика на 1 продажу из D/R доставок за 90 дней: l = d/b + r·(1−b)/b + прочая/(D−R), выкуп b сглажен с магазином. Удержания k = (S−Pay)/S. u = p·(1−k) − l − s − a − c − налог. Маржа m = u/p. Факт окна 28 дней: начислено, логистика, хранение, приёмка, себестоимость, итог — только рубли.",
+      "Берём самый короткий из периодов 7, 14, 28, 60, 90 дней, где не меньше 5 продаж: удержания k = (S−Pay)/S, логистика и приёмка = сумма за период / продажи. Если продаж меньше, логистика считается по доставкам за 90 дней: l = d/b + r·(1−b)/b + прочая/(D−R). u = p·(1−k) − l − s − a − c − налог. Маржа m = u/p. Факт окна 28 дней: начислено, логистика, хранение, приёмка, себестоимость, итог — только рубли.",
   },
   capital: {
     title: "Зависший капитал",
@@ -1627,11 +1631,11 @@ function buildReadout(args: {
       role: "line",
     });
     marginReceipt.push({ label: "Логистика на 1 продажу", value: signedRub(-bd.l), role: "line" });
-    marginReceipt.push({
-      label: "· доставка / обратная / выкуп",
-      value: `${rub(bd.d)} / ${rub(bd.rReturn)} / ${oneDecimal(bd.b * 100)}% · ${bd.D.toLocaleString("ru-RU")} дост. за 90 дн.`,
-      role: "line",
-    });
+    marginReceipt.push(
+      bd.fresh
+        ? { label: "· по отчёту WB", value: `за ${bd.fresh.days} дн., продаж: ${bd.fresh.sales}`, role: "line" }
+        : { label: "· доставка / обратная / выкуп", value: `${rub(bd.d)} / ${rub(bd.rReturn)} / ${oneDecimal(bd.b * 100)}% · ${bd.D.toLocaleString("ru-RU")} дост. за 90 дн.`, role: "line" },
+    );
     if (bd.s != null) marginReceipt.push({ label: "Хранение", value: signedRub(-bd.s), role: "line" });
     else if (bd.storageExcluded) marginReceipt.push({ label: "Хранение", value: "нет данных", role: "warn" });
     marginReceipt.push({ label: "Приёмка", value: signedRub(-bd.a), role: "line" });
@@ -1733,7 +1737,9 @@ function buildReadout(args: {
           : args.marginGap === "no-cost"
             ? "Себестоимость не введена — процент маржи на 1 продажу без закупки не показываем."
             : bd
-              ? `Маржа на 1 продажу по ${bd.D.toLocaleString("ru-RU")} доставкам за 90 дней.`
+              ? bd.fresh
+                ? `Маржа на 1 продажу: расходы из отчёта WB за ${bd.fresh.days} дн. (продаж: ${bd.fresh.sales}).`
+                : `Маржа на 1 продажу по ${bd.D.toLocaleString("ru-RU")} доставкам за 90 дней.`
               : args.kept
                 ? `Доля, которую WB оставил, ${shareText(args.kept.rate)}. ${args.kept.source === "sku" ? "Она из продаж этого артикула." : "У артикула продаж не было, доля взята по всему кабинету."}`
                 : "Долю списаний приложить не к чему.",

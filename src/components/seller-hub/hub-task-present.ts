@@ -260,6 +260,8 @@ const EVIDENCE_FIELDS: Array<{ key: string; label: string; format: EvidenceForma
   { key: "pace_period", label: "Период темпа", format: "text" },
 ];
 
+const asShare = (key: string, value: number | string): number | string => ((key === "buyout_percent" || key === "shop_buyout_percent") && typeof value === "number" && value > 0 && value <= 1 ? value * 100 : value);
+
 function formatEvidence(format: EvidenceFormat, value: number | string | boolean): string | null {
   if (typeof value === "boolean") return value ? "Да" : null;
   if (typeof value === "string") {
@@ -303,7 +305,7 @@ export function evidenceText(evidence: TaskEvidence, key: string): string | null
   if (!field) return null;
   const raw = evidence[key];
   if (raw == null || typeof raw === "boolean") return null;
-  return formatEvidence(field.format, raw);
+  return formatEvidence(field.format, asShare(field.key, raw));
 }
 
 export function evidenceRows(evidence: TaskEvidence): EvidenceRow[] {
@@ -311,7 +313,7 @@ export function evidenceRows(evidence: TaskEvidence): EvidenceRow[] {
   for (const field of EVIDENCE_FIELDS) {
     const raw = evidence[field.key];
     if (raw == null || typeof raw === "boolean") continue;
-    const value = formatEvidence(field.format, raw);
+    const value = formatEvidence(field.format, asShare(field.key, raw));
     if (!value) continue;
     rows.push({ label: field.label, value });
   }

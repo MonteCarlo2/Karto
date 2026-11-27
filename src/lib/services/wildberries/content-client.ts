@@ -586,6 +586,12 @@ async function attachCategoryCharcs(
   }
 
   const fetchNow = toFetch.slice(0, CHARC_FETCH_BUDGET);
+  // Не удалось или не успели обновить список: берём прежний. Без него оценка карточки считается иначе и скачет,
+  // а задачи по карточкам закрываются и тут же открываются снова.
+  for (const subjectId of toFetch) {
+    const stale = categoryCharcMemory.get(subjectId);
+    if (stale) applyCharcEntry(items, subjectId, stale);
+  }
   let pending = toFetch.length - fetchNow.length;
   for (const subjectId of fetchNow) {
     try {
@@ -880,6 +886,34 @@ async function fetchSellerWarehouses(token: string): Promise<WbWarehouse[]> {
   return payload?.data ?? [];
 }
 
+/**
+ * Остатки одной пачки. Сбой нельзя пропускать молча: непрочитанная пачка выглядела как «товар закончился»
+ * и порождала ложные критические задачи. Временные сбои повторяем, при неудаче вся загрузка остатков склада — ошибка.
+ */
+async function fetchFbsBatch(token: string, warehouseId: number, body: { chrtIds: number[] } | { skus: string[] }) {
+  for (let attempt = 1; ; attempt += 1) {
+    await throttle(marketplaceThrottle, MARKETPLACE_MIN_INTERVAL_MS);
+    const res = await wbFetch(token, `${MARKETPLACE_BASE}/api/v3/stocks/${warehouseId}`, { method: "POST", body });
+    if (res.ok) return res;
+    const temporary = res.status === 429 || res.status >= 500;
+    if (!temporary || attempt >= 3) throw new WildberriesApiError(`Остатки склада продавца не прочитались: WB вернул ${res.status}`, res.status);
+    await new Promise((resolve) => setTimeout(resolve, 2000 * attempt));
+  }
+}
+
+/** Остаток товара, когда склад продавца не прочитался: неизвестен (null), а не только склады WB. */
+export function applyStockToItem(item: SellerCatalogItem, fbo: number | null, fbs: number | null, fbsUnknown = false) {
+  item.stockFbo = fbo;
+  item.stockFbs = fbs;
+  if (fbsUnknown) {
+    item.totalStock = null;
+    return;
+  }
+  if (fbo != null || fbs != null) {
+    item.totalStock = (fbo ?? 0) + (fbs ?? 0);
+  }
+}
+
 async function fetchFbsStocksForWarehouse(
   token: string,
   warehouseId: number,
@@ -891,14 +925,7 @@ async function fetchFbsStocksForWarehouse(
   if (keys.chrtIds.length > 0) {
     for (let i = 0; i < keys.chrtIds.length; i += FBS_SKU_BATCH) {
       const batch = keys.chrtIds.slice(i, i + FBS_SKU_BATCH);
-      await throttle(marketplaceThrottle, MARKETPLACE_MIN_INTERVAL_MS);
-
-      const res = await wbFetch(token, `${MARKETPLACE_BASE}/api/v3/stocks/${warehouseId}`, {
-        method: "POST",
-        body: { chrtIds: batch },
-      });
-
-      if (!res.ok) continue;
+      const res = await fetchFbsBatch(token, warehouseId, { chrtIds: batch });
 
       const payload = parseJson<{
         stocks?: Array<{ chrtId?: number; sku?: string; amount?: number; quantity?: number }>;
@@ -916,14 +943,7 @@ async function fetchFbsStocksForWarehouse(
 
   for (let i = 0; i < keys.skus.length; i += FBS_SKU_BATCH) {
     const batch = keys.skus.slice(i, i + FBS_SKU_BATCH);
-    await throttle(marketplaceThrottle, MARKETPLACE_MIN_INTERVAL_MS);
-
-    const res = await wbFetch(token, `${MARKETPLACE_BASE}/api/v3/stocks/${warehouseId}`, {
-      method: "POST",
-      body: { skus: batch },
-    });
-
-    if (!res.ok) continue;
+    const res = await fetchFbsBatch(token, warehouseId, { skus: batch });
 
     const payload = parseJson<{
       stocks?: Array<{ sku?: string; amount?: number; quantity?: number }>;
@@ -1337,14 +1357,6 @@ async function attachParticipantsFromPublicCards(
   }
 }
 
-function applyStockToItem(item: SellerCatalogItem, fbo: number | null, fbs: number | null) {
-  item.stockFbo = fbo;
-  item.stockFbs = fbs;
-  if (fbo != null || fbs != null) {
-    item.totalStock = (fbo ?? 0) + (fbs ?? 0);
-  }
-}
-
 /* ------------------------------------------------------------------ */
 /* Публичное API                                                       */
 /* ------------------------------------------------------------------ */
@@ -1506,11 +1518,17 @@ export async function syncWildberriesCatalog(
     );
   }
 
+  // Нет права на категорию «Маркетплейс» — значит своих складов мы не видим вовсе. Любой другой сбой: остаток неизвестен.
+  const fbsUnknown =
+    fbsResult.status === "rejected" &&
+    !(fbsResult.reason instanceof WildberriesApiError && (fbsResult.reason.status === 401 || fbsResult.reason.status === 403));
+
   let fbsMap = new Map<number, number>();
   if (fbsResult.status === "fulfilled") {
     fbsMap = fbsResult.value;
     if (fbsMap.size > 0) scopes.stocks = true;
-  } else if (fboMap.size === 0) {
+  } else if (fbsUnknown || fboMap.size === 0) {
+    if (fbsUnknown) scopes.stocks = false;
     warnings.push(
       fbsResult.reason instanceof Error
         ? fbsResult.reason.message
@@ -1523,7 +1541,7 @@ export async function syncWildberriesCatalog(
     if (!Number.isFinite(nmId)) continue;
     const fbo = fboMap.has(nmId) ? fboMap.get(nmId)! : fboMap.size > 0 ? 0 : null;
     const fbs = fbsMap.has(nmId) ? fbsMap.get(nmId)! : fbsMap.size > 0 ? 0 : null;
-    applyStockToItem(item, fbo, fbs);
+    applyStockToItem(item, fbo, fbs, fbsUnknown);
   }
 
   let promotions: SellerPromotionRow[] = [];

@@ -1,6 +1,6 @@
 import { timingSafeEqual } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
-import { runAutopayForUser, usersWithAutopay } from "@/lib/seller-hub/ads-autopilot";
+import { runAutopayForUser, runSpendGuardForUser, usersWithAutopay, usersWithSpendGuard } from "@/lib/seller-hub/ads-autopilot";
 
 export const maxDuration = 120;
 
@@ -31,9 +31,12 @@ export async function POST(request: NextRequest) {
   const users = await usersWithAutopay();
   const results = [];
   for (const userId of users) results.push(await runAutopayForUser(userId, dry));
+  const guards = [];
+  for (const userId of await usersWithSpendGuard()) guards.push(await runSpendGuardForUser(userId, dry));
   return NextResponse.json({
     ok: true,
     dry,
+    spendGuards: guards.map((r) => ({ paused: r.paused.length, skipped: r.skipped, error: r.error ?? null })),
     users: results.map((r) => ({ decisions: r.decisions.length, executed: r.executed.length, skipped: r.skipped, error: r.error ?? null })),
   });
 }

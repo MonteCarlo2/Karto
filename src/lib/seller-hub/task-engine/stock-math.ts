@@ -237,7 +237,7 @@ export function availableStock(input: {
     onHand,
     fromClient,
     toClientExpectedReturn: expectedReturn,
-    composition: `остаток ${onHand} + от клиента ${fromClient} + ожидаемый возврат ${Math.round(expectedReturn * 10) / 10}`,
+    composition: `остаток ${onHand} + от клиента ${fromClient} + ожидаемый возврат ${(Math.round(expectedReturn * 10) / 10).toLocaleString("ru-RU")}`,
     cautious: false,
   };
 }

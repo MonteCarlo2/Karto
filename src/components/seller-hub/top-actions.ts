@@ -447,7 +447,7 @@ export function topActionEffect(task: Pick<SellerTask, "type" | "evidence">): st
     case "TASK_SALES_DROP":
       return "Продажи товара снизились относительно предыдущего периода.";
     case "TASK_CONVERSION_DROP":
-      return "При тех же переходах в корзину или заказ стали класть реже.";
+      return "Переходов столько же, а до корзины или заказа доходят реже.";
     case "TASK_LOW_TRAFFIC":
       return "Переходов в карточку стало меньше, конверсия почти не изменилась.";
     case "TASK_SALES_GROWTH":

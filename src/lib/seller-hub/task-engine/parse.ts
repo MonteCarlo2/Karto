@@ -236,6 +236,8 @@ export function parseTaskReconcileBody(body: unknown): TaskReconcileBody | null 
         marginBeforeCostP: int(row.marginBeforeCostP),
         unitSaleNoDeliveries: row.unitSaleNoDeliveries === true,
         unitSaleD: num(row.unitSaleD),
+        expensesDays: num(row.expensesDays),
+        expensesSales: num(row.expensesSales),
         unitSaleR: num(row.unitSaleR),
         unitSaleDeliveryUnit: num(row.unitSaleDeliveryUnit),
         unitSaleReturnUnit: num(row.unitSaleReturnUnit),

@@ -46,6 +46,7 @@ import {
   type ShopBuyoutContext,
 } from "./stock-math";
 import { unitSaleMoneyAtRisk } from "@/lib/seller-hub/unit-sale-economics";
+import { raisePriceAdvice } from "@/lib/seller-hub/fresh-expenses";
 import type { StoreTaskFacts, TaskBaseline, TaskDraft, TaskEventRef, TaskFact } from "./types";
 
 export { buildStoreMoneyContext };
@@ -590,7 +591,7 @@ export function ruleLowStock(
     severityFloor: level,
     severityCeiling: level,
     title: "Запас скоро закончится",
-    description: `${fact.title}: доступный запас ${pieces(stock.available)} (${stock.composition}), ≈ ${Math.round(cover * 10) / 10} дн. при спросе ${Math.round(demand.demandPerDay * 100) / 100} шт./день.`,
+    description: `${fact.title}: доступный запас ${pieces(stock.available)} (${stock.composition}), ≈ ${(Math.round(cover * 10) / 10).toLocaleString("ru-RU")} дн. при спросе ${(Math.round(demand.demandPerDay * 100) / 100).toLocaleString("ru-RU")} шт./день.`,
     reason: critical
       ? `Дней запаса (${Math.round(cover * 10) / 10}) меньше срока поставки ${L} дн. — поставка уже не успеет.`
       : `Запас ниже точки заказа: спрос × (${L}+${review}) + страховой ${Math.round(safety * 10) / 10}.`,
@@ -652,6 +653,8 @@ export function ruleExcessStock(
   const storage = productStorageMoney(fact, excess);
   const moneyRounded =
     storage.moneyAtRiskRub == null ? null : Math.round(storage.moneyAtRiskRub * 10) / 10;
+  // Пара лишних штук с копеечным хранением — не задача, а шум в списке.
+  if (excess < 5 && moneyRounded != null && moneyRounded < 100) return null;
   let decision = severityFromMoney({
     moneyAtRiskRub: moneyRounded,
     store,
@@ -688,7 +691,7 @@ export function ruleExcessStock(
   const excessRounded = Math.round(excess * 10) / 10;
   const coverLine =
     months != null
-      ? `Запаса хватит примерно на ${months.toLocaleString("ru-RU")} мес. продаж (продаётся ${burnRounded.toLocaleString("ru-RU")} шт. в день с учётом возвратов). Лишних примерно ${pieces(excessRounded)}.`
+      ? `запаса хватит ${months > 24 ? "больше чем на два года" : `примерно на ${months.toLocaleString("ru-RU")} мес.`} продаж (продаётся ${burnRounded.toLocaleString("ru-RU")} шт. в день с учётом возвратов). Лишних примерно ${pieces(excessRounded)}.`
       : `Лишних примерно ${pieces(excessRounded)} сверх ${thresholds.excessCoverDays} дн. чистого расхода (${burnRounded.toLocaleString("ru-RU")} шт./день).`;
   const storageLine =
     storage.basis === "seller_warehouse"
@@ -771,8 +774,10 @@ export function ruleExcessStock(
     },
     recommendation:
       storage.basis === "seller_warehouse"
-        ? "Товар на вашем складе: риск — замороженные деньги, не плата WB за хранение. Проверьте пополнение и сезонность."
-        : "Проверьте пополнение и сезонность: скидку из излишка само по себе не следует. Хранение лишнего — реальные деньги WB.",
+        ? "Товар на вашем складе: плата WB за хранение не идёт, но деньги заморожены. Не заказывайте новую поставку, пока лишнее не разойдётся."
+        : moneyRounded != null && moneyRounded > 0
+          ? "Не заказывайте новую поставку, пока лишнее не разойдётся: за его хранение платите вы. Сезонный запас можно оставить."
+          : "Не заказывайте новую поставку, пока лишнее не разойдётся. Сезонный запас можно оставить.",
     actionType: "OPEN_STOCKS",
     businessImpactType: "CAPITAL_RELEASE",
     eventKind: null,
@@ -1023,7 +1028,7 @@ export function ruleNoSales(
     severityFloor: decision.severity,
     severityCeiling: decision.severity,
     title: "Товар не продаётся",
-    description: `${fact.title}: остаток ${pieces(onHand)}, ${formatOrders(0)} за 56 дней (оба окна воронки). ${diagnosis.text}.${storageLine}${frozenLine}${wbLine}${presenceCaveat} Если вы запаслись под сезон, это может быть нормально.${contentLevers}`,
+    description: `${fact.title}: остаток ${pieces(onHand)}, ${formatOrders(0)} за 56 дней. ${diagnosis.text}.${storageLine}${frozenLine}${wbLine}${presenceCaveat} Если вы запаслись под сезон, это может быть нормально.${contentLevers}`,
     reason: `Возраст карточки ${age} дн. Воронка загружена. Рычаги: ${diagnosis.levers}.`,
     evidence: {
       stock: onHand,
@@ -1198,6 +1203,9 @@ function moneyAtRiskFromUnit(fact: TaskFact, unitLoss: number): number {
 }
 
 function logisticsBreakdown(fact: TaskFact): string | null {
+  if (fact.logisticsPerUnit != null && fact.expensesDays != null && fact.expensesSales != null) {
+    return `логистика на 1 продажу ${rub(fact.logisticsPerUnit)} (по отчёту WB за ${fact.expensesDays} дн., продаж: ${fact.expensesSales})`;
+  }
   if (
     fact.logisticsPerUnit == null ||
     fact.unitSaleDeliveryUnit == null ||
@@ -1350,7 +1358,7 @@ export function ruleNegativeMargin(
     },
     recommendation:
       fact.breakEvenPrice != null
-        ? `Поставьте цену не ниже ${rub(fact.breakEvenPrice)}.`
+        ? raisePriceAdvice(fact.promoPrice, fact.breakEvenPrice)
         : "Пересмотрите цену или себестоимость: при текущих удержаниях WB выйти в плюс ценой нельзя.",
     actionType: "OPEN_PRICE_EDITOR",
     businessImpactType: "PROFIT_PROTECTION",
@@ -1382,7 +1390,10 @@ export function ruleMarginNearZero(fact: TaskFact): TaskDraft | null {
       price: fact.promoPrice,
       cost: fact.cost,
     },
-    recommendation: "Следите за следующим отчётом: если убыток углубится ниже −2%, поднимите цену.",
+    recommendation:
+      m < 0 && fact.breakEvenPrice != null && fact.breakEvenPrice > fact.promoPrice
+        ? raisePriceAdvice(fact.promoPrice, fact.breakEvenPrice)
+        : "Пока цену не меняйте: следите за следующим отчётом.",
     actionType: "OPEN_PRICE_EDITOR",
     businessImpactType: "PROFIT_PROTECTION",
     eventKind: null,
@@ -1477,6 +1488,8 @@ export function ruleMarginDeterioration(
   const m1 = fact.priorMarginPercent / 100;
   if (m1 - m2 < thresholds.marginDropPoints / 100) return null;
   if (m2 <= -0.02) return null; // ведёт убыточная
+  // По свежим расходам товар уже в минусе: об этом говорит задача об убыточной цене, вторая с другими цифрами путает.
+  if (fact.marginPercent != null && fact.marginPercent < 0) return null;
   const u2 = fact.unitSaleWindowMarginRub;
   const u1 = fact.priorMarginWindowU;
   if (u2 >= u1) return null;
@@ -1502,7 +1515,7 @@ export function ruleMarginDeterioration(
     severityFloor: "opportunity",
     severityCeiling: "important",
     title: "Маржа ухудшилась",
-    description: `${fact.title}: маржа на 1 продажу упала с ${marginPct(fact.priorMarginPercent)} до ${marginPct(fact.unitSaleWindowMarginPercent)} (Δ ${dropPts.toLocaleString("ru-RU")} п.п.) при одном выкупе b за 90 дней. На 1 продажу прибыль изменилась на ${rub(du)}. Изменения себестоимости не отслеживаются.`,
+    description: `${fact.title}: маржа на 1 продажу упала с ${marginPct(fact.priorMarginPercent)} до ${marginPct(fact.unitSaleWindowMarginPercent)} (Δ ${dropPts.toLocaleString("ru-RU")} п.п.). На 1 продажу прибыль изменилась на ${rub(du)}. Изменения себестоимости не отслеживаются.`,
     reason: `Падение маржи на 1 продажу ≥ ${thresholds.marginDropPoints} п.п. между окнами доставок при общем b₉₀.`,
     evidence: {
       previous_margin_percent: fact.priorMarginPercent,
@@ -1634,9 +1647,9 @@ export function ruleContent(fact: TaskFact, thresholds: TaskThresholds): TaskDra
       severity_cap: "opportunity_no_money",
     },
     recommendation: fact.contentGaps?.length
-      ? `Проверьте карточку.\n${fact.contentGaps.join("\n")}`
+      ? "Дополните карточку: начните с пунктов, за которые больше всего баллов."
       : fact.contentGap
-        ? `Проверьте карточку. ${fact.contentGap}`
+        ? "Дополните карточку по перечисленным пунктам."
         : "Проверьте карточку: контент ниже заданного порога.",
     actionType: "OPEN_CONTENT_EDITOR",
     businessImpactType: "OPERATIONAL",

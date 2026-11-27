@@ -309,7 +309,7 @@ function marginBlockForProduct(
           b: "fisher(D−R, shop.bShop)",
           l: "d/b + r·(1−b)/b + otherPerSale",
           p: "promoPrice",
-          k: "(S−Pay)/S за 90д доставок",
+          k: unitSale?.fresh ? `(S−Pay)/S за ${unitSale.fresh.days}д отчёта, продаж ${unitSale.fresh.sales}` : "(S−Pay)/S за 90д доставок",
           a: "A/(D−R)",
           s: unitSale.storageExcluded
             ? null

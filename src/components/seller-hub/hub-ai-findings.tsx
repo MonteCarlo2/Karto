@@ -676,10 +676,10 @@ export function AiFindingCard({ item, ctx, compact = false, demoActions }: { ite
                                   {done ? <Check className="h-4 w-4" strokeWidth={2.5} aria-hidden /> : i + 1}
                                 </span>
                                 <div className="min-w-0 rounded-[16px] border bg-white px-6 py-5" style={timing.tone === "final" ? { borderColor: AI_BLUE, boxShadow: `0 0 0 3px ${AI_BLUE_SOFT}` } : { borderColor: hub.border }}>
-                                  <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-                                    <p className="flex items-center gap-2.5 text-[15px] font-bold" style={{ ...hubSans, color: hub.text }}>
+                                  <div className="flex items-start justify-between gap-3">
+                                    <p className="flex min-w-0 flex-1 flex-wrap items-center gap-2.5 text-[15px] font-bold" style={{ ...hubSans, color: hub.text }}>
                                       <span
-                                        className="flex h-8 w-8 items-center justify-center rounded-full"
+                                        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full"
                                         style={{ backgroundColor: timing.tone === "now" ? hub.lime : timing.tone === "final" ? hub.greenSoft : timing.tone === "review" ? AI_BLUE_SOFT : hub.surfaceMuted, color: timing.tone === "now" ? hub.onLime : timing.tone === "final" ? hub.greenDark : timing.tone === "review" ? AI_BLUE_INK : hub.text }}
                                       >
                                         <timing.Icon className="h-4 w-4" strokeWidth={2} aria-hidden />
@@ -691,7 +691,7 @@ export function AiFindingCard({ item, ctx, compact = false, demoActions }: { ite
                                         </span>
                                       ) : null}
                                     </p>
-                                    <div className="flex items-center gap-1.5">
+                                    <div className="flex shrink-0 items-center gap-1.5 pt-0.5">
                                       {prog?.status === "due" ? <HubBadge tone="warn">пора сделать</HubBadge> : null}
                                       <span className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[13px] font-medium" style={{ ...hubSans, backgroundColor: p.action ? hub.plumSoft : hub.surfaceMuted, color: p.action ? hub.plum : hub.textMuted }}>
                                         {p.action ? <Bot className="h-3.5 w-3.5" strokeWidth={2} aria-hidden /> : <User className="h-3.5 w-3.5" strokeWidth={2} aria-hidden />}

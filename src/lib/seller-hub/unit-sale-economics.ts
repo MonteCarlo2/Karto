@@ -52,6 +52,8 @@ export type UnitSaleEconomicsInput = {
 };
 
 export type UnitSaleEconomics = {
+  /** Если удержания, логистика и приёмка взяты из свежего окна отчёта: за сколько дней и по скольким продажам. */
+  fresh?: { days: number; sales: number };
   D: number;
   R: number;
   d: number;

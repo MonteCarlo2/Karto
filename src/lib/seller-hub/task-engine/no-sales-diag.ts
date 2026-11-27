@@ -230,7 +230,7 @@ export function finalizeNoSalesDiagnosis(input: {
   if (input.cartSignificant) {
     return {
       kind: "no_carts",
-      text: `Карточку смотрят, но не кладут в корзину: ${formatOpens(input.opens)}, ${formatCarts(input.carts)} при ожидаемых ~${round1(input.E_c)} по вашему магазину`,
+      text: `Карточку смотрят, но не кладут в корзину: ${formatOpens(input.opens)}, ${formatCarts(input.carts)} при ожидаемых по вашему магазину примерно ${Math.round(input.E_c)} по вашему магазину`,
       levers: "цена, фото, рейтинг и отзывы",
       cA,
       cB,
@@ -250,7 +250,7 @@ export function finalizeNoSalesDiagnosis(input: {
   if (input.orderSignificant) {
     return {
       kind: "no_orders",
-      text: `Кладут в корзину, но не заказывают: ${formatCartAdds(input.carts)}, ${formatOrders(0)} при ожидаемых ~${round1(input.E_o)}`,
+      text: `Кладут в корзину, но не заказывают: ${formatCartAdds(input.carts)}, ${formatOrders(0)} при ожидаемых по вашему магазину примерно ${Math.round(input.E_o)}`,
       levers: "цена, срок доставки",
       cA,
       cB,
@@ -290,7 +290,7 @@ export function finalizeNoSalesDiagnosis(input: {
 
   return {
     kind: "inconclusive",
-    text: `Заказов нет, но на таком объёме причину нельзя выделить статистически (${formatOpens(input.opens)}, ${formatCarts(input.carts)} при ожидаемых ~${round1(input.E_c)}; заказов ожидалось ~${round1(input.E_o)})`,
+    text: `Заказов нет, но на таком объёме причину нельзя выделить статистически (${formatOpens(input.opens)}, ${formatCarts(input.carts)} при ожидаемых по вашему магазину примерно ${Math.round(input.E_c)}; заказов ожидалось ~${round1(input.E_o)})`,
     levers: "цена, фото, рейтинг и отзывы, срок доставки, продвижение",
     cA,
     cB,

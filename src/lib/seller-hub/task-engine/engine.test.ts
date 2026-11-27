@@ -722,6 +722,28 @@ describe("task engine", () => {
     assert.equal(closed.tasks.find((task) => task.id === open.id)!.resolution, CONDITION_CLEARED_RESOLUTION);
   });
 
+  it("волна: разом «пропали» почти все задачи одного вида — ждём сутки, а не полчаса", () => {
+    const ids = ["100", "101", "102", "103", "104", "105"];
+    const facts = ids.map((nmId) => ({ ...shortStock(2), nmId }));
+    const baselines = Object.fromEntries(ids.map((nmId) => [nmId, baseline()]));
+    const first = run({ facts, baselines });
+    assert.equal(openOf(first.tasks, "TASK_LOW_STOCK").length, 6);
+    const gone = ids.map((nmId) => ({ ...longStock(200), nmId }));
+    const marked = run({ now: "2026-10-08T11:00:00.000Z", facts: gone, baselines: first.baselines, tasks: first.tasks });
+    const soon = run({ now: "2026-10-08T12:00:00.000Z", facts: gone, baselines: marked.baselines, tasks: marked.tasks });
+    assert.equal(openOf(soon.tasks, "TASK_LOW_STOCK").length, 6);
+    const later = run({ now: "2026-10-09T11:30:00.000Z", facts: gone, baselines: soon.baselines, tasks: soon.tasks });
+    assert.equal(openOf(later.tasks, "TASK_LOW_STOCK").length, 0);
+  });
+
+  it("остаток не пришёл: задача по запасу не закрывается", () => {
+    const first = run({ facts: [shortStock(2)], baselines: { "100": baseline() } });
+    const unknown = [{ ...shortStock(2), stock: null, stockCountReport: null }];
+    const one = run({ now: "2026-10-08T11:00:00.000Z", facts: unknown, baselines: first.baselines, tasks: first.tasks });
+    const two = run({ now: "2026-10-10T11:00:00.000Z", facts: unknown, baselines: one.baselines, tasks: one.tasks });
+    assert.equal(openOf(two.tasks, "TASK_LOW_STOCK").length, 1);
+  });
+
   it("отключили тип в настройках: открытая задача закрывается сразу (не ждёт паузы) с понятной причиной", () => {
     const first = run({ facts: [shortStock(2)], baselines: { "100": baseline() } });
     const open = openOf(first.tasks, "TASK_LOW_STOCK")[0]!;

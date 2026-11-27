@@ -280,6 +280,8 @@ export function taskFactsFromSnapshot(
           unitSale == null,
       ),
       unitSaleD: unitSale?.D ?? realization?.delivery90?.[nmId]?.D ?? null,
+      expensesDays: unitSale?.fresh?.days ?? null,
+      expensesSales: unitSale?.fresh?.sales ?? null,
       unitSaleR: unitSale?.R ?? realization?.delivery90?.[nmId]?.R ?? null,
       unitSaleDeliveryUnit: unitSale != null ? Math.round(unitSale.d * 100) / 100 : null,
       unitSaleReturnUnit: unitSale != null ? Math.round(unitSale.r * 100) / 100 : null,

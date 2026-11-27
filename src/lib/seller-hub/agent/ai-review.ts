@@ -59,7 +59,7 @@ export type DataRequest = { tool: DataTool; nmId: string; days: number };
 export const MAX_DATA_REQUESTS = 6;
 export const MAX_DATA_DAYS = 56;
 
-export type AiSuggestion = { direction: "lower" | "raise"; stepPercent: 1 | 2 | 3; reason: string; evidence: EvidenceClaim[] };
+export type AiSuggestion = { direction: "lower" | "raise"; stepPercent: 1 | 2 | 3 | 5; reason: string; evidence: EvidenceClaim[] };
 
 export type AnalystItem = {
   nmId: string;

@@ -8,6 +8,7 @@ import { runAutopilot } from "@/lib/seller-hub/agent/autopilot";
 import { runReportRoutine, runRoutines } from "@/lib/seller-hub/agent/routines";
 import { runObserver } from "@/lib/seller-hub/agent/ai-observer-run";
 import { runSolver } from "@/lib/seller-hub/agent/ai-solver-run";
+import { runPlans } from "@/lib/seller-hub/plan-state/run";
 import { loadScenarioProducts } from "@/lib/seller-hub/agent/scenario-inputs";
 import { taskFactsFromSnapshot } from "@/lib/seller-hub/task-engine/facts";
 import { parseTaskReconcileBody } from "@/lib/seller-hub/task-engine/parse";
@@ -122,7 +123,16 @@ export async function deriveForCabinet(store: SyncStore, db: SupabaseClient, key
 
   // ИИ разбирает сигналы алгоритмов (новые и изменившиеся задачи): проблема ли это в контексте кабинета и каков план решения. Платный, включается отдельно.
   // Свободный просмотр кабинета ИИ (узкий наблюдатель) выключен по умолчанию и включается SELLER_HUB_AGENT_SCAN=1.
-  if (process.env.SELLER_HUB_AGENT_AI === "1") {
+  // Планы по товарам (каркас программы + два ИИ). Включаются SELLER_HUB_PLANS=1 и заменяют прежний решатель.
+  if (process.env.SELLER_HUB_PLANS === "1") {
+    try {
+      const active = tasks.filter((t) => t.status === "active" || t.status === "in_progress");
+      const r = await runPlans({ db, userId: key.userId, snapshot, tasks: active.map((t) => ({ taskId: t.id, nmId: t.nmId, type: t.type, title: t.title, severity: t.severity, evidence: t.evidence })), nowMs: Date.now() });
+      console.info(`[seller-hub-plans] записано ${r.written}, не прошли проверку ${r.rejected.length}, ждут ${r.pending}, $${r.costUsd.toFixed(4)}`);
+    } catch (error) {
+      console.error("[seller-hub-plans] планы не построились:", error instanceof Error ? error.message : String(error));
+    }
+  } else if (process.env.SELLER_HUB_AGENT_AI === "1") {
     try {
       const nowMs = Date.now();
       const products = await loadScenarioProducts(db, key.userId, snapshot, nowMs);

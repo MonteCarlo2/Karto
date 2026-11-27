@@ -176,8 +176,18 @@ export function findProbableCause(
   baseline: TaskBaseline | null,
   events: TaskEventRef[],
   thresholds: TaskThresholds,
+  now?: string,
 ): ProbableCause | null {
-  const nmEvents = events.filter((event) => event.nmId === fact.nmId);
+  // Причиной может быть только перемена внутри сравниваемого периода. Старое событие падения не объясняет.
+  // «Скидка стала 0», когда скидка у товара есть, это сбой чтения, а не перемена.
+  const since = now ? Date.parse(now) - thresholds.demandWindowDays * 86_400_000 : Number.NaN;
+  const discounted = fact.price != null && fact.promoPrice != null && fact.promoPrice < fact.price;
+  const nmEvents = events.filter((event) => {
+    if (event.nmId !== fact.nmId) return false;
+    const at = event.createdAt ? Date.parse(event.createdAt) : Number.NaN;
+    if (Number.isFinite(since) && Number.isFinite(at) && at < since) return false;
+    return !(event.kind === "discount_changed" && discounted && /->0$/.test(event.id));
+  });
   const priceKinds = new Set(["price_changed", "discount_changed", "promo_price_changed"]);
   const contentKinds = new Set(["content_score_changed", "photos_changed", "card_title_changed", "card_description_changed", "card_characteristics_changed", "card_video_changed"]);
 
@@ -266,7 +276,7 @@ function volumesSentence(opens: number | null, orders: number | null): string {
   if (opens != null) parts.push(`${pieces(opens).replace(" шт.", "")} переходов`);
   if (orders != null) parts.push(`${pieces(orders)} заказов`);
   if (parts.length === 0) return "";
-  return `на основе ${parts.join(" и ")} за 28 дней`;
+  return `на основе ${parts.join(" и ")} за два периода по 28 дней`;
 }
 
 function resolveMoneyStore(store: StoreMoneyContext | null | undefined, turnoverFallback: number | null): StoreMoneyContext {
@@ -383,7 +393,7 @@ export function candidateSalesDrop(
     fact.avgOrderPrice != null && fact.avgOrderPrice > 0
       ? Math.round(lostUnits * fact.avgOrderPrice)
       : null;
-  const cause = findProbableCause(fact, ctx.baseline, ctx.events, thresholds);
+  const cause = findProbableCause(fact, ctx.baseline, ctx.events, thresholds, ctx.now);
   const period = demandPeriodCaption(fact, series.sourceLabel);
   const opensTotal =
     series.source === "orders" && fact.openCount != null && fact.priorOpenCount != null
@@ -398,7 +408,7 @@ export function candidateSalesDrop(
     severityFloor: "opportunity",
     severityCeiling: "critical",
     title: series.source === "orders" ? "Проверить падение заказов" : "Проверить падение продаж",
-    description: `${fact.title}: ${metric} снизились ${pctRel(test.relativeChange)} (было ${pieces(series.prior)}, стало ${pieces(series.current)})${volumes ? `, ${volumes}` : ""}. Период: ${period}. Оценка потерь: ${pieces(lostUnits)}${money != null ? ` ≈ ${rub(money)}` : ""} (оценка).${causeSentence(cause)}`,
+    description: `${fact.title}: ${metric} снизились на ${pctRel(test.relativeChange).replace(/^[-−+]/, "")} (было ${pieces(series.prior)}, стало ${pieces(series.current)})${volumes ? `, ${volumes}` : ""}. Период: ${period}. Оценка потерь: ${pieces(lostUnits)}${money != null ? ` ≈ ${rub(money)}` : ""} (оценка).${causeSentence(cause)}`,
     reason: `Статистически достоверное падение ${metric} при относительной существенности ≥ ${thresholds.salesChangePercent}% (${series.sourceLabel}).`,
     evidence: {
       current_sales_28d: series.current,
@@ -421,7 +431,7 @@ export function candidateSalesDrop(
       ...causeEvidence(cause),
       price_changed: cause?.kind.includes("price") || cause?.kind.includes("discount") || false,
     },
-    recommendation: `Проверьте карточку, цену и запас: ${metric} упали достоверно.${causeSentence(cause)}`,
+    recommendation: `Проверьте карточку, цену и запас: ${metric} упали достоверно.`,
     actionType: "OPEN_PRODUCT",
     businessImpactType: "SALES_PROTECTION",
     eventKind: "sales_down",
@@ -444,11 +454,13 @@ export function candidateSalesGrowth(
   if (test.status !== "ok") return null;
   if (!(test.relativeChange >= thresholds.salesChangePercent / 100)) return null;
   if (!(test.pValue <= thresholds.demandFdrQ)) return null;
-  const cause = findProbableCause(fact, ctx.baseline, ctx.events, thresholds);
+  const cause = findProbableCause(fact, ctx.baseline, ctx.events, thresholds, ctx.now);
   const period = demandPeriodCaption(fact, series.sourceLabel);
   const metric = series.source === "orders" ? "заказы" : "выкупы";
   const growthStockWarn =
     fact.coverDays != null && fact.coverDays < thresholds.lowStockDays && (fact.stock ?? 0) > 0;
+  // Единственное действие здесь — проверить запас. Если его хватит больше чем на два месяца, делать нечего.
+  if (fact.coverDays != null && fact.coverDays > 60) return null;
   let draft = draftShell(fact, {
     type: "TASK_SALES_GROWTH",
     category: "sales",
@@ -456,7 +468,7 @@ export function candidateSalesGrowth(
     severityFloor: "opportunity",
     severityCeiling: "important",
     title: series.source === "orders" ? "Рост заказов стоит сверить с запасом" : "Растущий спрос стоит сверить с запасом",
-    description: `${fact.title}: ${metric} выросли ${pctRel(test.relativeChange)} (было ${pieces(series.prior)}, стало ${pieces(series.current)}). Период: ${period}.${causeSentence(cause)}`,
+    description: `${fact.title}: ${metric} выросли на ${pctRel(test.relativeChange).replace(/^[-−+]/, "")} (было ${pieces(series.prior)}, стало ${pieces(series.current)}). Период: ${period}.${causeSentence(cause)}`,
     reason: `Статистически достоверный рост ${metric} при относительной существенности ≥ ${thresholds.salesChangePercent}%.`,
     evidence: {
       current_sales_28d: series.current,
@@ -574,7 +586,7 @@ export function candidateConversionDrop(
     fact.avgOrderPrice != null && fact.avgOrderPrice > 0
       ? Math.round(lostUnits * fact.avgOrderPrice)
       : null;
-  const cause = findProbableCause(fact, ctx.baseline, ctx.events, thresholds);
+  const cause = findProbableCause(fact, ctx.baseline, ctx.events, thresholds, ctx.now);
   const period = demandPeriodCaption(fact, "воронка WB");
   const trafficLine = conversionTrafficLine(trafficTest.relativeChange);
   const trafficLead =
@@ -593,7 +605,7 @@ export function candidateConversionDrop(
     severityFloor: "opportunity",
     severityCeiling: "critical",
     title: "Упала конверсия карточки",
-    description: `${fact.title}: ${trafficLead}. ${best.label}: было ${best.fromPct ?? "—"}%, стало ${best.toPct ?? "—"}%. На основе ${pieces(opensTotal).replace(" шт.", "")} переходов и ${pieces(ordersTotal)} заказов за 28 дней. Период: ${period}. Оценка потерь: ${pieces(lostUnits)}${money != null ? ` ≈ ${rub(money)}` : ""} (оценка).${causeSentence(cause)}${contentLevers}`,
+    description: `${fact.title}: ${trafficLead}. ${best.label.charAt(0).toUpperCase()}${best.label.slice(1)}: было ${best.fromPct ?? "—"}%, стало ${best.toPct ?? "—"}%. На основе ${pieces(opensTotal).replace(" шт.", "")} переходов и ${pieces(ordersTotal)} заказов за два периода по 28 дней. Период: ${period}. Оценка потерь: ${pieces(lostUnits)}${money != null ? ` ≈ ${rub(money)}` : ""} (оценка).${causeSentence(cause)}${contentLevers}`,
     reason: `Достоверное падение заказов при недостоверном/слабом падении переходов и достоверном падении ${best.label} ≥ ${thresholds.conversionDropPercent}% относительно.`,
     evidence: {
       current_sales_28d: fact.orders,
@@ -630,9 +642,9 @@ export function candidateConversionDrop(
       ...causeEvidence(cause),
     },
     recommendation:
-      trafficTest.relativeChange > 0.05
-        ? "Проверьте карточку и цену: переходов больше, но в корзину и заказ кладут реже."
-        : "Проверьте карточку и цену: при стабильных переходах в заказ или корзину стали класть реже.",
+      best.which === "add_to_cart"
+        ? "Из открывших карточку реже кладут в корзину: проверьте цену, главное фото и свежие отзывы."
+        : "Из корзины реже доходят до заказа: проверьте цену и срок доставки.",
     actionType: "OPEN_PRODUCT",
     businessImpactType: "SALES_PROTECTION",
     eventKind: null,
@@ -698,7 +710,7 @@ export function candidateLowTraffic(
     fact.avgOrderPrice != null && fact.avgOrderPrice > 0
       ? Math.round(lostUnits * fact.avgOrderPrice)
       : null;
-  const cause = findProbableCause(fact, ctx.baseline, ctx.events, thresholds);
+  const cause = findProbableCause(fact, ctx.baseline, ctx.events, thresholds, ctx.now);
   const period = demandPeriodCaption(fact, "воронка WB");
   const opensTotal = fact.priorOpenCount + fact.openCount;
   const ordersTotal = fact.priorOrders + fact.orders;
@@ -710,7 +722,7 @@ export function candidateLowTraffic(
     severityFloor: "opportunity",
     severityCeiling: "critical",
     title: "Карточку стали реже видеть",
-    description: `${fact.title}: заказы упали вместе с переходами. Переходы: было ${pieces(fact.priorOpenCount)}, стало ${pieces(fact.openCount)}. На основе ${pieces(opensTotal).replace(" шт.", "")} переходов и ${pieces(ordersTotal)} заказов за 28 дней. Период: ${period}. Оценка потерь: ${pieces(lostUnits)}${money != null ? ` ≈ ${rub(money)}` : ""} (оценка).${causeSentence(cause)}`,
+    description: `${fact.title}: заказы упали вместе с переходами. Переходы: было ${pieces(fact.priorOpenCount)}, стало ${pieces(fact.openCount)}. На основе ${pieces(opensTotal).replace(" шт.", "")} переходов и ${pieces(ordersTotal)} заказов за два периода по 28 дней. Период: ${period}. Оценка потерь: ${pieces(lostUnits)}${money != null ? ` ≈ ${rub(money)}` : ""} (оценка).${causeSentence(cause)}`,
     reason: `Достоверное падение заказов и переходов (≥ ${thresholds.trafficDropPercent}% относительно) без достоверного падения конверсий.`,
     evidence: {
       current_sales_28d: fact.orders,

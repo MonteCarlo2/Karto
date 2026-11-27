@@ -31,7 +31,7 @@ export const FINDING_KIND_LABEL: Record<FindingKind, string> = {
 export type FindingSeverity = "watch" | "important";
 
 /** Действие, которое ИИ предлагает программе. Число цены ИИ не называет: направление и ступень, остальное считают программа и ограничители. */
-export type ObserverAction = { type: "price"; direction: "lower" | "raise"; stepPercent: 1 | 2 | 3; reason: string };
+export type ObserverAction = { type: "price"; direction: "lower" | "raise"; stepPercent: 1 | 2 | 3 | 5; reason: string };
 
 export type ObserverFinding = {
   nmId: string | null;

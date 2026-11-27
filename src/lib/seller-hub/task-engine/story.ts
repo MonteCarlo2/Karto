@@ -1,3 +1,4 @@
+import { raisePriceAdvice } from "@/lib/seller-hub/fresh-expenses";
 import type { SellerTask, TaskEvidence, TaskSeverity } from "./types";
 
 /**
@@ -174,8 +175,8 @@ function buildStory(task: SellerTask): TaskStory | null {
           fact: `${price != null ? `Цена ${rub(price)} не покрывает расходы: ` : ""}на каждой продаже вы теряете ${rub(Math.abs(marginRub))}.`,
           cause: `Из цены уходят комиссия WB, логистика${cost != null ? ` и закупка (${rub(cost)})` : ""}, и остаток получается отрицательным.`,
           action:
-            breakEven != null
-              ? `Поставьте цену не ниже ${rubUp(breakEven)}.`
+            breakEven != null && price != null
+              ? raisePriceAdvice(price, breakEven)
               : "При текущих удержаниях WB ценой в плюс не выйти: пересмотрите закупку.",
         };
       }
@@ -228,7 +229,7 @@ function buildStory(task: SellerTask): TaskStory | null {
       const sitting = num(e, "sitting_rub");
       if (stock == null) return null;
       return {
-        fact: `На складе ${pcs(stock)}${cover != null ? `, этого хватит на ${days(cover)} продаж` : ""}.`,
+        fact: `На складе ${pcs(stock)}${cover != null ? `, этого хватит ${cover > 730 ? "больше чем на два года" : `на ${days(cover)}`} продаж` : ""}.`,
         cause: sitting != null && sitting > 0 ? `В товаре лежит около ${rub(sitting)}, которые не работают.` : null,
         action: recommended(task),
       };

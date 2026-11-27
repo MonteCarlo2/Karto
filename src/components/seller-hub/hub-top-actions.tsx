@@ -199,7 +199,7 @@ export function HubTopActions({
                                 <span className="flex h-6 w-6 items-center justify-center rounded-full" style={{ backgroundColor: hub.greenSoft, color: hub.greenDark }} aria-hidden>
                                   <TrendingUp className="h-3.5 w-3.5" strokeWidth={2} />
                                 </span>
-                                Что это даст
+                                Что сейчас
                               </p>
                               <p className="mt-2 text-pretty text-[15px] leading-[1.55] [overflow-wrap:anywhere]" style={{ ...hubSans, color: hub.textMuted }}>{humanizeText(action.effect)}</p>
                             </div>

@@ -6,7 +6,7 @@ import {
   type DemandCandidate,
   type DemandTaskType,
 } from "./demand";
-import { ABSENT_GRACE_MS, ABSENT_SINCE_KEY, CONDITION_CLEARED_RESOLUTION, DISABLED_BY_SETTINGS_RESOLUTION, isUserCompleted } from "./lifecycle";
+import { ABSENT_GRACE_MS, ABSENT_SINCE_KEY, CONDITION_CLEARED_RESOLUTION, DISABLED_BY_SETTINGS_RESOLUTION, isUserCompleted, WAVE_GRACE_MS, WAVE_MIN_TASKS, WAVE_SHARE } from "./lifecycle";
 import { buildStoreMoneyContext } from "./severity";
 import {
   collectDrafts,
@@ -51,6 +51,19 @@ const AD_RULES: ReadonlyArray<readonly [TaskType, (fact: TaskFact) => TaskDraft 
 ];
 
 const AD_TASK_TYPES: ReadonlySet<TaskType> = new Set(AD_RULES.map(([type]) => type));
+
+/** Подсказка «усилить рекламу» зависит от цифр, а не от состояния кампании: закрываем с тем же ожиданием, что и остальные. */
+const CLOSE_AT_ONCE: ReadonlySet<TaskType> = new Set([...AD_TASK_TYPES].filter((type) => type !== "TASK_AD_SCALE_UP"));
+
+/** Нет данных, по которым правило вообще можно проверить: это не «условие прошло». */
+function sourceMissing(task: SellerTask, fact: TaskFact | undefined): boolean {
+  // Товара нет в снимке вовсе: обычное ожидание, от массовой пропажи защищает долгий срок ниже.
+  if (!task.nmId || !fact) return false;
+  if (task.category === "stock") return fact.stock == null;
+  if (task.type === "TASK_LOW_CONTENT_SCORE" || task.type === "TASK_CONTENT_OPPORTUNITY") return fact.contentScore == null;
+  if (task.type === "TASK_MARGIN_DETERIORATION") return fact.unitSaleWindowMarginPercent == null || fact.priorMarginPercent == null;
+  return false;
+}
 
 export type TaskEngineInput = {
   now: string;
@@ -192,6 +205,21 @@ function latestByKey(tasks: SellerTask[]): Map<string, SellerTask> {
   return map;
 }
 
+/** Если товар в убытке, вторая задача по нему не должна подталкивать к снижению цены. */
+function keepPriceAdviceConsistent(drafts: TaskDraft[]): TaskDraft[] {
+  const losing = new Set(drafts.filter((d) => d.type === "TASK_NEGATIVE_MARGIN" && d.nmId).map((d) => d.nmId));
+  const advice: Partial<Record<TaskType, string>> = {
+    TASK_SALES_DROP: "Проверьте карточку и запас. Цену ради заказов не снижайте: товар сейчас в убытке.",
+    TASK_CONVERSION_DROP: "Проверьте срок доставки и карточку. Цену ради заказов не снижайте: товар сейчас в убытке.",
+    TASK_LOW_TRAFFIC: "Проверьте название, главное фото и наличие. Цену не снижайте: товар сейчас в убытке.",
+    TASK_NO_SALES: "Проверьте фото, название и отзывы. Цену не снижайте: по нынешней цене товар в убытке.",
+  };
+  return drafts.map((d) => {
+    const text = d.nmId && losing.has(d.nmId) ? advice[d.type] : undefined;
+    return text ? { ...d, recommendation: text } : d;
+  });
+}
+
 export function reconcileTasks(input: TaskEngineInput): TaskEngineResult {
   const createId = input.createId ?? ((draft, now) => `task:${draft.type}:${draft.nmId ?? "store"}:${now}`);
   const ownTasks = input.tasks.filter((task) => task.storeId === input.storeId);
@@ -321,11 +349,24 @@ export function reconcileTasks(input: TaskEngineInput): TaskEngineResult {
     }
   }
 
-  const finalDrafts = elevateNegativeShareWithConversion(drafts);
+  const finalDrafts = keepPriceAdviceConsistent(elevateNegativeShareWithConversion(drafts));
   const draftByKey = new Map(finalDrafts.map((draft) => [taskKey(draft.type, draft.nmId), draft]));
   const latest = latestByKey(ownTasks);
   const used = new Set<string>();
   const next: SellerTask[] = [];
+  const factByNm = new Map(input.facts.map((fact) => [fact.nmId, fact]));
+  const open = new Map<TaskType, { all: number; gone: number }>();
+  for (const task of ownTasks) {
+    if (!isOpen(task.status)) continue;
+    const row = open.get(task.type) ?? { all: 0, gone: 0 };
+    row.all += 1;
+    if (!draftByKey.has(taskKey(task.type, task.nmId))) row.gone += 1;
+    open.set(task.type, row);
+  }
+  const graceFor = (type: TaskType) => {
+    const row = open.get(type);
+    return row && row.gone >= WAVE_MIN_TASKS && row.gone >= row.all * WAVE_SHARE ? WAVE_GRACE_MS : ABSENT_GRACE_MS;
+  };
 
   for (const task of ownTasks) {
     // Задача из «События» создана человеком: условия для неё движок не вычисляет, поэтому пересчёт её не трогает.
@@ -344,10 +385,12 @@ export function reconcileTasks(input: TaskEngineInput): TaskEngineResult {
       if (draft && !used.has(key)) {
         next.push(refresh(task, draft, input));
         used.add(key);
-      } else if (!draft && input.store.adsReady && AD_TASK_TYPES.has(task.type)) {
+      } else if (!draft && input.store.adsReady && CLOSE_AT_ONCE.has(task.type)) {
         // Реклама прочитана целиком (кампании, ставки, статистика): значит, товар убрали из кампании, кампанию
         // остановили или пополнили. Это уже не «данные не догрузились», держать задачу открытой нельзя.
         next.push(closeTask(task, input.now, CONDITION_CLEARED_RESOLUTION));
+      } else if (!draft && sourceMissing(task, task.nmId ? factByNm.get(task.nmId) : undefined)) {
+        next.push(task);
       } else if (!draft) {
         // Условие не подтвердилось. Пересчёт идёт и на промежуточных снимках, когда часть данных ещё не догрузилась,
         // поэтому закрывать сразу нельзя: задача «мерцала» бы (закрылась и тут же открылась новой строкой).
@@ -355,7 +398,7 @@ export function reconcileTasks(input: TaskEngineInput): TaskEngineResult {
         const since = typeof task.evidence[ABSENT_SINCE_KEY] === "string" ? Date.parse(task.evidence[ABSENT_SINCE_KEY] as string) : Number.NaN;
         if (!Number.isFinite(since)) {
           next.push({ ...task, evidence: { ...task.evidence, [ABSENT_SINCE_KEY]: input.now }, updatedAt: input.now });
-        } else if (Date.parse(input.now) - since >= ABSENT_GRACE_MS) {
+        } else if (Date.parse(input.now) - since >= graceFor(task.type)) {
           next.push(closeTask(task, input.now, CONDITION_CLEARED_RESOLUTION));
         } else {
           next.push(task);
