@@ -11,7 +11,7 @@ export type StopWordIssue = { word: string; category: string; index: number };
 
 const sans = "var(--font-sans), Inter, sans-serif" as const;
 
-export type DescriptionTone = "flow" | "editorial";
+export type DescriptionTone = "flow" | "editorial" | "reading";
 
 type ToneStyles = {
   heading: CSSProperties;
@@ -23,22 +23,31 @@ type ToneStyles = {
 };
 
 const TONE: Record<DescriptionTone, ToneStyles> = {
+  reading: {
+    heading: { color: "#011408", fontFamily: sans, fontSize: "19px", fontWeight: 700, lineHeight: 1.35, letterSpacing: "-0.01em" },
+    paragraph: { color: "#011408", fontSize: "16.5px", lineHeight: "1.7", fontFamily: sans },
+    list: { color: "#011408", fontSize: "16.5px", lineHeight: "1.65", fontFamily: sans },
+    bullet: { color: "#579400", fontWeight: "bold" },
+    headingWrapClass: "mt-7 mb-2.5 first:mt-0",
+    paragraphClass: "mb-4",
+  },
   flow: {
-    heading: { color: "#2E5A43", fontFamily: sans },
+    heading: { color: "#070907", fontFamily: sans, fontSize: "1.2em", lineHeight: 1.3, letterSpacing: "-0.02em" },
     paragraph: {
-      color: "#1a1a1a",
-      fontSize: "16px",
-      lineHeight: "1.5",
+      color: "#1c1d1b",
+      fontSize: "1em",
+      lineHeight: "1.6",
       fontFamily: sans,
     },
     list: {
-      color: "#1a1a1a",
-      lineHeight: "1.8",
+      color: "#1c1d1b",
+      fontSize: "1em",
+      lineHeight: "1.55",
       fontFamily: sans,
     },
-    bullet: { color: "#2E5A43", fontWeight: "bold" },
-    headingWrapClass: "mt-6 mb-3 first:mt-0",
-    paragraphClass: "mb-4",
+    bullet: { color: "#070907", fontWeight: "bold" },
+    headingWrapClass: "mt-[1.1em] mb-[0.35em] first:mt-0 break-after-avoid",
+    paragraphClass: "mb-[0.7em]",
   },
   editorial: {
     heading: {
@@ -148,7 +157,7 @@ function renderStructuredLines(
       !/[.:!?]$/.test(trimmed) &&
       /^[A-Za-zА-Яа-яЁё]/.test(trimmed) &&
       nextTrimmed.length > 0 &&
-      !/^[-•→—–*\d]/.test(nextTrimmed)
+      !/^([-•→—–*]\s*|\d+[.)]\s+)/.test(nextTrimmed)
     ) {
       return (
         <div key={index} className={t.headingWrapClass}>
@@ -169,8 +178,8 @@ function renderStructuredLines(
       );
     }
 
-    if (/^[-•→—–*\d]/.test(trimmed)) {
-      const listContent = trimmed.replace(/^[-•→—–*\d.\s]+/, "").trim();
+    if (/^([-•→—–*]\s*|\d+[.)]\s+)/.test(trimmed)) {
+      const listContent = trimmed.replace(/^([-•→—–*]\s*|\d+[.)]\s+)/, "").trim();
       let listSymbol = "•";
       if (trimmed.startsWith("•")) listSymbol = "•";
       else if (trimmed.startsWith("-")) listSymbol = "—";
@@ -182,7 +191,7 @@ function renderStructuredLines(
           <span className="mt-0.5 flex-shrink-0 text-lg" style={t.bullet}>
             {listSymbol}
           </span>
-          <span className="flex-1 text-base" style={t.list}>
+          <span className={tone === "reading" ? "flex-1" : "flex-1 text-base"} style={t.list}>
             {inline(listContent)}
           </span>
         </div>

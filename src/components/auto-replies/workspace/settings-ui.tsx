@@ -11,23 +11,23 @@ export const panel = {
   greenSoft: "#EEF6E8",
   salad: "#B9FF4B",
   saladSoft: "#F4FFE0",
-  blue: "#0071E3",
-  blueDark: "#005BB5",
-  blueSoft: "#E8F2FD",
+  blue: "#2E5A43",
+  blueDark: "#1F4E3D",
+  blueSoft: "#EEF6E8",
   accent: "#2E5A43",
   accentHover: "#1F4E3D",
   accentSoft: "#EEF6E8",
   accentBorder: "rgba(46, 90, 67, 0.22)",
   text: "#0A0A0A",
-  textMuted: "#5C5A54",
-  textSubtle: "#8A857C",
-  border: "#C9C1B6",
+  textMuted: "#4C5A52",
+  textSubtle: "#7A857E",
+  border: "rgba(1, 20, 8, 0.14)",
   borderLight: "rgba(10, 10, 10, 0.08)",
   borderStrong: "rgba(10, 10, 10, 0.16)",
   surface: "#FFFFFF",
-  canvas: "#F3F1EA",
-  track: "rgba(10, 10, 10, 0.05)",
-  inputBg: "#FAF8F4",
+  canvas: "#FDFDFB",
+  track: "rgba(1, 20, 8, 0.06)",
+  inputBg: "#FFFFFF",
   success: "#2E5A43",
   successSoft: "#EEF6E8",
   warn: "#B45309",
@@ -45,8 +45,8 @@ export function WsStack({ children }: { children: ReactNode }) {
 export function WsCard({ children, className = "" }: { children: ReactNode; className?: string }) {
   return (
     <div
-      className={`overflow-hidden rounded-2xl border bg-white shadow-[0_12px_40px_-28px_rgba(46,90,67,0.18)] ring-1 ring-[#2E5A43]/[0.04] ${className}`}
-      style={{ borderColor: panel.border }}
+      className={`overflow-hidden rounded-[22px] bg-transparent ${className}`}
+      style={{ boxShadow: "inset 0 0 0 1px rgba(1, 20, 8, 0.11)" }}
     >
       {children}
     </div>
@@ -135,10 +135,10 @@ export function WsRadioOption({
       type="button"
       aria-pressed={selected}
       onClick={onClick}
-      className="flex w-full items-start gap-3 rounded-xl border px-4 py-4 text-left transition sm:px-5"
+      className="flex w-full items-start gap-3 rounded-[16px] px-4 py-4 text-left transition-[background-color,box-shadow] duration-150 sm:px-5"
       style={{
-        borderColor: selected ? panel.accentBorder : panel.border,
-        backgroundColor: selected ? panel.accentSoft : panel.surface,
+        boxShadow: selected ? "inset 0 0 0 1.5px #2E5A43" : "inset 0 0 0 1px rgba(1, 20, 8, 0.12)",
+        backgroundColor: selected ? "rgba(185, 255, 75, 0.2)" : "transparent",
       }}
     >
       <span
@@ -223,11 +223,8 @@ export function WsOutlinePanel({
 }) {
   return (
     <div
-      className={`overflow-hidden rounded-[1.35rem] border bg-transparent ${className}`}
-      style={{
-        borderColor: panel.borderStrong,
-        boxShadow: "0 12px 40px -32px rgba(10,10,10,0.18)",
-      }}
+      className={`overflow-hidden rounded-[26px] bg-transparent ${className}`}
+      style={{ boxShadow: "inset 0 0 0 1px rgba(1, 20, 8, 0.24)" }}
     >
       {accent ? (
         <div
@@ -260,29 +257,22 @@ export function WsWorkspaceSegment<T extends string>({
   const activeIndex = Math.max(0, options.findIndex((o) => o.value === value));
   const accentActive = accentValue != null && value === accentValue;
 
-  const thumbShadow = accentActive
-    ? tone === "action"
-      ? "0 0 0 2px rgba(185,255,75,0.5), 0 1px 2px rgba(10,10,10,0.06), 0 8px 20px -10px rgba(37,99,235,0.28)"
-      : tone === "brand"
-        ? "0 0 0 2px rgba(185,255,75,0.45), 0 1px 2px rgba(10,10,10,0.06), 0 8px 20px -10px rgba(46,90,67,0.28)"
-        : "0 1px 2px rgba(10,10,10,0.06), 0 6px 16px -8px rgba(10,10,10,0.18)"
-    : "0 1px 2px rgba(10,10,10,0.06), 0 6px 16px -8px rgba(10,10,10,0.18)";
+  const thumbShadow = accentActive && tone !== "neutral" ? "0 0 0 1.5px #6FC21D, 0 1px 2px rgba(1,20,8,0.06)" : "0 0 0 1px rgba(1, 20, 8, 0.1), 0 1px 2px rgba(1,20,8,0.05)";
 
   return (
     <div
-      className="relative grid rounded-[1.15rem] border p-1.5"
+      className="relative grid rounded-[14px] p-1"
       style={{
         gridTemplateColumns: `repeat(${count}, minmax(0, 1fr))`,
-        borderColor: panel.borderStrong,
         backgroundColor: panel.track,
       }}
     >
       <motion.div
-        className="pointer-events-none absolute bottom-1.5 top-1.5 rounded-[0.92rem] bg-white"
+        className="pointer-events-none absolute bottom-1 top-1 rounded-[11px] bg-white"
         initial={false}
         animate={{
-          left: `calc(6px + ${activeIndex} * ((100% - 12px) / ${count}))`,
-          width: `calc((100% - 12px) / ${count})`,
+          left: `calc(4px + ${activeIndex} * ((100% - 8px) / ${count}))`,
+          width: `calc((100% - 8px) / ${count})`,
         }}
         transition={{ type: "spring", stiffness: 400, damping: 36 }}
         style={{ boxShadow: thumbShadow }}
@@ -306,7 +296,7 @@ export function WsWorkspaceSegment<T extends string>({
             type="button"
             aria-pressed={active}
             onClick={() => onChange(opt.value)}
-            className="relative z-10 flex items-center justify-center gap-1.5 px-2 py-3.5 sm:px-3 sm:py-4"
+            className="relative z-10 flex items-center justify-center gap-1.5 px-2 py-2.5 sm:px-3 sm:py-3"
           >
             {opt.ai ? (
               <Sparkles
@@ -323,7 +313,7 @@ export function WsWorkspaceSegment<T extends string>({
               />
             ) : null}
             <span
-              className="text-center text-[13px] font-semibold leading-tight tracking-[-0.015em] sm:text-[15px]"
+              className="text-center text-[13px] font-semibold leading-tight tracking-[-0.01em] sm:text-[14.5px]"
               style={{ ...sans, color: textColor }}
             >
               {opt.label}
@@ -449,20 +439,16 @@ export function WsSwitch({
       aria-checked={checked}
       aria-label={label}
       onClick={() => onChange(!checked)}
-      className="relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors duration-200 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2E5A43] focus-visible:ring-offset-2"
+      className="group/sw relative h-[26px] w-[46px] shrink-0 cursor-pointer rounded-full outline-none transition-[background,box-shadow] duration-300 ease-out focus-visible:shadow-[0_0_0_2px_#fff,0_0_0_4px_rgba(111,194,29,0.55)]"
       style={{
-        backgroundColor: checked ? panel.green : "#C5BFB4",
+        background: checked ? "linear-gradient(180deg, #9BE23B 0%, #6FC21D 100%)" : "linear-gradient(180deg, #DDE3DE 0%, #CDD5CF 100%)",
+        boxShadow: checked ? "inset 0 1px 2px rgba(20,70,10,0.28), 0 0 0 1px rgba(80,150,20,0.35)" : "inset 0 1px 2px rgba(1,20,8,0.14), 0 0 0 1px rgba(1,20,8,0.06)",
       }}
     >
       <span
         aria-hidden
-        className="pointer-events-none absolute rounded-full bg-white shadow-[0_1px_3px_rgba(0,0,0,0.28)] transition-[left] duration-200 ease-out"
-        style={{
-          top: 2,
-          left: checked ? 22 : 2,
-          width: 20,
-          height: 20,
-        }}
+        className="pointer-events-none absolute left-[3px] top-[3px] h-5 w-5 rounded-full bg-white transition-transform duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] group-active/sw:scale-x-[1.12] motion-reduce:transition-none"
+        style={{ transform: checked ? "translateX(20px)" : "translateX(0)", boxShadow: "0 1px 3px rgba(1,20,8,0.3), 0 0 0 0.5px rgba(1,20,8,0.08)" }}
       />
     </button>
   );
@@ -534,10 +520,10 @@ export function WsSegmented<T extends string>({
               type="button"
               aria-pressed={active}
               onClick={() => onChange(opt.value)}
-              className="rounded-lg px-3.5 py-2 text-[13px] font-medium transition"
+              className="rounded-full px-4 py-2 text-[13.5px] font-medium transition-colors duration-150"
               style={{
                 ...sans,
-                backgroundColor: active ? panel.accent : panel.borderLight,
+                backgroundColor: active ? "#011408" : "rgba(1,20,8,0.06)",
                 color: active ? "#FFFFFF" : panel.text,
               }}
             >
@@ -551,7 +537,7 @@ export function WsSegmented<T extends string>({
 }
 
 const fieldClass =
-  "w-full rounded-lg border px-3.5 py-2.5 text-[14px] leading-[1.6] transition focus:outline-none focus:ring-2";
+  "w-full rounded-[12px] border px-4 py-3 text-[14.5px] leading-[1.6] transition-[border-color,box-shadow] duration-150 focus:border-[#2E5A43] focus:outline-none focus:shadow-[0_0_0_3px_rgba(185,255,75,0.45)]";
 
 export function WsTextArea({
   label,
@@ -654,13 +640,12 @@ export function WsPrimaryButton({
       type="button"
       disabled={disabled}
       onClick={onClick}
-      className="inline-flex items-center gap-2 rounded-xl px-5 py-2.5 text-[14px] font-semibold transition disabled:cursor-not-allowed disabled:opacity-50"
+      className="inline-flex h-11 items-center gap-2 rounded-full px-6 text-[14.5px] font-semibold transition-[opacity,background-color] duration-150 hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-45"
       style={{
         ...sans,
-        backgroundColor: isOutline ? panel.surface : disabled ? "#C5BFB4" : panel.text,
-        color: isOutline ? panel.text : panel.saladSoft,
-        border: isOutline ? `1px solid ${panel.border}` : "none",
-        boxShadow: isOutline ? "none" : "0 8px 24px -12px rgba(10,10,10,0.35)",
+        backgroundColor: isOutline ? "transparent" : "#011408",
+        color: isOutline ? panel.text : "#FFFFFF",
+        boxShadow: isOutline ? "inset 0 0 0 1px rgba(1, 20, 8, 0.2)" : "none",
       }}
     >
       {children}
@@ -680,7 +665,7 @@ export function WsStatusPill({
   const color = tone === "ok" ? panel.success : tone === "warn" ? panel.warn : panel.textMuted;
   return (
     <span
-      className="inline-flex rounded-md px-2.5 py-1 text-[12px] font-semibold"
+      className="inline-flex rounded-full px-3 py-1 text-[12.5px] font-semibold"
       style={{ ...sans, backgroundColor: bg, color }}
     >
       {children}
@@ -691,10 +676,9 @@ export function WsStatusPill({
 export function WsInfoBanner({ children }: { children: ReactNode }) {
   return (
     <div
-      className="flex gap-3 rounded-xl border px-4 py-3.5 text-[13px] leading-[1.6]"
+      className="flex gap-3 rounded-[16px] px-4 py-3.5 text-[13.5px] leading-[1.6]"
       style={{
-        borderColor: panel.accentBorder,
-        backgroundColor: panel.saladSoft,
+        backgroundColor: "rgba(185, 255, 75, 0.2)",
         color: panel.greenDark,
         ...sans,
       }}
@@ -757,10 +741,10 @@ export function WsPresetChip({
       type="button"
       aria-pressed={active}
       onClick={onClick}
-      className="rounded-xl border px-4 py-3.5 text-left transition"
+      className="rounded-[16px] px-4 py-3.5 text-left transition-[background-color,box-shadow] duration-150"
       style={{
-        borderColor: active ? panel.accentBorder : panel.border,
-        backgroundColor: active ? panel.accentSoft : panel.surface,
+        boxShadow: active ? "inset 0 0 0 1.5px #2E5A43" : "inset 0 0 0 1px rgba(1, 20, 8, 0.12)",
+        backgroundColor: active ? "rgba(185, 255, 75, 0.2)" : "transparent",
       }}
     >
       <span className="block text-[14px] font-semibold" style={{ ...sans, color: panel.text }}>
@@ -775,8 +759,8 @@ export function WsPresetChip({
 
 /** Стеклянная поверхность для расширенных настроек текста. */
 export const glass = {
-  surface: "rgba(243, 241, 234, 0.72)",
-  surfaceStrong: "rgba(255, 255, 255, 0.82)",
+  surface: "rgba(1, 20, 8, 0.03)",
+  surfaceStrong: "#FFFFFF",
   border: "rgba(10, 10, 10, 0.1)",
   borderSoft: "rgba(10, 10, 10, 0.06)",
   shadow: "0 12px 36px -22px rgba(10,10,10,0.14), inset 0 1px 0 rgba(255,255,255,0.65)",
@@ -794,13 +778,10 @@ export function WsGlassPanel({
 }) {
   return (
     <div
-      className={`overflow-hidden rounded-[1.2rem] border ${className}`}
+      className={`overflow-hidden rounded-[26px] ${className}`}
       style={{
-        backgroundColor: glass.surface,
-        borderColor: borderColor ?? glass.border,
-        boxShadow: glass.shadow,
-        backdropFilter: "blur(14px)",
-        WebkitBackdropFilter: "blur(14px)",
+        backgroundColor: "transparent",
+        boxShadow: `inset 0 0 0 1px ${borderColor ?? "rgba(1, 20, 8, 0.24)"}`,
       }}
     >
       {children}
@@ -818,19 +799,9 @@ export function WsGlassSectionTitle({
   return (
     <div
       className="border-b px-5 py-4 sm:px-6"
-      style={{
-        borderColor: glass.borderSoft,
-        backgroundColor: "rgba(185,255,75,0.12)",
-        borderLeft: "3px solid rgba(185,255,75,0.75)",
-      }}
+      style={{ borderColor: glass.borderSoft, backgroundColor: "transparent" }}
     >
-      <p
-        className="text-[11px] font-semibold uppercase tracking-[0.14em]"
-        style={{ ...sans, color: panel.green }}
-      >
-        Раздел
-      </p>
-      <p className="mt-1 text-[16px] font-semibold tracking-[-0.02em] sm:text-[17px]" style={{ ...sans, color: panel.text }}>
+      <p className="text-[16px] font-semibold tracking-[-0.02em] sm:text-[17px]" style={{ ...sans, color: panel.text }}>
         {title}
       </p>
       {hint ? (
@@ -858,11 +829,10 @@ export function WsGlassRadioCard({
       type="button"
       aria-pressed={selected}
       onClick={onClick}
-      className="flex w-full items-start gap-3 rounded-[0.95rem] border px-3.5 py-3 text-left transition sm:px-4"
+      className="flex w-full items-start gap-3 rounded-[14px] px-3.5 py-3 text-left transition-[background-color,box-shadow] duration-150 sm:px-4"
       style={{
-        borderColor: selected ? "rgba(46,90,67,0.22)" : glass.borderSoft,
-        backgroundColor: selected ? "rgba(185,255,75,0.16)" : "rgba(255,255,255,0.28)",
-        boxShadow: selected ? glass.activeGlow : "none",
+        backgroundColor: selected ? "rgba(185,255,75,0.2)" : "transparent",
+        boxShadow: selected ? "inset 0 0 0 1.5px #2E5A43" : "inset 0 0 0 1px rgba(1, 20, 8, 0.1)",
       }}
     >
       <span
@@ -916,10 +886,9 @@ export function WsGlassToggleRow({
         ) : null}
       </div>
       <div
-        className="flex shrink-0 items-center gap-2.5 rounded-[0.9rem] border px-2.5 py-1.5"
+        className="flex shrink-0 items-center gap-2.5 rounded-full px-3 py-1.5"
         style={{
-          borderColor: checked ? "rgba(46,90,67,0.18)" : glass.borderSoft,
-          backgroundColor: checked ? "rgba(185,255,75,0.12)" : "rgba(255,255,255,0.25)",
+          backgroundColor: checked ? "rgba(185,255,75,0.22)" : "rgba(1,20,8,0.045)",
         }}
       >
         <span className="text-[12px] font-semibold uppercase tracking-[0.08em]" style={{ ...sans, color: panel.textSubtle }}>
@@ -947,25 +916,21 @@ export function WsGlassOptionTrack<T extends string>({
 
   return (
     <div
-      className={`relative grid rounded-[1.05rem] border p-1.5 ${className}`}
+      className={`relative grid rounded-[14px] p-1 ${className}`}
       style={{
         gridTemplateColumns: `repeat(${count}, minmax(0, 1fr))`,
-        borderColor: panel.borderStrong,
         backgroundColor: panel.track,
       }}
     >
       <motion.div
-        className="pointer-events-none absolute bottom-1.5 top-1.5 rounded-[0.85rem] bg-white"
+        className="pointer-events-none absolute bottom-1 top-1 rounded-[11px] bg-white"
         initial={false}
         animate={{
-          left: `calc(6px + ${activeIndex} * ((100% - 12px) / ${count}))`,
-          width: `calc((100% - 12px) / ${count})`,
+          left: `calc(4px + ${activeIndex} * ((100% - 8px) / ${count}))`,
+          width: `calc((100% - 8px) / ${count})`,
         }}
         transition={{ type: "spring", stiffness: 420, damping: 36 }}
-        style={{
-          boxShadow:
-            "0 0 0 1px rgba(185,255,75,0.35), 0 1px 2px rgba(10,10,10,0.06), 0 8px 20px -10px rgba(37,99,235,0.22)",
-        }}
+        style={{ boxShadow: "0 0 0 1px rgba(1, 20, 8, 0.1), 0 1px 2px rgba(1,20,8,0.05)" }}
       />
       {options.map((opt) => {
         const active = value === opt.value;
@@ -1017,17 +982,14 @@ export function WsGlassPresetCard({
   );
 
   const surfaceStyle = {
-    borderColor: active ? "rgba(37,99,235,0.35)" : glass.borderSoft,
-    backgroundColor: active ? "rgba(37,99,235,0.08)" : "rgba(255,255,255,0.28)",
-    boxShadow: active
-      ? "0 0 0 1px rgba(37,99,235,0.18), 0 8px 24px -14px rgba(37,99,235,0.2)"
-      : "none",
+    backgroundColor: active ? "rgba(185,255,75,0.2)" : "transparent",
+    boxShadow: active ? "inset 0 0 0 1.5px #2E5A43" : "inset 0 0 0 1px rgba(1, 20, 8, 0.1)",
   };
 
   if (isStatic) {
     return (
       <div
-        className="rounded-[1.05rem] border px-4 py-3.5 sm:py-4"
+        className="rounded-[14px] px-4 py-3.5 sm:py-4"
         style={surfaceStyle}
         aria-current={active ? "true" : undefined}
       >
@@ -1041,7 +1003,7 @@ export function WsGlassPresetCard({
       type="button"
       aria-pressed={active}
       onClick={onClick}
-      className="rounded-[1.05rem] border px-4 py-3.5 text-left transition sm:py-4"
+      className="rounded-[14px] px-4 py-3.5 text-left transition-[background-color,box-shadow] duration-150 sm:py-4"
       style={surfaceStyle}
     >
       {body}

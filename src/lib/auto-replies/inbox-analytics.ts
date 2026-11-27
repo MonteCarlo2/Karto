@@ -1,3 +1,4 @@
+import { getMarketplaceProductImageUrl } from "./marketplace-product-image";
 import type { InboxReviewItem } from "./inbox-demo-data";
 import type { StarKey } from "./settings-types";
 import { hasMeaningfulReviewText } from "./empty-review-settings";
@@ -31,6 +32,8 @@ export type AnalyticsProductRow = {
   name: string;
   count: number;
   avgRating: number;
+  /** Фото товара из кабинета, если маркетплейс его отдал. */
+  imageUrl?: string;
 };
 
 export type InboxAnalyticsSnapshot = {
@@ -143,12 +146,13 @@ function buildTimeline(items: InboxReviewItem[], period: AnalyticsPeriod): Analy
 }
 
 function buildTopProducts(items: InboxReviewItem[]): AnalyticsProductRow[] {
-  const map = new Map<string, { count: number; ratingSum: number }>();
+  const map = new Map<string, { count: number; ratingSum: number; imageUrl?: string }>();
   for (const item of items) {
     const name = item.productName?.trim() || "Без названия";
     const row = map.get(name) ?? { count: 0, ratingSum: 0 };
     row.count += 1;
     row.ratingSum += Number(item.starRating);
+    row.imageUrl ??= item.productImageUrl ?? (item.nmId ? getMarketplaceProductImageUrl(item.marketplaceId, item.nmId) : undefined);
     map.set(name, row);
   }
 
@@ -157,6 +161,7 @@ function buildTopProducts(items: InboxReviewItem[]): AnalyticsProductRow[] {
       name,
       count: row.count,
       avgRating: row.count ? row.ratingSum / row.count : 0,
+      imageUrl: row.imageUrl,
     }))
     .sort((a, b) => b.count - a.count)
     .slice(0, 5);

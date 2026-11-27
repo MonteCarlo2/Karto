@@ -39,7 +39,7 @@ export function WsShinyBlackButton({
         disabled={disabled || loading}
         style={wsSans}
         className={cn(
-          "relative z-10 inline-flex w-full items-center justify-center gap-2.5 overflow-hidden rounded-[1.05rem] border border-white/[0.14] bg-[#070907] font-semibold tracking-[-0.02em] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_8px_32px_-12px_rgba(185,255,75,0.22),0_24px_56px_-20px_rgba(0,0,0,0.55)] outline-none transition hover:border-white/[0.26] hover:bg-[#0c1410] hover:shadow-[inset_0_1px_0_rgba(255,255,255,0.16),0_10px_40px_-10px_rgba(185,255,75,0.32),0_30px_64px_-18px_rgba(0,0,0,0.58)] disabled:pointer-events-none disabled:opacity-45",
+          "relative z-10 inline-flex w-full items-center justify-center gap-2.5 overflow-hidden rounded-[1.05rem] border border-white/[0.14] bg-[#011408] font-semibold tracking-[-0.02em] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_8px_32px_-12px_rgba(185,255,75,0.22),0_24px_56px_-20px_rgba(0,0,0,0.55)] outline-none transition hover:border-white/[0.26] hover:bg-[#0c1410] hover:shadow-[inset_0_1px_0_rgba(255,255,255,0.16),0_10px_40px_-10px_rgba(185,255,75,0.32),0_30px_64px_-18px_rgba(0,0,0,0.58)] disabled:pointer-events-none disabled:opacity-45",
           sizeClasses[size]
         )}
         {...props}
@@ -205,10 +205,10 @@ export function WsLiquidSaladButton({
         backdropFilter: "blur(20px) saturate(165%)",
         border: "1.5px solid rgba(185, 255, 75, 0.72)",
         boxShadow:
-          "inset 0 1px 0 rgba(255,255,255,0.18), inset 0 -1px 0 rgba(0,0,0,0.12), 0 12px 32px -12px rgba(10,10,10,0.42)",
+          "inset 0 1px 0 rgba(255,255,255,0.18), inset 0 -1px 0 rgba(0,0,0,0.12), 0 12px 32px -12px rgba(1,20,8,0.42)",
       }}
       className={cn(
-        "inline-flex items-center justify-center gap-2.5 font-bold tracking-[-0.03em] outline-none transition duration-200 hover:border-[rgba(185,255,75,0.95)] hover:bg-[rgba(46,90,67,0.88)] hover:shadow-[inset_0_1px_0_rgba(255,255,255,0.24),0_14px_36px_-12px_rgba(10,10,10,0.48)] active:scale-[0.985] disabled:pointer-events-none disabled:opacity-45",
+        "inline-flex items-center justify-center gap-2.5 font-bold tracking-[-0.03em] outline-none transition duration-200 hover:border-[rgba(185,255,75,0.95)] hover:bg-[rgba(46,90,67,0.88)] hover:shadow-[inset_0_1px_0_rgba(255,255,255,0.24),0_14px_36px_-12px_rgba(1,20,8,0.48)] active:scale-[0.985] disabled:pointer-events-none disabled:opacity-45",
         sizeClasses,
         className
       )}

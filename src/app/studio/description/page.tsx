@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { BackToWorkshop } from "@/components/workshop/back-to-workshop";
+import { useState, useEffect, useRef, type ReactNode } from "react";
 import { readHubCardSeed } from "@/lib/seller-hub/card-seed";
 import { motion, AnimatePresence } from "framer-motion";
 import { StageMenu } from "@/components/ui/stage-menu";
@@ -38,11 +39,14 @@ import {
   lightSanitizeDescriptionStream,
 } from "@/lib/utils/marketplace-formatter";
 import { StudioLoginCta } from "@/components/auth/studio-login-cta";
+import { KartoLogoMark } from "@/components/ui/logo";
+import { countKeyInText, markSeoKeys } from "@/lib/utils/seo-keys";
 import { FlowProductDescription } from "@/components/studio/ProductDescriptionDisplay";
 import { resolveFlowPhoto, resolveFlowProductName } from "@/lib/flow/flow-photo-cache";
 import { DemoFlowBadge } from "@/components/studio/DemoFlowBadge";
 import { useDemoFlowSession } from "@/lib/hooks/use-demo-flow-session";
 import { useStudioAuth } from "@/hooks/use-studio-auth";
+import { useToast } from "@/components/ui/toast";
 
 // Статичный эффект рельефной бумаги (копируем из understanding)
 function CanvasTexture({ patternAlpha = 12 }: { patternAlpha?: number }) {
@@ -116,6 +120,8 @@ interface DescriptionVariant {
   style: string;
   description: string;
   preview: string;
+  /** SEO-ключи, с которыми собран текст */
+  seo_keywords?: string[];
 }
 
 // Иконки и названия для стилей
@@ -179,6 +185,9 @@ export default function DescriptionPage() {
   const [copiedVariantId, setCopiedVariantId] = useState<number | null>(null);
   const [stopWordIssues, setStopWordIssues] = useState<Array<{ word: string; category: string; index: number }>>([]);
   const [isNavigatingToVisual, setIsNavigatingToVisual] = useState(false);
+  const [highlightSeo, setHighlightSeo] = useState(true);
+  const [seoExpanded, setSeoExpanded] = useState(false);
+  const { showToast } = useToast();
   const demoSession = useDemoFlowSession(sessionId);
   
   // Скрываем navbar и footer на этой странице
@@ -343,6 +352,32 @@ export default function DescriptionPage() {
     return () => clearTimeout(timer);
   }, [sessionId, isRestoring, userPreferences, selectedBlocks, variants, finalDescription]);
   
+  // Выбранный стиль и открытая вкладка переживают обновление страницы (ничего не перегенерируется)
+  const viewRestoredRef = useRef(false);
+  useEffect(() => {
+    if (!sessionId || variants.length === 0 || viewRestoredRef.current) return;
+    viewRestoredRef.current = true;
+    try {
+      const raw = localStorage.getItem(`karto_desc_view:${sessionId}`);
+      if (!raw) return;
+      const v = JSON.parse(raw) as { selected?: number | null; expanded?: number | null };
+      const has = (id: unknown) => typeof id === "number" && variants.some((x) => x.id === id);
+      if (has(v.selected)) setSelectedVariantId(v.selected as number);
+      if (has(v.expanded)) setExpandedVariantId(v.expanded as number);
+      else if (has(v.selected)) setExpandedVariantId(v.selected as number);
+    } catch {
+      /* без сохранённого вида остаётся первый стиль */
+    }
+  }, [sessionId, variants]);
+  useEffect(() => {
+    if (!sessionId || !viewRestoredRef.current) return;
+    try {
+      localStorage.setItem(`karto_desc_view:${sessionId}`, JSON.stringify({ selected: selectedVariantId, expanded: expandedVariantId }));
+    } catch {
+      /* не критично */
+    }
+  }, [sessionId, selectedVariantId, expandedVariantId]);
+
   // Переключение блока
   const toggleBlock = (blockName: string) => {
     setSelectedBlocks((prev) =>
@@ -369,7 +404,7 @@ export default function DescriptionPage() {
       return;
     }
     if (!productName.trim()) {
-      alert("Название товара обязательно");
+      showToast({ type: "info", message: "Впишите название товара: по нему мы собираем описание." });
       return;
     }
     
@@ -404,10 +439,11 @@ export default function DescriptionPage() {
       if (!response.ok) {
         const errorData = await response.json().catch(() => ({ error: "Неизвестная ошибка" }));
         console.error("❌ Ошибка API:", errorData);
-        const hint = errorData.hint ? `\n\n${errorData.hint}` : "";
-        alert(
-          `Ошибка генерации описаний: ${errorData.error || errorData.details || "Попробуйте еще раз"}${hint}`
-        );
+        showToast({
+          type: "error",
+          title: "Не получилось собрать описание",
+          message: typeof errorData.error === "string" && errorData.error.length < 160 ? errorData.error : "Что-то пошло не так на нашей стороне. Попробуйте ещё раз.",
+        });
         setIsGenerating(false);
         return;
       }
@@ -443,12 +479,12 @@ export default function DescriptionPage() {
         }
       } else {
         console.error("❌ Неверный формат ответа или пустые варианты:", data);
-        alert("Ошибка: описания не были сгенерированы. Проверьте консоль для деталей и попробуйте еще раз.");
+        showToast({ type: "error", title: "Описания не получились", message: "Сервис вернул пустой ответ. Нажмите «Собрать описание» ещё раз." });
       }
     } catch (error: unknown) {
       if (error instanceof Error && error.name === "AbortError") return;
       console.error("❌ Ошибка генерации:", error);
-      alert(`Ошибка соединения: ${error instanceof Error ? error.message : "Проверьте подключение к интернету и попробуйте еще раз"}`);
+      showToast({ type: "error", title: "Нет связи с сервером", message: "Проверьте интернет и повторите. Ваши настройки сохранены." });
     } finally {
       setIsGenerating(false);
     }
@@ -474,7 +510,7 @@ export default function DescriptionPage() {
   // Перегенерация с правками
   const handleRegenerate = async () => {
     if (!editInstructions.trim() || !selectedVariantId) {
-      alert("Укажите, что нужно изменить");
+      showToast({ type: "info", message: "Напишите, что нужно изменить в тексте." });
       return;
     }
     
@@ -503,6 +539,7 @@ export default function DescriptionPage() {
           edit_instructions: editInstructions.trim(),
           wants_stickers: wantsStickers,
           selected_style: selectedVariant.id, // Передаем стиль выбранного варианта
+          seo_keywords: (variants.find((v) => Array.isArray(v.seo_keywords))?.seo_keywords ?? []),
           session_id: sessionId,
         }),
       });
@@ -531,11 +568,11 @@ export default function DescriptionPage() {
           });
         }
       } else {
-        alert("Ошибка перегенерации. Попробуйте еще раз.");
+        showToast({ type: "error", title: "Правка не применилась", message: typeof data?.error === "string" && data.error.length < 160 ? data.error : "Попробуйте сформулировать правку иначе или повторите." });
       }
     } catch (error) {
       console.error("Ошибка перегенерации:", error);
-      alert("Ошибка соединения. Попробуйте еще раз.");
+      showToast({ type: "error", title: "Нет связи с сервером", message: "Проверьте интернет и повторите." });
     } finally {
       setIsRegenerating(false);
     }
@@ -548,7 +585,7 @@ export default function DescriptionPage() {
       (selectedVariantId ? variants.find((v) => v.id === selectedVariantId)?.description : null);
 
     if (!descriptionToSave) {
-      alert("Выберите или сгенерируйте описание");
+      showToast({ type: "info", message: "Сначала выберите один из вариантов описания." });
       return;
     }
 
@@ -609,327 +646,227 @@ export default function DescriptionPage() {
 
   const keywords = extractKeywords(productName);
 
+  // Стиль «Понимания»: крупные слова, круглые кнопки, чёрный и кислотный лайм.
+  const primaryBtn =
+    "inline-flex h-14 items-center justify-center gap-2 rounded-full bg-[var(--hub-lime)] px-8 text-[17px] font-semibold tracking-[-0.01em] text-[var(--hub-on-lime)] outline-none transition-colors hover:bg-[var(--hub-lime-edge)] focus-visible:ring-2 focus-visible:ring-[var(--hub-lime-ring)] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-40";
+  const ghostBtn =
+    "inline-flex h-11 items-center justify-center gap-2 rounded-full border border-[#070907]/40 px-5 text-[15px] font-semibold tracking-[-0.01em] text-[var(--hub-text)] outline-none transition-colors hover:bg-black/[0.05] focus-visible:ring-2 focus-visible:ring-[var(--hub-lime-ring)] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-40";
+  const innerTitle =
+    "text-[clamp(1.9rem,min(4.4vw,7vh),3.4rem)] font-semibold leading-[1.02] tracking-[-0.065em] text-[var(--hub-text)]";
+  const lead = "mt-[clamp(0.4rem,1.2vh,0.9rem)] text-[17px] leading-[1.45] text-[var(--hub-text-muted)] sm:text-[18px]";
+
+  const fallbackVariantId = variants[0]?.id;
+  const activeVariant =
+    variants.find(
+      (v) =>
+        expandedVariantId === v.id ||
+        (expandedVariantId == null && (selectedVariantId === v.id || (selectedVariantId == null && v.id === fallbackVariantId)))
+    ) ?? null;
+  const textToCheck = finalDescription ?? activeVariant?.description ?? "";
+  const checkIssues = textToCheck ? checkStopWords(lightSanitizeDescriptionStream(textToCheck)) : [];
+  const checkChars = textToCheck.length;
+  const checkWords = textToCheck.split(/\s+/).filter(Boolean).length;
+  const lengthIssue = checkChars > 6000;
+  const lengthWarn = checkChars > 5000 && checkChars <= 6000;
+  const qualityScore = Math.max(0, 100 - (lengthIssue ? 30 : lengthWarn ? 10 : 0) - Math.min(checkIssues.length * 5, 30));
+
+  const copyText = async (text: string, id: number) => {
+    const textToCopy = formatForCopy(text);
+    try {
+      await navigator.clipboard.writeText(textToCopy);
+    } catch {
+      const ta = document.createElement("textarea");
+      ta.value = textToCopy;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand("copy");
+      document.body.removeChild(ta);
+    }
+    setCopiedVariantId(id);
+    setTimeout(() => setCopiedVariantId(null), 2000);
+  };
+
+  const copyButton = (text: string, id: number) => (
+    <button
+      type="button"
+      onClick={() => void copyText(text, id)}
+      className="inline-flex h-11 shrink-0 items-center gap-2 rounded-full border border-[#070907]/30 px-4 text-[14px] font-semibold outline-none transition-colors hover:bg-black/[0.05] focus-visible:ring-2 focus-visible:ring-[var(--hub-lime-ring)]"
+    >
+      {copiedVariantId === id ? <Check className="h-4 w-4" strokeWidth={2.25} /> : <Copy className="h-4 w-4" strokeWidth={1.75} />}
+      {copiedVariantId === id ? "Скопировано" : "Копировать"}
+    </button>
+  );
+
+  const generateButton = (label: string, ghost: boolean) =>
+    !authReady ? (
+      <button type="button" disabled className={`${ghost ? ghostBtn : primaryBtn} ${ghost ? "" : "w-full"}`}>
+        Проверяем вход…
+      </button>
+    ) : !isLoggedIn ? (
+      <StudioLoginCta href={loginHref} variant="dark-full" />
+    ) : (
+      <button
+        type="button"
+        onClick={handleGenerate}
+        disabled={isGenerating || !productName.trim()}
+        className={`${ghost ? ghostBtn : primaryBtn} ${ghost ? "" : "w-full"}`}
+      >
+        {isGenerating ? <Loader2 className="h-5 w-5 animate-spin" /> : null}
+        {label}
+      </button>
+    );
+
+  // SEO-ключи варианта и сколько раз каждый встретился в показанном тексте (с учётом падежей: сравниваем основы слов)
+  const seoKeys = (variants.find((v) => Array.isArray(v.seo_keywords) && v.seo_keywords.length > 0)?.seo_keywords ?? []) as string[];
+  const showKeys = (t: string) => (highlightSeo && seoKeys.length > 0 ? markSeoKeys(t, seoKeys) : t);
+  const seoUsage = seoKeys
+    .map((key, idx) => ({ key, idx, count: countKeyInText(textToCheck, key) }))
+    .sort((a, b) => (a.idx === 0 ? -1 : b.idx === 0 ? 1 : Number(b.count > 0) - Number(a.count > 0) || b.count - a.count || a.idx - b.idx));
+
+  // Живой предпросмотр: из чего соберётся описание
+  const previewSections = selectedBlocks.length > 0 ? selectedBlocks : ["ИИ выберет блоки сам"];
+
+  const statusChips = [
+    { ok: qualityScore >= 90, text: `Качество ${qualityScore}%` },
+    { ok: !lengthIssue && !lengthWarn, text: `${checkChars.toLocaleString("ru-RU")} знаков · ${lengthIssue ? "лимит превышен" : lengthWarn ? "близко к лимиту" : "в норме"}` },
+    { ok: checkIssues.length === 0, text: checkIssues.length === 0 ? "Запрещённых слов нет" : `Запрещённых слов: ${checkIssues.length}` },
+    { ok: true, text: "Обычный текст для Ozon и WB" },
+  ];
+
+  const statusRow = textToCheck ? (
+    <div className="flex shrink-0 flex-wrap items-center gap-x-1 border-b border-[var(--hub-border)] px-4 py-1.5">
+      {statusChips.map((chip) => (
+        <span
+          key={chip.text}
+          className={`inline-flex items-center gap-2 rounded-full px-2.5 py-0.5 text-[13.5px] font-medium ${
+            chip.ok ? "text-[var(--hub-text-muted)]" : "bg-amber-100 text-amber-900"
+          }`}
+        >
+          <span className={`flex h-4 w-4 items-center justify-center rounded-full text-[10px] ${chip.ok ? "bg-[#070907] text-[var(--hub-lime)]" : "bg-amber-500 text-white"}`}>
+            {chip.ok ? <Check className="h-2.5 w-2.5" strokeWidth={3.5} /> : "!"}
+          </span>
+          {chip.text}
+        </span>
+      ))}
+      <span className="ml-auto hidden text-[13px] text-[var(--hub-text-subtle)] lg:inline">~{checkWords} слов</span>
+    </div>
+  ) : null;
+
+  const issuesBox =
+    checkIssues.length > 0 ? (
+      <div className="mb-5 rounded-[14px] border border-amber-200 bg-amber-50 p-3.5 text-[14px] text-amber-900">
+        <p className="mb-1 font-semibold">Обратите внимание</p>
+        {checkIssues.slice(0, 3).map((issue, idx) => (
+          <p key={idx}>
+            <strong>«{issue.word}»</strong>: {getStopWordMessage(issue.category)}
+          </p>
+        ))}
+        {checkIssues.length > 3 ? <p>…и ещё {checkIssues.length - 3}</p> : null}
+      </div>
+    ) : null;
+
   return (
-    <div className="relative min-h-screen flex flex-col">
-      <CanvasTexture />
+    <div
+      className="flex min-h-[100dvh] flex-col md:h-[100dvh] md:overflow-hidden"
+      style={{ backgroundColor: "var(--hub-canvas)", color: "var(--hub-text)", fontFamily: "var(--font-sans), Inter, sans-serif" }}
+    >
       <StageMenu currentStage="description" isDemo={demoSession.isDemo} />
 
-      {/* Карточка с информацией о товаре - справа под этапами (только на первом экране) */}
-      {!isStarted && productName && (
-        <div 
-          className="fixed z-40"
-          style={{
-            top: "120px",
-            right: "32px",
-            width: "280px",
-          }}
+      {/* Шапка этапа */}
+      <header className="relative z-30 flex shrink-0 items-center gap-4 px-6 pb-1 pt-4 sm:px-10">
+        <button
+          type="button"
+          onClick={() => router.push("/")}
+          aria-label="На главную KARTO"
+          title="На главную KARTO"
+          className="shrink-0 outline-none transition-opacity hover:opacity-80"
         >
-          <div 
-            className="rounded-xl p-4"
-            style={{
-              background: "rgba(255, 255, 255, 0.95)",
-              backdropFilter: "blur(20px)",
-              WebkitBackdropFilter: "blur(20px)",
-              border: "1px solid rgba(0, 0, 0, 0.08)",
-              boxShadow: "0 4px 16px rgba(0, 0, 0, 0.1)",
-            }}
-          >
-            <h3 
-              className="text-xs font-semibold mb-2 uppercase tracking-wide"
-              style={{ 
-                color: "#666666",
-                fontFamily: "var(--font-sans), Inter, sans-serif",
-              }}
-            >
-              Товар
-            </h3>
-            
-            {/* Фото и название */}
-            <div className="flex gap-3 mb-3">
-              {photoUrl && (
-                <div 
-                  className="flex-shrink-0 relative group"
-                  style={{
-                    width: "60px",
-                    height: "60px",
-                  }}
-                >
-                  <div
-                    className="absolute z-50 opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto transition-opacity duration-300"
-                    style={{
-                      left: "50%",
-                      top: "50%",
-                      transform: "translate(-50%, -50%)",
-                      width: "180px",
-                      height: "180px",
-                      transformOrigin: "center center",
-                    }}
-                  >
-                    <div
-                      className="rounded-xl overflow-hidden shadow-2xl border-2"
-                      style={{
-                        width: "100%",
-                        height: "100%",
-                        borderColor: "#2E5A43",
-                        background: "#ffffff",
-                      }}
-                    >
-                      <GalleryProxiedImg
-                        remoteUrl={photoUrl}
-                        alt={productName}
-                        previewMaxWidth={GALLERY_REFERENCE_PROXY_MAX_WIDTH}
-                        className="object-cover"
-                        style={{
-                          width: "100%",
-                          height: "100%",
-                          objectFit: "cover",
-                        }}
-                      />
-                    </div>
-                  </div>
-                  <GalleryProxiedImg
-                    remoteUrl={photoUrl}
-                    alt={productName}
-                    previewMaxWidth={GALLERY_THUMB_PROXY_MAX_WIDTH}
-                    className="rounded-lg object-cover transition-transform duration-300 group-hover:scale-105"
-                    style={{
-                      width: "60px",
-                      height: "60px",
-                      objectFit: "cover",
-                      cursor: "zoom-in",
-                    }}
-                  />
-                </div>
-              )}
-              <div className="flex-1 min-w-0">
-                <p 
-                  className="text-sm font-medium leading-tight"
-                  style={{ 
-                    color: "#1a1a1a",
-                    fontFamily: "var(--font-sans), Inter, sans-serif",
-                    wordBreak: "break-word",
-                  }}
-                >
-                  {productName}
-                </p>
-              </div>
-            </div>
-
-            {/* Ключевые слова */}
-            {keywords.length > 0 && (
-              <div className="pt-2 border-t border-gray-200">
-                <p 
-                  className="text-xs mb-1.5"
-                  style={{ 
-                    color: "#999999",
-                    fontFamily: "var(--font-sans), Inter, sans-serif",
-                  }}
-                >
-                  Ключевые слова:
-                </p>
-                <div className="flex flex-wrap gap-1.5">
-                  {keywords.map((keyword, index) => (
-                    <span
-                      key={index}
-                      className="px-2 py-0.5 rounded text-xs"
-                      style={{
-                        background: "#f0f7f3",
-                        color: "#2E5A43",
-                        fontFamily: "var(--font-sans), Inter, sans-serif",
-                      }}
-                    >
-                      {keyword}
-                    </span>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
+          <KartoLogoMark size={44} />
+        </button>
+        <div className="min-w-0">
+          <h1 className="text-[22px] font-semibold leading-7 tracking-[-0.04em] sm:text-[26px] sm:leading-8">Описание</h1>
+          <p className={`text-[14px] text-[var(--hub-text-muted)] ${isStarted ? "hidden" : ""}`}>Соберём текст, который подойдёт маркетплейсу и будет продавать.</p>
         </div>
-      )}
+        <BackToWorkshop className="ml-3" />
+        {productName ? <ProductChip name={productName} photoUrl={photoUrl} /> : null}
+      </header>
 
-      {/* Контент */}
-      <div className="relative" style={{ zIndex: 1, minHeight: "100vh", padding: "24px" }}>
-        {/* Заголовок */}
-        <div className="mb-8" style={{ paddingLeft: "0", marginLeft: "0" }}>
-          <div className="flex items-start gap-5 mb-2">
-            <button
-              onClick={() => router.push("/")}
-              className="flex items-center transition-opacity hover:opacity-80 flex-shrink-0"
-              style={{ cursor: "pointer", paddingTop: "0" }}
-            >
-              <Image
-                src="/logo-flow.png"
-                alt="KARTO"
-                width={64}
-                height={64}
-                className="object-contain"
-                priority
-                unoptimized
-                style={{ 
-                  width: 'auto', 
-                  height: '4rem',
-                  maxHeight: '64px'
-                }}
-              />
-            </button>
-            <div className="flex flex-col" style={{ paddingTop: "0", marginTop: "-2px" }}>
-              <h1
-                className="text-3xl md:text-4xl font-bold"
-                style={{
-                  fontFamily: "var(--font-serif), Georgia, serif",
-                  color: "#2E5A43",
-                  marginLeft: "0",
-                  paddingLeft: "0",
-                  lineHeight: "1.2",
-                  marginBottom: "0",
-                  marginTop: "0",
-                }}
-              >
-                Описание
-              </h1>
-              <p
-                className="text-base md:text-lg"
-                style={{
-                  fontFamily: "var(--font-sans), Inter, sans-serif",
-                  color: "#666666",
-                  marginLeft: "0",
-                  marginTop: "0px",
-                }}
-              >
-                Соберём описание с учётом ваших пожеланий — так, чтобы оно подошло маркетплейсу и выглядело профессионально.
-              </p>
-            </div>
-          </div>
-        </div>
-
+      <main className="mx-auto flex min-h-0 w-full max-w-[1400px] flex-1 flex-col px-6 pb-5 pt-[clamp(0.4rem,2vh,1.5rem)] sm:px-8 md:overflow-hidden">
         {demoSession.isDemo ? (
-          <div className="mb-4 max-w-3xl mx-auto flex flex-wrap items-center gap-x-2 gap-y-1">
+          <div className="mb-3 flex flex-wrap items-center gap-x-2 gap-y-1">
             <DemoFlowBadge />
-            <span className="text-xs text-neutral-500">
-              2 стиля · 1 перегенерация. В полном Потоке — 4 стиля и безлимитные правки.
-            </span>
+            <span className="text-[13px] text-[var(--hub-text-muted)]">2 стиля · 1 перегенерация. В полном Потоке: 4 стиля и безлимитные правки.</span>
           </div>
         ) : null}
 
-        {!isStarted && !isRestoring ? (
-          /* Стартовая страница */
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
+        {isGenerating && !isStarted ? (
+          /* Ожидание после «Собрать описание» */
+          <div className="flex min-h-0 flex-1 items-center justify-center">
+            <GeneratingView productName={productName} />
+          </div>
+        ) : !isStarted && !isRestoring ? (
+          /* Стартовый экран: форма и живой предпросмотр */
+          <motion.section
+            className="mx-auto grid w-full max-w-[1120px] items-start gap-10 md:grid-cols-[minmax(0,1fr)_360px]"
+            initial={{ opacity: 0, y: 14 }}
             animate={{ opacity: 1, y: 0 }}
-            className="max-w-3xl mx-auto"
+            transition={{ duration: 0.3 }}
           >
-            {/* Кнопка "Как это работает?" - справа вверху */}
-            <div className="flex justify-end mb-4">
-              <button
-                onClick={() => setShowHowItWorks(!showHowItWorks)}
-                className="flex items-center gap-2 px-4 py-2 rounded-lg transition-all"
-                style={{
-                  background: showHowItWorks ? "#f0f7f3" : "transparent",
-                  border: "1px solid rgba(0, 0, 0, 0.1)",
-                  color: "#666666",
-                }}
-                onMouseEnter={(e) => {
-                  e.currentTarget.style.background = "#faf8f5";
-                  e.currentTarget.style.borderColor = "#2E5A43";
-                }}
-                onMouseLeave={(e) => {
-                  if (!showHowItWorks) {
-                    e.currentTarget.style.background = "transparent";
-                    e.currentTarget.style.borderColor = "rgba(0, 0, 0, 0.1)";
-                  }
-                }}
-              >
-                <Info className="w-4 h-4" />
-                <span className="text-sm font-medium">Как это работает?</span>
-              </button>
-            </div>
-
-            {/* Выпадающий блок "Как это работает?" */}
-            <AnimatePresence>
-              {showHowItWorks && (
-                <motion.div
-                  initial={{ opacity: 0, height: 0 }}
-                  animate={{ opacity: 1, height: "auto" }}
-                  exit={{ opacity: 0, height: 0 }}
-                  transition={{ duration: 0.2 }}
-                  className="mb-6 overflow-hidden"
+            <div className="min-w-0">
+              <div className="flex items-start justify-between gap-4">
+                <div>
+                  <h2 className={innerTitle}>Что важно учесть?</h2>
+                  <p className={lead}>Опишите пожелания и выберите блоки. ИИ предложит четыре стиля текста.</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowHowItWorks(!showHowItWorks)}
+                  className="mt-1 hidden h-10 shrink-0 items-center gap-2 rounded-full border border-[var(--hub-border-card)] px-4 text-[14px] font-medium text-[var(--hub-text-muted)] outline-none transition-colors hover:border-[#070907]/50 hover:text-[var(--hub-text)] lg:inline-flex"
                 >
-                  <div className="p-6 rounded-xl" style={{ background: "#faf8f5", border: "1px solid rgba(0, 0, 0, 0.05)" }}>
-                    <div className="flex items-start justify-between mb-3">
-                      <h2 className="text-lg font-semibold" style={{ fontFamily: "var(--font-serif), Georgia, serif", color: "#000000" }}>
-                        Как это работает?
-                      </h2>
-                      <button
-                        onClick={() => setShowHowItWorks(false)}
-                        className="p-1 rounded transition-colors hover:bg-white"
-                        style={{ color: "#666666" }}
-                      >
-                        <X className="w-4 h-4" />
-                      </button>
-                    </div>
-                    <div className="space-y-2 text-sm" style={{ color: "#666666", fontFamily: "var(--font-sans), Inter, sans-serif" }}>
-                      <p>• Укажите пожелания к описанию (стиль, акценты, особенности)</p>
-                      <p>• Выберите, какие блоки включить в описание</p>
-                      <p>• ИИ сгенерирует 4 варианта описания с разными стилями</p>
-                      <p>• Выберите лучший вариант и при необходимости уточните детали</p>
-                      <p>• Получите финальное описание, готовое для маркетплейса</p>
-                    </div>
-                  </div>
-                </motion.div>
-              )}
-            </AnimatePresence>
+                  <Info className="h-4 w-4" strokeWidth={1.75} />
+                  Как это работает
+                </button>
+              </div>
 
-            {/* Панель управления - центрированная */}
-            <div className="bg-white rounded-2xl p-8 shadow-lg border border-gray-200">
-              {/* Пожелания - увеличенное поле с чипсами */}
-              <div className="mb-8">
-                <label className="block text-base font-semibold mb-3" style={{ color: "#1a1a1a", fontFamily: "var(--font-sans), Inter, sans-serif" }}>
-                  Что важно учесть в описании?
-                </label>
+              <AnimatePresence>
+                {showHowItWorks ? (
+                  <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }} transition={{ duration: 0.2 }} className="overflow-hidden">
+                    <div className="mt-4 rounded-[20px] border border-[var(--hub-border-card)] p-5">
+                      <div className="mb-2 flex items-center justify-between">
+                        <p className="text-[17px] font-semibold tracking-[-0.02em]">Как это работает</p>
+                        <button type="button" onClick={() => setShowHowItWorks(false)} aria-label="Закрыть" className="rounded-full p-1 text-[var(--hub-text-muted)] hover:bg-black/[0.06]">
+                          <X className="h-4 w-4" />
+                        </button>
+                      </div>
+                      <ol className="space-y-1.5 text-[15px] text-[var(--hub-text-muted)]">
+                        <li>1. Укажите пожелания: стиль, акценты, особенности.</li>
+                        <li>2. Выберите блоки, которые нужны в описании.</li>
+                        <li>3. ИИ сделает четыре варианта в разных стилях.</li>
+                        <li>4. Выберите лучший и при желании уточните детали.</li>
+                      </ol>
+                    </div>
+                  </motion.div>
+                ) : null}
+              </AnimatePresence>
+
+              <div className="mt-[clamp(0.75rem,2.5vh,1.5rem)]">
                 <textarea
                   value={userPreferences}
                   onChange={(e) => setUserPreferences(e.target.value)}
-                  placeholder="Опишите, каким должно быть описание..."
-                  rows={5}
-                  className="w-full px-5 py-4 rounded-xl border outline-none transition-all resize-none text-base"
-                  style={{
-                    background: "#faf8f5",
-                    border: "1px solid rgba(0, 0, 0, 0.08)",
-                    color: "#000000",
-                    fontFamily: "var(--font-sans), Inter, sans-serif",
-                  }}
-                  onFocus={(e) => {
-                    e.currentTarget.style.borderColor = "#2E5A43";
-                    e.currentTarget.style.boxShadow = "0 0 0 3px rgba(46, 90, 67, 0.1)";
-                  }}
-                  onBlur={(e) => {
-                    e.currentTarget.style.borderColor = "rgba(0, 0, 0, 0.08)";
-                    e.currentTarget.style.boxShadow = "none";
-                  }}
+                  placeholder="Например: строго, с акцентом на материал, для подарка…"
+                  rows={3}
+                  aria-label="Что важно учесть в описании"
+                  className="w-full resize-none rounded-[20px] border border-[var(--hub-border-strong)] bg-white px-5 py-4 text-[17px] leading-[1.5] outline-none transition-colors placeholder:text-[var(--hub-text-subtle)] focus:border-[#070907]"
                 />
-                {/* Чипсы-подсказки */}
                 <div className="mt-3 flex flex-wrap gap-2">
                   {PREFERENCE_CHIPS.map((chip) => (
                     <button
                       key={chip}
+                      type="button"
                       onClick={() => addPreferenceChip(chip)}
-                      className="px-3 py-1.5 rounded-lg text-sm font-medium transition-all"
-                      style={{
-                        background: "#ffffff",
-                        border: "1px solid rgba(0, 0, 0, 0.1)",
-                        color: "#666666",
-                      }}
-                      onMouseEnter={(e) => {
-                        e.currentTarget.style.background = "#f0f7f3";
-                        e.currentTarget.style.borderColor = "#2E5A43";
-                        e.currentTarget.style.color = "#2E5A43";
-                      }}
-                      onMouseLeave={(e) => {
-                        e.currentTarget.style.background = "#ffffff";
-                        e.currentTarget.style.borderColor = "rgba(0, 0, 0, 0.1)";
-                        e.currentTarget.style.color = "#666666";
-                      }}
+                      className="rounded-full border border-[var(--hub-border-card)] px-3.5 py-1.5 text-[14px] font-medium text-[var(--hub-text-muted)] outline-none transition-colors hover:border-[#070907] hover:text-[var(--hub-text)] focus-visible:ring-2 focus-visible:ring-[var(--hub-lime-ring)]/50"
                     >
                       + {chip}
                     </button>
@@ -937,675 +874,479 @@ export default function DescriptionPage() {
                 </div>
               </div>
 
-              {/* Выбор блоков - карточки с иконками */}
-              <div className="mb-8">
-                <label className="block text-base font-semibold mb-4" style={{ color: "#1a1a1a", fontFamily: "var(--font-sans), Inter, sans-serif" }}>
-                  Что включить в описание?
-                </label>
-                <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
+              <div className="mt-[clamp(0.9rem,3vh,1.75rem)]">
+                <p className="mb-2.5 text-[17px] font-semibold tracking-[-0.03em]">Что включить в описание</p>
+                <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-3">
                   {AVAILABLE_BLOCKS.map((block) => {
                     const Icon = block.icon;
-                    const isSelected = selectedBlocks.includes(block.name);
+                    const on = selectedBlocks.includes(block.name);
                     return (
                       <button
                         key={block.name}
+                        type="button"
                         onClick={() => toggleBlock(block.name)}
-                        className="px-5 py-4 rounded-xl text-sm font-medium transition-all text-left flex flex-col items-start gap-3"
-                        style={{
-                          background: isSelected ? "#f0f7f3" : "#ffffff",
-                          border: isSelected ? "2px solid #2E5A43" : "1px solid rgba(0, 0, 0, 0.08)",
-                          color: "#1a1a1a",
-                          boxShadow: isSelected 
-                            ? "0 2px 8px rgba(46, 90, 67, 0.15)" 
-                            : "0 1px 3px rgba(0, 0, 0, 0.05)",
-                        }}
-                        onMouseEnter={(e) => {
-                          if (!isSelected) {
-                            e.currentTarget.style.borderColor = "#2E5A43";
-                            e.currentTarget.style.background = "#faf8f5";
-                            e.currentTarget.style.boxShadow = "0 2px 8px rgba(0, 0, 0, 0.1)";
-                          }
-                        }}
-                        onMouseLeave={(e) => {
-                          if (!isSelected) {
-                            e.currentTarget.style.borderColor = "rgba(0, 0, 0, 0.08)";
-                            e.currentTarget.style.background = "#ffffff";
-                            e.currentTarget.style.boxShadow = "0 1px 3px rgba(0, 0, 0, 0.05)";
-                          }
-                        }}
+                        aria-pressed={on}
+                        className={`flex items-center gap-3 rounded-[16px] border px-4 py-3 text-left text-[15px] font-medium leading-snug outline-none transition-colors focus-visible:ring-2 focus-visible:ring-[var(--hub-lime-ring)]/50 ${
+                          on ? "border-[#070907] bg-black/[0.04]" : "border-[var(--hub-border-card)] hover:border-[#070907]/60"
+                        }`}
                       >
-                        <div className="flex items-center gap-3 w-full">
-                          <div
-                            className="p-2 rounded-lg flex-shrink-0"
-                            style={{
-                              background: isSelected ? "#2E5A43" : "rgba(46, 90, 67, 0.1)",
-                              color: isSelected ? "#ffffff" : "#2E5A43",
-                            }}
-                          >
-                            <Icon className="w-5 h-5" />
-                          </div>
-                          <div className="flex-1">
-                            {isSelected && (
-                              <Check className="w-4 h-4 inline-block mr-1 mb-0.5" style={{ color: "#2E5A43" }} />
-                            )}
-                            <span>{block.name}</span>
-                          </div>
-                        </div>
+                        <span
+                          className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${
+                            on ? "bg-[#070907] text-[var(--hub-lime)]" : "bg-black/[0.06] text-[var(--hub-text)]"
+                          }`}
+                        >
+                          {on ? <Check className="h-4 w-4" strokeWidth={3} /> : <Icon className="h-4 w-4" strokeWidth={1.6} />}
+                        </span>
+                        <span className="min-w-0 flex-1">{block.name}</span>
                       </button>
                     );
                   })}
                 </div>
               </div>
 
-              {/* Кнопка генерации */}
-              {!authReady ? (
-                <button
-                  type="button"
-                  disabled
-                  className="w-full py-4 px-6 rounded-xl font-semibold text-white opacity-50"
-                  style={{ background: "rgba(46, 90, 67, 0.3)" }}
-                >
-                  Проверяем вход…
-                </button>
-              ) : !isLoggedIn ? (
-                <StudioLoginCta href={loginHref} variant="dark-full" />
-              ) : (
-                <button
-                  onClick={handleGenerate}
-                  disabled={isGenerating || !productName.trim()}
-                  className="w-full py-4 px-6 rounded-xl font-semibold flex items-center justify-center gap-2 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
-                  style={{
-                    background: productName.trim() && !isGenerating ? "#2E5A43" : "rgba(46, 90, 67, 0.3)",
-                    color: "#ffffff",
-                    border: "none",
-                  }}
-                >
-                  {isGenerating ? (
-                    <>
-                      <Loader2 className="w-5 h-5 animate-spin" />
-                      Генерируем описания...
-                    </>
-                  ) : (
-                    <>
-                      <Sparkles className="w-5 h-5" />
-                      Собрать описание
-                    </>
-                  )}
-                </button>
-              )}
-            </div>
-          </motion.div>
-        ) : (
-          /* Разделение экрана 50/50 */
-          <div className="flex gap-6" style={{ minHeight: "calc(100vh - 200px)" }}>
-            {/* Левая панель - управление */}
-            <div className="w-1/2 flex flex-col">
-              <div className="bg-white rounded-2xl p-6 shadow-lg border border-gray-200 flex-1 flex flex-col">
-                <h3 className="text-lg font-semibold mb-4" style={{ fontFamily: "var(--font-serif), Georgia, serif", color: "#000000" }}>
-                  Настройки
-                </h3>
-                
-                {/* Панель проверки требований */}
-                {(() => {
-                  // Проверяем либо активный вариант, либо финальное описание
-                  let descriptionToCheck = "";
-                  if (finalDescription) {
-                    descriptionToCheck = finalDescription;
-                  } else if (variants.length > 0) {
-                    const activeVariant = variants.find(v => 
-                      expandedVariantId === v.id || (expandedVariantId === null && v.id === 1)
-                    );
-                    if (activeVariant) {
-                      descriptionToCheck = activeVariant.description;
-                    }
-                  }
-                  
-                  if (!descriptionToCheck) return null;
-                  
-                  const issues = checkStopWords(
-                    lightSanitizeDescriptionStream(descriptionToCheck)
-                  );
-                  const charCount = descriptionToCheck.length;
-                  const hasLengthIssue = charCount > 6000;
-                  const hasLengthWarning = charCount > 5000 && charCount <= 6000;
-                  const baseScore = 100;
-                  const lengthPenalty = hasLengthIssue ? 30 : hasLengthWarning ? 10 : 0;
-                  const stopWordsPenalty = Math.min(issues.length * 5, 30);
-                  const qualityScore = Math.max(0, baseScore - lengthPenalty - stopWordsPenalty);
-                  
-                  return (
-                    <div className="mb-6 p-6 rounded-2xl" style={{ background: "#f8faf7", border: "1px solid rgba(0, 0, 0, 0.08)", boxShadow: "0 4px 12px rgba(0,0,0,0.04)" }}>
-                      <div className="flex items-start gap-6 mb-5">
-                        <div className="flex-1">
-                          <p className="text-xs font-semibold uppercase mb-1" style={{ color: "#6b7280", letterSpacing: "0.04em" }}>Качество текста</p>
-                          <p className="text-sm font-medium" style={{ color: "#1a1a1a" }}>Идеально для Ozon и WB</p>
-                        </div>
-                        <div className="relative flex-shrink-0">
-                          <svg width="80" height="80" viewBox="0 0 80 80">
-                            <circle cx="40" cy="40" r="34" stroke="#e5e7eb" strokeWidth="8" fill="none" />
-                            <circle cx="40" cy="40" r="34" stroke="#2E5A43" strokeWidth="8" fill="none" strokeDasharray={`${qualityScore * 2.14} 999`} strokeLinecap="round" transform="rotate(-90 40 40)" />
-                          </svg>
-                          <div className="absolute inset-0 flex items-center justify-center">
-                            <span className="text-xl font-bold" style={{ color: "#2E5A43" }}>{qualityScore}%</span>
-                          </div>
-                        </div>
-                      </div>
-                      
-                      <div className="space-y-3 text-sm">
-                        <div className="flex items-center justify-between">
-                          <span style={{ color: "#374151", fontWeight: 500 }}>Длина текста:</span>
-                          <div className="flex items-center gap-2">
-                            <span style={{ 
-                              color: hasLengthIssue ? "#dc2626" : hasLengthWarning ? "#f59e0b" : "#2E5A43",
-                              fontWeight: 600
-                            }}>
-                              {hasLengthIssue ? "⚠️ Превышен лимит" : hasLengthWarning ? "⚠️ Близко к лимиту" : "В норме"}
-                            </span>
-                            {!hasLengthIssue && !hasLengthWarning && (
-                              <Check className="w-5 h-5" style={{ color: "#2E5A43" }} />
-                            )}
-                          </div>
-                        </div>
-                        <div className="flex items-center justify-between">
-                          <span style={{ color: "#374151", fontWeight: 500 }}>Запрещённые слова:</span>
-                          <div className="flex items-center gap-2">
-                            <span style={{ 
-                              color: issues.length > 0 ? "#dc2626" : "#2E5A43",
-                              fontWeight: 600
-                            }}>
-                              {issues.length > 0 ? `⚠️ Найдено ${issues.length}` : "Не найдено"}
-                            </span>
-                            {issues.length === 0 && (
-                              <Check className="w-5 h-5" style={{ color: "#2E5A43" }} />
-                            )}
-                          </div>
-                        </div>
-                        <div className="flex items-center justify-between">
-                          <span style={{ color: "#374151", fontWeight: 500 }}>Формат:</span>
-                          <div className="flex items-center gap-2">
-                            <span style={{ color: "#2E5A43", fontWeight: 600 }}>
-                              Plain Text
-                            </span>
-                            <Check className="w-5 h-5" style={{ color: "#2E5A43" }} />
-                          </div>
-                        </div>
-                      </div>
-                      
-                      {issues.length > 0 && (
-                        <div className="mt-3 pt-3 border-t border-gray-200">
-                          <div className="text-xs space-y-1" style={{ color: "#856404" }}>
-                            {issues.slice(0, 2).map((issue, idx) => (
-                              <div key={idx}>
-                                <strong>"{issue.word}"</strong> — {getStopWordMessage(issue.category)}
-                              </div>
-                            ))}
-                            {issues.length > 2 && (
-                              <div>...и еще {issues.length - 2}</div>
-                            )}
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  );
-                })()}
-                
-                {/* Пожелания — только если есть */}
-                {userPreferences.trim() ? (
-                <div className="mb-6">
-                  <label className="block text-sm font-medium mb-2" style={{ color: "#666666" }}>
-                    Пожелания
-                  </label>
-                  <textarea
-                    value={userPreferences}
-                    onChange={(e) => setUserPreferences(e.target.value)}
-                    rows={3}
-                    className="w-full px-4 py-3 rounded-xl border outline-none transition-all resize-none text-sm"
-                    style={{
-                      background: "#faf8f5",
-                      border: "1px solid rgba(0, 0, 0, 0.08)",
-                      color: "#000000",
-                    }}
-                  />
-                </div>
-                ) : null}
-
-                {/* Выбранные блоки — только если есть */}
-                {selectedBlocks.length > 0 ? (
-                <div className="mb-6">
-                  <label className="block text-sm font-medium mb-2" style={{ color: "#666666" }}>
-                    Выбранные блоки
-                  </label>
-                  <div className="flex flex-wrap gap-2">
-                    {selectedBlocks.map((block) => (
-                      <span
-                        key={block}
-                        className="px-3 py-1.5 rounded-lg text-xs font-medium"
-                        style={{
-                          background: "#f0f7f3",
-                          color: "#2E5A43",
-                          border: "1px solid rgba(46, 90, 67, 0.2)",
-                        }}
-                      >
-                        {block}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-                ) : null}
-
-                {/* Кнопка перегенерации (outline) */}
-                {!authReady ? (
-                  <button
-                    type="button"
-                    disabled
-                    className="mb-6 w-full rounded-xl border border-[#2E5A43]/30 py-3 px-4 font-medium text-[#2E5A43]/40"
-                  >
-                    Проверяем вход…
-                  </button>
-                ) : !isLoggedIn ? (
-                  <div className="mb-6">
-                    <StudioLoginCta href={loginHref} variant="dark-full" />
-                  </div>
-                ) : (
-                <button
-                  onClick={handleGenerate}
-                  disabled={isGenerating}
-                  className="w-full py-3 px-4 rounded-xl font-medium flex items-center justify-center gap-2 transition-all disabled:opacity-50 mb-6"
-                  style={{
-                    background: "transparent",
-                    color: "#2E5A43",
-                    border: "1.5px solid #2E5A43",
-                  }}
-                >
-                  {isGenerating ? (
-                    <>
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                      Генерируем...
-                    </>
-                  ) : (
-                    <>
-                      <Sparkles className="w-4 h-4" />
-                      Перегенерировать
-                    </>
-                  )}
-                </button>
-                )}
+              <div className="mt-[clamp(0.9rem,3vh,1.75rem)] flex flex-col gap-2">
+                {generateButton("Собрать описание", false)}
+                <p className="text-center text-[13.5px] text-[var(--hub-text-subtle)]">Займёт около полуминуты. Четыре стиля сразу.</p>
               </div>
             </div>
 
-            {/* Правая панель - результаты */}
-            <div className="w-1/2 flex flex-col">
-              <div className="flex-1 flex flex-col">
-                {isGenerating ? (
-                  <div className="flex-1 flex items-center justify-center">
-                    <div className="text-center">
-                      <Loader2 className="w-8 h-8 animate-spin mx-auto mb-4" style={{ color: "#2E5A43" }} />
-                      <p style={{ color: "#666666" }}>Генерируем описания...</p>
+            {/* Живой предпросмотр */}
+            <aside className="hidden rounded-[28px] border border-[var(--hub-border-card)] p-6 md:block" aria-label="Предпросмотр описания">
+              <p className="text-[12px] font-semibold uppercase tracking-[0.08em] text-[var(--hub-text-subtle)]">Предпросмотр</p>
+              <div className="mt-4 flex items-center gap-4">
+                <HoverPhoto url={photoUrl} name={productName} size={72} />
+                <div className="min-w-0">
+                  <p className="line-clamp-2 text-[18px] font-semibold leading-snug tracking-[-0.03em]">{productName || "Ваш товар"}</p>
+                  <p className="mt-1 text-[13.5px] text-[var(--hub-text-muted)]">Ozon · Wildberries</p>
+                </div>
+              </div>
+
+              <div className="mt-5 border-t border-[var(--hub-border)] pt-4">
+                <p className="mb-3 text-[14px] font-semibold tracking-[-0.02em]">Структура текста</p>
+                <ul className="space-y-3">
+                  <li className="flex items-start gap-3">
+                    <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#070907] text-[12px] font-semibold text-[var(--hub-lime)]">1</span>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-[14.5px] font-medium">Вступление</p>
+                      <div className="mt-1.5 space-y-1.5">
+                        <div className="h-1.5 w-full rounded-full bg-black/[0.07]" />
+                        <div className="h-1.5 w-2/3 rounded-full bg-black/[0.07]" />
+                      </div>
                     </div>
+                  </li>
+                  {previewSections.map((section, i) => (
+                    <motion.li key={section} layout initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} className="flex items-start gap-3">
+                      <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--hub-lime)] text-[12px] font-semibold text-[var(--hub-on-lime)]">{i + 2}</span>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-[14.5px] font-medium leading-snug">{section}</p>
+                        <div className="mt-1.5 space-y-1.5">
+                          <div className="h-1.5 w-full rounded-full bg-black/[0.07]" />
+                          <div className="h-1.5 w-1/2 rounded-full bg-black/[0.07]" />
+                        </div>
+                      </div>
+                    </motion.li>
+                  ))}
+                </ul>
+              </div>
+
+              <div className="mt-5 border-t border-[var(--hub-border)] pt-4 text-[13.5px] leading-snug text-[var(--hub-text-muted)]">
+                {userPreferences.trim() ? (
+                  <p>
+                    <span className="font-semibold text-[var(--hub-text)]">Пожелания:</span> {userPreferences.trim().length > 120 ? userPreferences.trim().slice(0, 117) + "…" : userPreferences.trim()}
+                  </p>
+                ) : (
+                  <p>Без особых пожеланий: ИИ выберет подачу сам.</p>
+                )}
+              </div>
+            </aside>
+          </motion.section>
+        ) : (
+          /* Результат: слева текст, справа проверка и SEO */
+          <div className="mx-auto grid min-h-0 w-full max-w-[1240px] flex-1 gap-5 lg:grid-cols-[minmax(0,1fr)_330px]">
+            <section className="flex min-h-0 flex-col overflow-hidden rounded-[22px] border border-[var(--hub-border-card)]">
+              {isGenerating ? (
+                <div className="flex flex-1 items-center justify-center p-6">
+                  <GeneratingView productName={productName} />
+                </div>
+              ) : finalDescription ? (
+                <>
+                  <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-[var(--hub-border)] px-5 py-3">
+                    <p className="flex items-center gap-2.5 text-[19px] font-semibold tracking-[-0.03em]">
+                      <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#070907] text-[var(--hub-lime)]">
+                        <Check className="h-3.5 w-3.5" strokeWidth={3} />
+                      </span>
+                      Финальное описание
+                    </p>
+                    {copyButton(finalDescription, -1)}
                   </div>
-                ) : finalDescription ? (
-                  /* Финальное описание после редактирования */
-                  <div className="flex-1 flex flex-col">
-                    <div className="mb-4 p-6 rounded-xl border relative" style={{ 
-                      background: "#ffffff",
-                      border: "1px solid rgba(0, 0, 0, 0.08)",
-                      boxShadow: "0 2px 8px rgba(0, 0, 0, 0.05)",
-                    }}>
-                      <div className="flex items-center gap-2 mb-4">
-                        <Check className="w-5 h-5" style={{ color: "#2E5A43" }} />
-                        <span className="font-semibold text-lg" style={{ color: "#2E5A43" }}>Финальное описание</span>
-                      </div>
-                      
-                      {/* Кнопка копирования */}
-                      <button
-                        onClick={async (e) => {
-                          e.stopPropagation();
-                          const textToCopy = formatForCopy(finalDescription);
-                          try {
-                            await navigator.clipboard.writeText(textToCopy);
-                            setCopiedVariantId(-1); // Используем -1 для финального описания
-                            setTimeout(() => setCopiedVariantId(null), 2000);
-                          } catch (err) {
-                            const textArea = document.createElement("textarea");
-                            textArea.value = textToCopy;
-                            textArea.style.position = "fixed";
-                            textArea.style.opacity = "0";
-                            document.body.appendChild(textArea);
-                            textArea.select();
-                            document.execCommand("copy");
-                            document.body.removeChild(textArea);
-                            setCopiedVariantId(-1);
-                            setTimeout(() => setCopiedVariantId(null), 2000);
-                          }
-                        }}
-                        className="absolute top-4 right-4 px-3 py-2 rounded-lg transition-all text-xs font-medium flex items-center gap-1.5"
-                        style={{
-                          background: copiedVariantId === -1 ? "#2E5A43" : "#faf8f5",
-                          color: copiedVariantId === -1 ? "#ffffff" : "#666666",
-                          border: "1px solid rgba(0, 0, 0, 0.08)",
-                        }}
-                        title="Скопировать описание"
-                      >
-                        {copiedVariantId === -1 ? (
-                          <Check className="w-4 h-4" />
-                        ) : (
-                          <Copy className="w-4 h-4" />
-                        )}
-                        Копировать
-                      </button>
-                      
-                      {/* Форматированное описание */}
-                      <div 
-                        className="text-sm pr-8"
-                        style={{ 
-                          fontFamily: "var(--font-sans), Inter, sans-serif",
-                          color: "#1a1a1a",
-                        }}
-                      >
-                        <FlowProductDescription text={finalDescription} />
-                      </div>
-                    </div>
-                    <div className="mt-auto pt-6 border-t border-gray-200">
-                      <button
-                        onClick={handleConfirm}
-                        disabled={isNavigatingToVisual}
-                        className="w-full py-4 px-6 rounded-xl font-semibold flex items-center justify-center gap-2 transition-all disabled:opacity-60"
-                        style={{
-                          background: "#2E5A43",
-                          color: "#ffffff",
-                          border: "none",
-                        }}
-                      >
-                        <Check className="w-5 h-5" />
-                        {isNavigatingToVisual ? "Переход…" : "Принять и продолжить →"}
-                      </button>
-                    </div>
+                  <div className="lg:hidden">{statusRow}</div>
+                  <div className="flex min-h-0 flex-1 flex-col px-5 py-3 sm:px-7">
+                    {issuesBox}
+                    <FitColumns refreshKey={`final-${finalDescription.length}`} className="min-h-0 flex-1">
+                      <FlowProductDescription text={showKeys(finalDescription)} highlightTriggers={highlightSeo && seoKeys.length > 0} />
+                    </FitColumns>
                   </div>
-                ) : variants.length > 0 ? (
-                  /* Варианты описания - табы с форматированием */
-                  <div className="flex-1 flex flex-col bg-white rounded-2xl shadow-lg border border-gray-200 overflow-hidden">
-                    {/* Sticky Header: Табы + Кнопка Копировать */}
-                    <div 
-                      className="sticky top-0 z-10 bg-white border-b border-gray-200 px-6 py-4 flex items-center justify-between gap-4"
-                      style={{ backdropFilter: "blur(10px)" }}
-                    >
-                      {/* Табы стилей */}
-                      <div className="flex gap-2 overflow-x-auto flex-1">
-                        {variants.map((variant) => {
-                          const config = STYLE_CONFIG[variant.id as keyof typeof STYLE_CONFIG];
-                          const isSelected = selectedVariantId === variant.id;
-                          const fallbackId = variants[0]?.id;
-                          const isActive =
-                            expandedVariantId === variant.id ||
-                            (expandedVariantId == null &&
-                              (selectedVariantId === variant.id ||
-                                (selectedVariantId == null && variant.id === fallbackId)));
-                          
-                          return (
-                            <button
-                              key={variant.id}
-                              onClick={() => {
-                                if (isSelected && isActive) {
-                                  setExpandedVariantId(null);
-                                  setSelectedVariantId(null);
-                                  setIsEditing(false);
-                                  setEditInstructions("");
-                                } else {
-                                  setExpandedVariantId(variant.id);
-                                  handleSelectVariant(variant.id);
-                                }
-                              }}
-                              className="px-4 py-2.5 rounded-lg font-medium text-sm transition-all flex items-center gap-2 whitespace-nowrap flex-shrink-0"
-                              style={{
-                                background: isActive ? "#f0f7f3" : "transparent",
-                                color: isActive ? "#2E5A43" : "#666666",
-                                border: isActive ? "1px solid #2E5A43" : "1px solid transparent",
-                              }}
-                              onMouseEnter={(e) => {
-                                if (!isActive) {
-                                  e.currentTarget.style.background = "#faf8f5";
-                                  e.currentTarget.style.color = "#2E5A43";
-                                }
-                              }}
-                              onMouseLeave={(e) => {
-                                if (!isActive) {
-                                  e.currentTarget.style.background = "transparent";
-                                  e.currentTarget.style.color = "#666666";
-                                }
-                              }}
-                            >
-                              <span className="text-base">{config?.emoji || "📄"}</span>
-                              <span>{config?.label || variant.style}</span>
-                              {isSelected && (
-                                <Check className="w-4 h-4" style={{ color: "#2E5A43" }} />
-                              )}
-                            </button>
-                          );
-                        })}
-                      </div>
-                      
-                      {/* Большая кнопка Копировать */}
-                      {(() => {
-                        const fallbackId = variants[0]?.id;
-                        const activeVariant = variants.find(v =>
-                          expandedVariantId === v.id ||
-                          (expandedVariantId == null &&
-                            (selectedVariantId === v.id ||
-                              (selectedVariantId == null && v.id === fallbackId)))
-                        );
-                        if (!activeVariant) return null;
-                        
+                  <div className="shrink-0 border-t border-[var(--hub-border)] p-3">
+                    <button type="button" onClick={handleConfirm} disabled={isNavigatingToVisual} className={`${primaryBtn} h-12 w-full text-[16px]`}>
+                      {isNavigatingToVisual ? "Переход…" : "Принять и продолжить →"}
+                    </button>
+                  </div>
+                </>
+              ) : variants.length > 0 ? (
+                <>
+                  {/* Стили, перегенерация, копирование */}
+                  <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-[var(--hub-border)] px-4 py-2.5">
+                    <div role="tablist" aria-label="Стиль описания" className="flex min-w-0 flex-1 gap-0.5">
+                      {variants.map((variant) => {
+                        const config = STYLE_CONFIG[variant.id as keyof typeof STYLE_CONFIG];
+                        const isSelected = selectedVariantId === variant.id;
+                        const isActive = activeVariant?.id === variant.id;
                         return (
                           <button
-                            onClick={async (e) => {
-                              e.stopPropagation();
-                              const textToCopy = formatForCopy(activeVariant.description);
-                              try {
-                                await navigator.clipboard.writeText(textToCopy);
-                                setCopiedVariantId(activeVariant.id);
-                                setTimeout(() => setCopiedVariantId(null), 2000);
-                              } catch (err) {
-                                const textArea = document.createElement("textarea");
-                                textArea.value = textToCopy;
-                                textArea.style.position = "fixed";
-                                textArea.style.opacity = "0";
-                                document.body.appendChild(textArea);
-                                textArea.select();
-                                document.execCommand("copy");
-                                document.body.removeChild(textArea);
-                                setCopiedVariantId(activeVariant.id);
-                                setTimeout(() => setCopiedVariantId(null), 2000);
+                            key={variant.id}
+                            type="button"
+                            role="tab"
+                            aria-selected={isActive}
+                            onClick={() => {
+                              if (isSelected && isActive) {
+                                setExpandedVariantId(null);
+                                setSelectedVariantId(null);
+                                setIsEditing(false);
+                                setEditInstructions("");
+                              } else {
+                                setExpandedVariantId(variant.id);
+                                handleSelectVariant(variant.id);
                               }
                             }}
-                            className="px-4 py-2 rounded-lg font-medium text-sm flex items-center gap-1.5 transition-all flex-shrink-0"
-                            style={{
-                              background: copiedVariantId === activeVariant.id ? "#2E5A43" : "#2E5A43",
-                              color: "#ffffff",
-                              border: "none",
-                              boxShadow: copiedVariantId === activeVariant.id ? "0 2px 8px rgba(46, 90, 67, 0.3)" : "0 1px 4px rgba(46, 90, 67, 0.2)",
-                            }}
-                            onMouseEnter={(e) => {
-                              e.currentTarget.style.boxShadow = "0 2px 8px rgba(46, 90, 67, 0.3)";
-                            }}
-                            onMouseLeave={(e) => {
-                              if (copiedVariantId !== activeVariant.id) {
-                                e.currentTarget.style.boxShadow = "0 1px 4px rgba(46, 90, 67, 0.2)";
-                              }
-                            }}
+                            className={`inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full border px-2.5 text-[13.5px] font-semibold outline-none transition-colors focus-visible:ring-2 focus-visible:ring-[var(--hub-lime-ring)]/60 ${
+                              isActive ? "border-[#070907] bg-black/[0.04]" : "border-transparent text-[var(--hub-text-muted)] hover:bg-black/[0.05] hover:text-[var(--hub-text)]"
+                            }`}
                           >
-                            {copiedVariantId === activeVariant.id ? (
-                              <>
-                                <Check className="w-4 h-4" />
-                                <span className="text-xs">Скопировано</span>
-                              </>
-                            ) : (
-                              <>
-                                <Copy className="w-4 h-4" />
-                                <span className="text-xs">Копировать</span>
-                              </>
-                            )}
+                            {config?.label || variant.style}
+                            {isSelected ? (
+                              <span className="flex items-center justify-center rounded-full bg-[#070907] text-[var(--hub-lime)]" style={{ width: 18, height: 18 }}>
+                                <Check className="h-3 w-3" strokeWidth={3.5} />
+                              </span>
+                            ) : null}
                           </button>
-                        );
-                      })()}
-                    </div>
-
-                    {/* Область с текстом описания - единый белый лист */}
-                    <div className="flex-1 overflow-y-auto px-6 py-6 bg-white rounded-2xl shadow-lg border border-gray-200">
-                      {variants.map((variant) => {
-                        const fallbackId = variants[0]?.id;
-                          const isActive =
-                            expandedVariantId === variant.id ||
-                            (expandedVariantId == null &&
-                              (selectedVariantId === variant.id ||
-                                (selectedVariantId == null && variant.id === fallbackId)));
-                        if (!isActive) return null;
-
-                        const raw = variant.description;
-                        const charCount = raw.length;
-                        const wordCount = raw
-                          .split(/\s+/)
-                          .filter((w) => w.length > 0).length;
-                        const variantIssues = checkStopWords(
-                          lightSanitizeDescriptionStream(raw)
-                        );
-
-                        return (
-                          <div key={variant.id} className="flex flex-col h-full">
-                            {/* Предупреждения о стоп-словах */}
-                            {variantIssues.length > 0 && (
-                              <div className="mb-4 p-3 rounded-lg" style={{ background: "#FFF3CD", border: "1px solid #FFC107" }}>
-                                <div className="flex items-start gap-2 mb-2">
-                                  <span className="text-sm font-semibold" style={{ color: "#856404" }}>⚠️ Внимание!</span>
-                                </div>
-                                <div className="text-xs space-y-1" style={{ color: "#856404" }}>
-                                  {variantIssues.slice(0, 3).map((issue, idx) => (
-                                    <div key={idx}>
-                                      <strong>"{issue.word}"</strong> — {getStopWordMessage(issue.category)}
-                                    </div>
-                                  ))}
-                                  {variantIssues.length > 3 && (
-                                    <div>...и еще {variantIssues.length - 3} проблемных слов</div>
-                                  )}
-                                </div>
-                              </div>
-                            )}
-
-                            <div className="flex-1">
-                              <FlowProductDescription text={raw} />
-                            </div>
-
-                            {/* Footer: Поле ввода "Что изменить" приклеено к тексту */}
-                            {selectedVariantId && !finalDescription && (
-                              <div className="mt-6 pt-6 border-t border-gray-200">
-                                <div className="flex items-start gap-3 mb-3">
-                                  <Sparkles className="w-5 h-5 flex-shrink-0 mt-1" style={{ color: "#2E5A43" }} />
-                                  <div className="flex-1">
-                                    <label className="block text-sm font-medium mb-2" style={{ color: "#666666" }}>
-                                      Что изменить в описании?
-                                    </label>
-                                    <textarea
-                                      value={editInstructions}
-                                      onChange={(e) => setEditInstructions(e.target.value)}
-                                      placeholder="Например: 'сделай более официально', 'убери воду', 'добавь больше характеристик'"
-                                      rows={3}
-                                      className="w-full px-4 py-3 rounded-xl border outline-none transition-all resize-none text-sm"
-                                      style={{
-                                        background: "#faf8f5",
-                                        border: "1px solid rgba(0, 0, 0, 0.08)",
-                                        color: "#000000",
-                                      }}
-                                      onFocus={(e) => {
-                                        e.currentTarget.style.borderColor = "#2E5A43";
-                                        e.currentTarget.style.boxShadow = "0 0 0 3px rgba(46, 90, 67, 0.1)";
-                                      }}
-                                      onBlur={(e) => {
-                                        e.currentTarget.style.borderColor = "rgba(0, 0, 0, 0.08)";
-                                        e.currentTarget.style.boxShadow = "none";
-                                      }}
-                                    />
-                                  </div>
-                                </div>
-                                <div className="flex gap-3">
-                                  <button
-                                    onClick={handleRegenerate}
-                                    disabled={!editInstructions.trim() || isRegenerating}
-                                    className="flex-1 py-3 px-4 rounded-xl font-medium flex items-center justify-center gap-2 transition-all disabled:opacity-50"
-                                    style={{
-                                      background: editInstructions.trim() && !isRegenerating ? "#2E5A43" : "rgba(46, 90, 67, 0.3)",
-                                      color: "#ffffff",
-                                      border: "none",
-                                    }}
-                                  >
-                                    {isRegenerating ? (
-                                      <>
-                                        <Loader2 className="w-4 h-4 animate-spin" />
-                                        Переделываем...
-                                      </>
-                                    ) : (
-                                      <>
-                                        <Sparkles className="w-4 h-4" />
-                                        Переделать
-                                      </>
-                                    )}
-                                  </button>
-                                  <button
-                                    onClick={handleConfirm}
-                                    disabled={isNavigatingToVisual}
-                                    className="px-6 py-3 rounded-xl font-semibold flex items-center justify-center gap-2 transition-all disabled:opacity-60"
-                                    style={{
-                                      background: "#2E5A43",
-                                      color: "#ffffff",
-                                      border: "none",
-                                    }}
-                                  >
-                                    <Check className="w-5 h-5" />
-                                    {isNavigatingToVisual ? "Переход…" : "Продолжить →"}
-                                  </button>
-                                </div>
-                              </div>
-                            )}
-
-                            {/* Статистика (если не выбран вариант) */}
-                            {!selectedVariantId && (
-                              <div className="mt-6 pt-4 border-t border-gray-200">
-                                <div className="flex items-center justify-between text-xs mb-2">
-                                  <div className="flex items-center gap-4" style={{ color: "#999999" }}>
-                                    <span>~{charCount} знаков</span>
-                                    <span>~{wordCount} слов</span>
-                                  </div>
-                                  <div style={{ 
-                                    color: charCount > 6000 ? "#dc2626" : charCount > 5000 ? "#f59e0b" : "#2E5A43", 
-                                    fontWeight: 500 
-                                  }}>
-                                    {charCount > 6000 
-                                      ? "⚠️ Превышен лимит Ozon (6000)" 
-                                      : charCount > 5000 
-                                      ? "⚠️ Близко к лимиту" 
-                                      : "Идеально для Ozon, Wildberries"}
-                                  </div>
-                                </div>
-                                {variantIssues.length > 0 && (
-                                  <div className="text-xs" style={{ color: "#dc2626" }}>
-                                    ⚠️ Найдено {variantIssues.length} проблемных {variantIssues.length === 1 ? 'слово' : 'слов'}
-                                  </div>
-                                )}
-                              </div>
-                            )}
-                          </div>
                         );
                       })}
                     </div>
+                    <div className="flex shrink-0 items-center gap-2 [&>button]:h-10 [&>button]:px-4 [&>button]:text-[14px]">
+                      {generateButton("Заново", true)}
+                      {activeVariant ? copyButton(activeVariant.description, activeVariant.id) : null}
+                    </div>
                   </div>
-                ) : (
-                  <div className="flex-1 flex items-center justify-center">
-                    <p style={{ color: "#666666" }}>Нажмите "Собрать описание" для генерации</p>
+
+                  <div className="lg:hidden">{statusRow}</div>
+
+                  {/* Текст описания: обычный размер, во всю ширину панели */}
+                  <div className="flex min-h-0 flex-1 flex-col px-5 py-3 sm:px-7">
+                    {issuesBox}
+                    <FitColumns refreshKey={`v-${activeVariant?.id ?? 0}-${activeVariant?.description.length ?? 0}`} className="min-h-0 flex-1">
+                      {activeVariant ? <FlowProductDescription text={showKeys(activeVariant.description)} highlightTriggers={highlightSeo && seoKeys.length > 0} /> : null}
+                    </FitColumns>
                   </div>
-                )}
-              </div>
-            </div>
+
+                  {/* Нижняя панель: уточнить */}
+                  <div className="shrink-0 border-t border-[var(--hub-border)] p-2.5">
+                    {selectedVariantId && !finalDescription ? (
+                      <div className="flex flex-col gap-2.5 md:flex-row md:items-center">
+                        <div className="min-w-0 flex-1">
+                          <input
+                            id="edit-instructions"
+                            type="text"
+                            aria-label="Что изменить в описании"
+                            value={editInstructions}
+                            onChange={(e) => setEditInstructions(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter" && editInstructions.trim() && !isRegenerating) void handleRegenerate();
+                            }}
+                            placeholder="Что изменить в описании? Например: сделай официальнее, убери воду, добавь характеристик"
+                            className="h-11 w-full rounded-full border border-[var(--hub-border-strong)] bg-white px-5 text-[15px] outline-none transition-colors placeholder:text-[var(--hub-text-subtle)] focus:border-[#070907]"
+                          />
+                        </div>
+                        <div className="flex shrink-0 gap-2.5">
+                          <button type="button" onClick={handleRegenerate} disabled={!editInstructions.trim() || isRegenerating} className={`${ghostBtn} h-11`}>
+                            {isRegenerating ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+                            {isRegenerating ? "Переделываем…" : "Переделать"}
+                          </button>
+                          <button type="button" onClick={handleConfirm} disabled={isNavigatingToVisual} className={`${primaryBtn} h-11 px-7 text-[16px]`}>
+                            {isNavigatingToVisual ? "Переход…" : "Продолжить →"}
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <p className="py-1.5 text-center text-[14px] text-[var(--hub-text-muted)]">Выберите стиль, который нравится, и продолжайте.</p>
+                    )}
+                  </div>
+                </>
+              ) : (
+                <div className="flex flex-1 items-center justify-center p-10">
+                  <p className="text-[17px] text-[var(--hub-text-muted)]">Нажмите «Собрать описание», чтобы начать.</p>
+                </div>
+              )}
+            </section>
+
+            {/* Правая панель: проверка, SEO-ключи, объём */}
+            <aside className="hidden min-h-0 flex-col gap-4 overflow-y-auto lg:flex [scrollbar-width:thin]">
+              {textToCheck ? (
+                <>
+                  <div className="rounded-[20px] border border-[var(--hub-border-card)] p-4">
+                    <div className="flex items-center gap-4">
+                      <div className="relative shrink-0">
+                        <svg width="64" height="64" viewBox="0 0 80 80">
+                          <circle cx="40" cy="40" r="34" stroke="rgba(0,0,0,0.08)" strokeWidth="8" fill="none" />
+                          <circle
+                            cx="40"
+                            cy="40"
+                            r="34"
+                            stroke={qualityScore >= 90 ? "#070907" : qualityScore >= 70 ? "#f59e0b" : "#dc2626"}
+                            strokeWidth="8"
+                            fill="none"
+                            strokeDasharray={`${qualityScore * 2.14} 999`}
+                            strokeLinecap="round"
+                            transform="rotate(-90 40 40)"
+                          />
+                        </svg>
+                        <span className="absolute inset-0 flex items-center justify-center text-[16px] font-semibold tracking-[-0.03em]">{qualityScore}%</span>
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-[12px] font-semibold uppercase tracking-wide text-[var(--hub-text-subtle)]">Проверка текста</p>
+                        <p className="mt-0.5 text-[15px] font-semibold leading-snug tracking-[-0.02em]">{qualityScore >= 90 ? "Готово для Ozon и WB" : "Есть что поправить"}</p>
+                      </div>
+                    </div>
+                    <ul className="mt-3 space-y-1.5 text-[13.5px]">
+                      {statusChips.slice(1).map((chip) => (
+                        <li key={chip.text} className="flex items-center gap-2 text-[var(--hub-text-muted)]">
+                          <span className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[10px] ${chip.ok ? "bg-[#070907] text-[var(--hub-lime)]" : "bg-amber-500 text-white"}`}>
+                            {chip.ok ? <Check className="h-2.5 w-2.5" strokeWidth={3.5} /> : "!"}
+                          </span>
+                          {chip.text}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+
+                  <div className="rounded-[20px] border border-[var(--hub-border-card)] p-4">
+                    <div className="flex items-baseline justify-between gap-2">
+                      <p className="text-[15px] font-semibold tracking-[-0.02em]">SEO-ключи</p>
+                      {seoKeys.length > 0 ? (
+                        <span className="text-[12.5px] text-[var(--hub-text-subtle)]">
+                          {seoUsage.filter((k) => k.count > 0).length} из {seoKeys.length} в тексте
+                        </span>
+                      ) : null}
+                    </div>
+                    {seoKeys.length > 0 ? (
+                      <>
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={highlightSeo}
+                          onClick={() => setHighlightSeo((v) => !v)}
+                          className="mt-2.5 flex w-full items-center justify-between gap-3 rounded-full border border-[var(--hub-border-card)] px-3 py-1.5 text-[13px] font-medium outline-none transition-colors hover:border-[#070907]/50"
+                        >
+                          <span>Подсвечивать в тексте</span>
+                          <span className={`relative h-5 w-9 rounded-full transition-colors ${highlightSeo ? "bg-[#070907]" : "bg-black/20"}`}>
+                            <span className={`absolute top-0.5 h-4 w-4 rounded-full transition-all ${highlightSeo ? "left-[18px] bg-[var(--hub-lime)]" : "left-0.5 bg-white"}`} />
+                          </span>
+                        </button>
+                        <div className="mt-3 flex flex-wrap gap-1.5">
+                          {(seoExpanded ? seoUsage : seoUsage.slice(0, 5)).map((k) => (
+                            <span
+                              key={k.key}
+                              title={k.count > 0 ? `В тексте: ${k.count}` : "В этом варианте не встретился"}
+                              className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[12.5px] font-medium ${
+                                k.idx === 0 ? "border-[#070907] bg-[#070907] text-white" : k.count > 0 ? "border-[#070907]/40 text-[var(--hub-text)]" : "border-[var(--hub-border-card)] text-[var(--hub-text-subtle)]"
+                              }`}
+                            >
+                              {k.key}
+                              {k.count > 0 ? <span className={`text-[11px] ${k.idx === 0 ? "text-[var(--hub-lime)]" : "text-[var(--hub-text-subtle)]"}`}>×{k.count}</span> : null}
+                            </span>
+                          ))}
+                          {seoUsage.length > 5 ? (
+                            <button
+                              type="button"
+                              onClick={() => setSeoExpanded((v) => !v)}
+                              className="inline-flex items-center rounded-full px-2.5 py-1 text-[12.5px] font-medium text-[var(--hub-text-muted)] outline-none transition-colors hover:text-[var(--hub-text)]"
+                            >
+                              {seoExpanded ? "Свернуть" : `и другие (${seoUsage.length - 5})`}
+                            </button>
+                          ) : null}
+                        </div>
+                      </>
+                    ) : (
+                      <p className="mt-2 text-[13px] leading-snug text-[var(--hub-text-muted)]">
+                        В этом описании нет SEO-ключей. Нажмите «Перегенерировать»: тексты будут собраны с поисковыми запросами по товару.
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="rounded-[20px] border border-[var(--hub-border-card)] p-4">
+                    <div className="flex items-baseline justify-between gap-2">
+                      <p className="text-[15px] font-semibold tracking-[-0.02em]">Объём</p>
+                      <span className="text-[12.5px] text-[var(--hub-text-subtle)]">{checkChars.toLocaleString("ru-RU")} знаков · ~{checkWords} слов</span>
+                    </div>
+                    <div className="relative mt-3 h-2 rounded-full bg-black/[0.07]">
+                      <div className="absolute inset-y-0 rounded-full bg-[var(--hub-lime-soft)]" style={{ left: `${(1000 / 6000) * 100}%`, width: `${(2000 / 6000) * 100}%` }} />
+                      <div className="absolute -top-0.5 h-3 w-1 rounded-full bg-[#070907]" style={{ left: `${Math.min(99, (checkChars / 6000) * 100)}%` }} />
+                    </div>
+                    <p className="mt-2 text-[12.5px] leading-snug text-[var(--hub-text-subtle)]">
+                      Оптимально 1 000–3 000 знаков. Лимиты: Wildberries 5 000, Ozon 6 000.
+                    </p>
+                  </div>
+                </>
+              ) : null}
+
+              {userPreferences.trim() || selectedBlocks.length > 0 ? (
+                <div className="rounded-[20px] border border-[var(--hub-border-card)] p-4">
+                  <p className="text-[15px] font-semibold tracking-[-0.02em]">Что учтено</p>
+                  {userPreferences.trim() ? <p className="mt-1.5 text-[13px] leading-snug text-[var(--hub-text-muted)]">{userPreferences.trim()}</p> : null}
+                  {selectedBlocks.length > 0 ? (
+                    <div className="mt-2 flex flex-wrap gap-1.5">
+                      {selectedBlocks.map((block) => (
+                        <span key={block} className="rounded-full border border-[#070907]/30 px-2.5 py-1 text-[12px] font-medium">
+                          {block}
+                        </span>
+                      ))}
+                    </div>
+                  ) : null}
+                </div>
+              ) : null}
+            </aside>
           </div>
         )}
+      </main>
+    </div>
+  );
+}
+
+/** Товар в шапке: маленькое фото, по наведению раскрывается крупно. */
+function HoverPhoto({ url, name, size = 32 }: { url: string | null; name: string; size?: number }) {
+  return (
+    <span className="group/photo relative inline-flex shrink-0">
+      {url ? (
+        <GalleryProxiedImg
+          remoteUrl={url}
+          alt={name}
+          previewMaxWidth={GALLERY_THUMB_PROXY_MAX_WIDTH}
+          className="rounded-[14px] object-cover"
+          style={{ width: size, height: size, objectFit: "cover", cursor: "zoom-in" }}
+        />
+      ) : (
+        <span className="flex items-center justify-center rounded-[14px] bg-black/[0.06]" style={{ width: size, height: size }}>
+          <Package className="h-1/2 w-1/2 text-[var(--hub-text-muted)]" strokeWidth={1.5} />
+        </span>
+      )}
+      {url ? (
+        <span className="pointer-events-none invisible absolute left-0 top-full z-50 mt-3 w-[min(420px,80vw)] origin-top-left scale-95 rounded-[26px] border border-[var(--hub-border-card)] bg-white p-2 opacity-0 shadow-[0_30px_80px_-20px_rgba(0,0,0,0.35)] transition-all duration-200 group-hover/photo:visible group-hover/photo:scale-100 group-hover/photo:opacity-100">
+          <GalleryProxiedImg
+            remoteUrl={url}
+            alt={name}
+            previewMaxWidth={GALLERY_REFERENCE_PROXY_MAX_WIDTH}
+            className="rounded-[20px]"
+            style={{ width: "100%", maxHeight: 420, objectFit: "contain", background: "#f6f6f3" }}
+          />
+        </span>
+      ) : null}
+    </span>
+  );
+}
+
+/** Название товара и фото в шапке этапа. */
+function ProductChip({ name, photoUrl }: { name: string; photoUrl: string | null }) {
+  return (
+    <div className="ml-4 hidden min-w-0 items-center gap-2.5 rounded-full border border-[var(--hub-border-card)] py-1 pl-1 pr-4 md:flex">
+      <HoverPhoto url={photoUrl} name={name} size={36} />
+      <span className="max-w-[300px] truncate text-[14px] font-medium">{name}</span>
+    </div>
+  );
+}
+
+const GENERATION_STEPS = [
+  "Изучаем товар",
+  "Подбираем слова, которые ищут покупатели",
+  "Пишем четыре стиля",
+  "Проверяем запрещённые слова",
+];
+const GENERATION_STYLES = ["Официальный", "Продающий", "Структурированный", "Сбалансированный"];
+
+/** Спокойная анимация ожидания: четыре стиля «оживают» по очереди, строки текста собираются, статус меняется. */
+function GeneratingView({ productName }: { productName: string }) {
+  const [step, setStep] = useState(0);
+  useEffect(() => {
+    const id = setInterval(() => setStep((s) => s + 1), 2300);
+    return () => clearInterval(id);
+  }, []);
+  const lineWidths = ["100%", "92%", "97%", "64%", "100%", "88%", "76%", "40%"];
+
+  return (
+    <div className="w-full max-w-[720px]">
+      <div className="mb-6 text-center">
+        <p className="text-[clamp(1.6rem,3.4vw,2.4rem)] font-semibold leading-tight tracking-[-0.055em]">Собираем описание</p>
+        <div className="mt-2 h-7 overflow-hidden text-[17px] text-[var(--hub-text-muted)]">
+          <AnimatePresence mode="wait">
+            <motion.p key={step % GENERATION_STEPS.length} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} transition={{ duration: 0.3 }}>
+              {GENERATION_STEPS[step % GENERATION_STEPS.length]}…
+            </motion.p>
+          </AnimatePresence>
+        </div>
       </div>
+
+      <div className="rounded-[26px] border border-[var(--hub-border-card)] p-6">
+        <div className="mb-5 flex flex-wrap items-center justify-center gap-2">
+          {GENERATION_STYLES.map((label, i) => {
+            const on = step % GENERATION_STYLES.length === i;
+            return (
+              <span
+                key={label}
+                className={`rounded-full border px-3.5 py-1.5 text-[14px] font-medium transition-all duration-500 ${
+                  on ? "border-[#070907] bg-[var(--hub-lime)] text-[var(--hub-on-lime)]" : "border-[var(--hub-border-card)] text-[var(--hub-text-subtle)]"
+                }`}
+              >
+                {label}
+              </span>
+            );
+          })}
+        </div>
+
+        <div className="space-y-3">
+          {lineWidths.map((w, i) => (
+            <div key={i} className="relative h-3 overflow-hidden rounded-full bg-black/[0.06]" style={{ width: w }}>
+              <motion.div
+                className="absolute inset-y-0 w-1/3 rounded-full"
+                style={{ background: "linear-gradient(90deg, transparent, var(--hub-lime), transparent)" }}
+                initial={{ left: "-35%" }}
+                animate={{ left: "110%" }}
+                transition={{ duration: 1.8, repeat: Infinity, ease: "easeInOut", delay: i * 0.18 }}
+              />
+            </div>
+          ))}
+        </div>
+
+        <div className="mt-6 h-1.5 overflow-hidden rounded-full bg-black/[0.06]">
+          <motion.div
+            className="h-full w-1/4 rounded-full bg-[#070907]"
+            initial={{ x: "-100%" }}
+            animate={{ x: "420%" }}
+            transition={{ duration: 1.6, repeat: Infinity, ease: "easeInOut" }}
+          />
+        </div>
+      </div>
+      <p className="mt-4 text-center text-[14px] text-[var(--hub-text-subtle)]">
+        {productName ? `Для «${productName.length > 50 ? productName.slice(0, 47) + "…" : productName}». ` : ""}Обычно это занимает около полуминуты.
+      </p>
+    </div>
+  );
+}
+
+/**
+ * Описание одним листом: одна колонка, крупный читаемый шрифт, внутри панели при необходимости небольшая прокрутка.
+ */
+function FitColumns({ className = "", children }: { refreshKey?: string; className?: string; children: ReactNode }) {
+  return (
+    <div className={`${className} overflow-y-auto [scrollbar-width:thin]`}>
+      <article className="w-full py-2 text-[16.5px]">{children}</article>
     </div>
   );
 }

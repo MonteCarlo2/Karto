@@ -36,8 +36,7 @@ export async function GET() {
       ? checkUrl("Supabase (ваш проект)", `${supabaseUrl.replace(/\/$/, "")}/rest/v1/`)
       : Promise.resolve({ name: "Supabase (ваш проект)", ok: false, error: "SUPABASE_URL не задан" }),
     checkUrl("Replicate API", "https://api.replicate.com/v1/models"),
-    checkUrl("KIE AI", "https://api.kie.ai/api/v1/jobs/recordInfo?taskId=diagnostic"),
-    checkUrl("KIE Upload", "https://kieai.redpandaai.co/"),
+    checkUrl("WaveSpeed", "https://api.wavespeed.ai/api/v3/models"),
     checkUrl("OpenRouter API", "https://openrouter.ai/api/v1/models"),
     checkUrl("Yandex OAuth", "https://oauth.yandex.ru/"),
   ];

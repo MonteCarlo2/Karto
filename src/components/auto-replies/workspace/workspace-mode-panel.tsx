@@ -51,17 +51,11 @@ function SourceHeader({
       style={{ borderColor: panel.borderLight }}
     >
       <div className="min-w-0">
-        <p
-          className="text-[12px] font-semibold uppercase tracking-[0.14em]"
-          style={{ ...wsSans, color: panel.green }}
-        >
-          Источник
-        </p>
-        <p
-          className="mt-1.5 text-[16px] font-semibold tracking-[-0.02em] sm:text-[17px]"
-          style={{ ...wsSans, color: panel.text }}
-        >
+        <p className="text-[17px] font-bold tracking-[-0.02em]" style={{ ...wsSans, color: panel.text }}>
           {source === "cabinet" ? `Кабинет ${marketplaceLabel}` : "Только по тексту отзыва"}
+        </p>
+        <p className="mt-0.5 text-[13px]" style={{ ...wsSans, color: panel.textMuted }}>
+          Откуда берутся отзывы
         </p>
       </div>
       <WsModeSourceSwitch value={source} onChange={onChange} />
@@ -118,7 +112,7 @@ export function WorkspaceModePanel({
                   className="rounded-2xl border px-4 py-3.5 text-[14px] leading-[1.6]"
                   style={{
                     ...wsSans,
-                    borderColor: "rgba(10,10,10,0.14)",
+                    borderColor: "rgba(1,20,8,0.14)",
                     color: panel.textMuted,
                   }}
                 >
@@ -127,7 +121,7 @@ export function WorkspaceModePanel({
                     <button
                       type="button"
                       onClick={onGoIntegration}
-                      className="font-semibold text-[#0A0A0A] underline decoration-[#0a0a0a]/25 underline-offset-[3px] transition hover:decoration-[#2E5A43]"
+                      className="font-semibold text-[#011408] underline decoration-[#011408]/25 underline-offset-[3px] transition hover:decoration-[#2E5A43]"
                     >
                       «Кабинет и API»
                     </button>
@@ -138,10 +132,10 @@ export function WorkspaceModePanel({
                 </div>
               ) : null}
 
-              <WsOutlinePanel accent>
+              <WsOutlinePanel>
                 <div
                   className="hidden border-b px-6 py-4 sm:grid sm:grid-cols-[140px_minmax(0,1fr)] sm:items-center sm:gap-8"
-                  style={{ borderColor: "rgba(10,10,10,0.08)" }}
+                  style={{ borderColor: "rgba(1,20,8,0.08)" }}
                 >
                   <span />
                   <div className="grid grid-cols-2 gap-3 text-center">
@@ -189,13 +183,8 @@ export function WorkspaceModePanel({
                 <button
                   type="button"
                   onClick={onGoInbox}
-                  className="mt-5 inline-flex items-center rounded-xl border px-4 py-2.5 text-[14px] font-semibold transition hover:brightness-[1.02]"
-                  style={{
-                    ...wsSans,
-                    borderColor: "rgba(46,90,67,0.22)",
-                    backgroundColor: "rgba(185,255,75,0.28)",
-                    color: panel.text,
-                  }}
+                  className="mt-5 inline-flex h-11 items-center rounded-full bg-[#B9FF4B] px-6 text-[14px] font-bold text-[#011408] transition-colors hover:bg-[#A8F032]"
+                  style={wsSans}
                 >
                   Открыть генератор ответов
                 </button>

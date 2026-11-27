@@ -1,11 +1,12 @@
+import { recordVideoCharge } from "@/lib/services/video-charges";
 import { NextRequest, NextResponse } from "next/server";
 
 import { createServerClient } from "@/lib/supabase/server";
 import {
-  createFlowGrokImagineVideoTask,
-  createFlowSeedanceVideoTask,
-  flowAspectToGrokImagine,
-} from "@/lib/services/kie-ai-video";
+  createFlowAnimateVideoTask,
+  createFlowPromptVideoTask,
+  VIDEO_MODELS,
+} from "@/lib/services/wavespeed-video";
 import { isDemoProductSession } from "@/lib/demo-flow-server";
 import { isFlowDevBypassServerEnabled } from "@/lib/flow/flow-dev-skip";
 import {
@@ -40,13 +41,13 @@ function normalizeDuration(raw: unknown, mode: "animate" | "generate"): number {
 
 /**
  * Видео в платном Потоке:
- * - animate → Seedance 1.5 Pro (1080p, 4 с, без звука)
- * - generate → Grok Imagine Video 1.5 Preview (720p, 3–10 с, звук всегда)
+ * - animate → MiniMax H3 Lite (768p, 4 с, без звука)
+ * - generate → P-Video 2 (720p, 3–10 с, со звуком)
  */
 export async function POST(request: NextRequest) {
-  if (!process.env.KIE_AI_API_KEY && !process.env.KIE_API_KEY) {
+  if (!process.env.WAVESPEED_API_KEY?.trim()) {
     return NextResponse.json(
-      { success: false, error: "KIE_AI_API_KEY не настроен" },
+      { success: false, error: "Видео временно недоступно. Кредиты не списаны." },
       { status: 500 }
     );
   }
@@ -161,7 +162,6 @@ export async function POST(request: NextRequest) {
     const userPrompt = typeof prompt === "string" ? prompt.trim() : "";
 
     let finalPrompt: string;
-    let fixedLens: boolean;
     let taskId: string;
     const creditsCharged =
       mode === "animate"
@@ -194,16 +194,11 @@ export async function POST(request: NextRequest) {
         finalPrompt = userPrompt
           ? `${userPrompt}, ${extraHints.join(", ")}`
           : `${DEFAULT_ANIMATE_PROMPT}, ${extraHints.join(", ")}`;
-        fixedLens = true;
 
-        taskId = await createFlowSeedanceVideoTask({
+        taskId = await createFlowAnimateVideoTask({
           prompt: finalPrompt,
-          referenceImageUrls: [cardImageUrl],
+          imageUrl: cardImageUrl,
           aspectRatio,
-          duration: 4,
-          generateAudio: false,
-          fixedLens,
-          userId: user.id,
         });
       } else {
         if (userPrompt.length < 3) {
@@ -214,23 +209,20 @@ export async function POST(request: NextRequest) {
           );
         }
         finalPrompt = userPrompt;
-        fixedLens = false;
 
-        const imageForGrok = customRefs[0] ?? cardImageUrl;
-        const grokAspect = flowAspectToGrokImagine(aspectRatio);
-
-        taskId = await createFlowGrokImagineVideoTask({
+        taskId = await createFlowPromptVideoTask({
           prompt: finalPrompt,
-          imageUrl: imageForGrok,
-          aspectRatio: grokAspect,
+          imageUrl: customRefs[0] ?? cardImageUrl,
+          aspectRatio,
           duration,
-          userId: user.id,
         });
       }
     } catch (taskError) {
       await refundFlowSessionCredits(supabase, sessionId, creditsCharged);
       throw taskError;
     }
+
+    await recordVideoCharge({ taskId, userId: user.id, amount: creditsCharged, kind: "flow", sessionId: sessionId });
 
     return NextResponse.json({
       success: true,
@@ -239,7 +231,7 @@ export async function POST(request: NextRequest) {
       credits_remaining: consumed.state?.credits_remaining ?? 0,
       duration,
       aspectRatio,
-      model: mode === "animate" ? "seedance-1.5-pro" : "grok-imagine-video-1.5-preview",
+      model: mode === "animate" ? VIDEO_MODELS.animate : VIDEO_MODELS.standardImage,
     });
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : "unknown";

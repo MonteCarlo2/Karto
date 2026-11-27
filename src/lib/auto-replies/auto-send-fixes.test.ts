@@ -49,7 +49,7 @@ it("автоотправка: ответ списывается только п�
 
   const bad = fakeDb(5);
   const r2 = await processAutoRepliesInbox({
-    items: [item()],
+    items: [item({ id: "r2" })],
     shopSettings: shop(),
     mpSettings: mp(),
     sendReply: async () => {
@@ -139,4 +139,12 @@ it("отзыв, на который ответили вне KARTO, помеча�
   const hiccup = reconcileAnsweredElsewhere(stale, [], { complete: false });
   assert.equal(hiccup.find((i) => i.id === "a")!.status, "pending");
   assert.equal(shouldAutoSendInboxItem(full.find((i) => i.id === "a")!, mp(), shop()), false);
+});
+
+it("один и тот же отзыв не отправляется дважды двумя запусками сразу", async () => {
+  let sent = 0;
+  const run = () =>
+    processAutoRepliesInbox({ items: [item({ id: "twice" })], shopSettings: shop(), mpSettings: mp(), sendReply: async () => void (sent += 1), userId: "u", supabase: fakeDb(5).db });
+  await Promise.all([run(), run()]);
+  assert.equal(sent, 1);
 });

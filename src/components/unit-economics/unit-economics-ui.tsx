@@ -6,14 +6,14 @@ import { cn } from "@/lib/utils";
 
 /** Фирменная палитра юнит-экономики */
 export const UE = {
-  pageBg: "#F3F1EA",
-  panelForm: "#FDFDFB",
+  pageBg: "#FFFFFF",
+  panelForm: "#FFFFFF",
   panelResults: "#FFFFFF",
-  text: "#070907",
-  textMuted: "#6B6B63",
-  sectionDivider: "#ECEBE6",
-  inputBg: "#F9F8F3",
-  inputBorder: "#C5C4BC",
+  text: "#011408",
+  textMuted: "#5B6B62",
+  sectionDivider: "rgba(1,20,8,0.1)",
+  inputBg: "#FFFFFF",
+  inputBorder: "rgba(1,20,8,0.16)",
   rowDivider: "#F5F5F5",
   lime: "#B9FF4B",
   green: "#1F4E3D",
@@ -29,21 +29,6 @@ const MARKETPLACE_LOGOS = {
   wildberries: "/logos/marketplace-wildberries-app.png",
 } as const;
 
-function SwitchTabLogo({ src, active }: { src: string; active: boolean }) {
-  if (active) return null;
-
-  return (
-    <Image
-      src={src}
-      alt=""
-      width={26}
-      height={26}
-      className="h-6 w-6 shrink-0 object-contain"
-      unoptimized
-    />
-  );
-}
-
 /** Монолитная панель */
 export function MonolithPanel({
   children,
@@ -58,8 +43,8 @@ export function MonolithPanel({
     return (
       <div
         className={cn(
-          "rounded-[20px] border-2 border-black bg-white p-6 sm:p-7",
-          "shadow-[0_16px_56px_-12px_rgba(0,0,0,0.22),0_4px_16px_-4px_rgba(0,0,0,0.08)]",
+          "rounded-[26px] border border-[rgba(1,20,8,0.22)] bg-white p-6 sm:p-7",
+          "shadow-[0_28px_60px_-36px_rgba(1,20,8,0.35)]",
           className
         )}
       >
@@ -71,7 +56,7 @@ export function MonolithPanel({
   return (
     <div
       className={cn(
-        "rounded-[20px] p-8 shadow-[0_4px_28px_-10px_rgba(7,9,7,0.1)]",
+        "rounded-[26px] border border-[rgba(1,20,8,0.22)] bg-white p-5 sm:p-8",
         className
       )}
       style={{ backgroundColor: UE.panelForm }}
@@ -122,10 +107,9 @@ export function FieldLabel({ children, className }: { children: React.ReactNode;
 }
 
 const inputClass = cn(
-  "w-full rounded-[10px] border px-3.5 py-2.5 text-lg font-semibold tabular-nums outline-none transition",
-  "bg-[#F9F8F3] border-[#C5C4BC] text-[#070907]",
-  "focus:border-[#070907] focus:bg-white",
-  "focus:shadow-[0_0_0_3px_rgba(185,255,75,0.4),0_0_0_1px_#070907]"
+  "w-full rounded-[14px] border px-3.5 py-2.5 text-lg font-semibold tabular-nums outline-none transition",
+  "bg-white border-[rgba(1,20,8,0.16)] text-[#011408] hover:border-[rgba(1,20,8,0.32)]",
+  "focus:border-[#579400] focus:shadow-[0_0_0_3px_rgba(185,255,75,0.45)]"
 );
 
 export function NumberField({
@@ -172,7 +156,7 @@ export function NumberField({
         suffixBadge ? (
           <span
             className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 rounded-md px-2 py-0.5 text-xs font-bold"
-            style={{ backgroundColor: "#070907", color: UE.lime }}
+            style={{ backgroundColor: "#E5FBD0", color: "#1D3425" }}
           >
             {suffix}
           </span>
@@ -229,8 +213,7 @@ export function HandoffSwitch<T extends string>({
 }) {
   return (
     <div
-      className="inline-flex w-full max-w-md rounded-[12px] border-2 border-black/10 p-1"
-      style={{ backgroundColor: UE.inputBg }}
+      className="inline-flex w-full max-w-md rounded-full border border-[rgba(1,20,8,0.12)] bg-[#F5F7F2] p-1"
     >
       {options.map((opt) => {
         const active = value === opt.value;
@@ -240,9 +223,9 @@ export function HandoffSwitch<T extends string>({
             type="button"
             onClick={() => onChange(opt.value)}
             className={cn(
-              "flex-1 rounded-[9px] px-4 py-3 text-sm font-semibold transition-[background-color,color,box-shadow] duration-200",
+              "flex-1 rounded-full px-4 py-3 text-sm font-semibold transition-[background-color,color,box-shadow] duration-200",
               active
-                ? "bg-[#070907] text-white shadow-[0_4px_14px_-4px_rgba(0,0,0,0.35)]"
+                ? "bg-white text-[#011408] shadow-[0_0_0_1.5px_#A5E83A,0_8px_18px_-12px_rgba(87,148,0,0.7)]"
                 : "bg-transparent hover:text-[#070907]"
             )}
             style={!active ? { color: UE.textMuted } : undefined}
@@ -266,8 +249,7 @@ export function TabSwitch<T extends string>({
 }) {
   return (
     <div
-      className="inline-flex rounded-[10px] border p-0.5"
-      style={{ borderColor: UE.inputBorder, backgroundColor: UE.inputBg }}
+      className="inline-flex rounded-full border border-[rgba(1,20,8,0.12)] bg-[#F5F7F2] p-0.5"
     >
       {options.map((opt) => (
         <button
@@ -275,9 +257,9 @@ export function TabSwitch<T extends string>({
           type="button"
           onClick={() => onChange(opt.value)}
           className={cn(
-            "rounded-[8px] px-3.5 py-1.5 text-xs font-semibold transition-[background-color,color,box-shadow] duration-150",
+            "rounded-full px-3.5 py-1.5 text-xs font-semibold transition-[background-color,color,box-shadow] duration-150",
             value === opt.value
-              ? "bg-[#070907] text-white shadow-sm"
+              ? "bg-white text-[#011408] shadow-[0_0_0_1.5px_#A5E83A]"
               : "bg-transparent hover:text-[#070907]"
           )}
           style={value !== opt.value ? { color: UE.textMuted } : undefined}
@@ -289,6 +271,12 @@ export function TabSwitch<T extends string>({
   );
 }
 
+const MARKETPLACE_TABS = [
+  { id: "ozon", label: "Ozon", color: UE.ozon, note: "FBO и FBS" },
+  { id: "wildberries", label: "Wildberries", color: UE.wb, note: "FBW и FBS" },
+] as const;
+
+/** Выбор площадки: крупные значки обеих площадок всегда на виду, выбранная залита её цветом. */
 export function MarketplaceSwitch({
   value,
   onChange,
@@ -296,54 +284,42 @@ export function MarketplaceSwitch({
   value: "ozon" | "wildberries";
   onChange: (v: "ozon" | "wildberries") => void;
 }) {
-  const isWb = value === "wildberries";
-
   return (
-    <div
-      className="relative box-border h-12 w-[360px] max-w-full shrink-0 rounded-[14px] p-1"
-      style={{ backgroundColor: "rgba(235, 231, 222, 0.9)" }}
-    >
-      <div
-        aria-hidden
-        className="pointer-events-none absolute left-1 top-1 h-10 rounded-[10px]"
-        style={{
-          width: "calc(50% - 4px)",
-          backgroundColor: isWb ? UE.wb : UE.ozon,
-          transform: isWb ? "translateX(100%)" : "translateX(0)",
-          transition:
-            "transform 0.3s cubic-bezier(0.4, 0, 0.2, 1), background-color 0.3s cubic-bezier(0.4, 0, 0.2, 1)",
-        }}
-      />
-      <div className="relative flex h-full">
-        <button
-          type="button"
-          onClick={() => onChange("ozon")}
-          className={cn(
-            "flex flex-1 items-center justify-center gap-2.5 text-[15px] font-semibold tracking-tight transition-colors duration-300",
-            !isWb ? "text-white" : "text-[#6B6B63]"
-          )}
-        >
-          <SwitchTabLogo src={MARKETPLACE_LOGOS.ozon} active={!isWb} />
-          Ozon
-        </button>
-        <button
-          type="button"
-          onClick={() => onChange("wildberries")}
-          className={cn(
-            "flex flex-1 items-center justify-center gap-2.5 text-[15px] font-semibold tracking-tight transition-colors duration-300",
-            isWb ? "text-white" : "text-[#6B6B63]"
-          )}
-        >
-          <SwitchTabLogo src={MARKETPLACE_LOGOS.wildberries} active={isWb} />
-          Wildberries
-        </button>
-      </div>
+    <div role="radiogroup" aria-label="Площадка" className="grid w-full max-w-[460px] grid-cols-2 gap-2 rounded-[26px] border border-[rgba(1,20,8,0.14)] bg-[#F7F8F5] p-2">
+      {MARKETPLACE_TABS.map((tab) => {
+        const active = value === tab.id;
+        return (
+          <button
+            key={tab.id}
+            type="button"
+            role="radio"
+            aria-checked={active}
+            onClick={() => onChange(tab.id)}
+            className="relative flex items-center gap-3 rounded-[20px] p-2.5 text-left outline-none transition-transform focus-visible:ring-2 focus-visible:ring-[#579400] active:scale-[0.98]"
+          >
+            {active ? (
+              <motion.span
+                layoutId="ue-marketplace"
+                className="absolute inset-0 rounded-[20px]"
+                style={{ backgroundColor: tab.color, boxShadow: `0 16px 30px -18px ${tab.color}` }}
+                transition={{ type: "spring", stiffness: 420, damping: 36 }}
+                aria-hidden
+              />
+            ) : null}
+            <Image src={MARKETPLACE_LOGOS[tab.id]} alt="" width={48} height={48} className="relative h-12 w-12 shrink-0 rounded-[14px] object-contain" unoptimized />
+            <span className="relative min-w-0">
+              <span className={`block truncate text-[16px] font-bold tracking-tight ${active ? "text-white" : "text-[#011408]"}`}>{tab.label}</span>
+              <span className={`block text-[12px] ${active ? "text-white/80" : "text-[#5B6B62]"}`}>{tab.note}</span>
+            </span>
+          </button>
+        );
+      })}
     </div>
   );
 }
 
 const actionBtnBase =
-  "inline-flex h-[54px] shrink-0 items-center justify-center rounded-[10px] text-[17px] font-semibold leading-none transition-[background-color,box-shadow,filter] duration-200 active:brightness-[0.98]";
+  "inline-flex h-16 shrink-0 items-center justify-center rounded-full text-[17px] font-semibold leading-none transition-[background-color,box-shadow,filter] duration-200 active:brightness-[0.98]";
 
 export function CalculatePrimaryButton({
   onClick,
@@ -356,7 +332,7 @@ export function CalculatePrimaryButton({
     <button
       type="button"
       onClick={onClick}
-      className={`${actionBtnBase} min-w-[176px] border-2 border-[#070907] px-11 text-[#070907] hover:brightness-[0.97] hover:shadow-[0_4px_18px_-6px_rgba(185,255,75,0.65)]`}
+      className={`${actionBtnBase} w-full flex-1 px-11 text-[19px] font-bold sm:w-auto text-[#011408] shadow-[0_14px_28px_-16px_rgba(87,148,0,0.9)] hover:brightness-[0.95]`}
       style={{ backgroundColor: UE.lime }}
     >
       {children}
@@ -375,7 +351,7 @@ export function ResetSecondaryButton({
     <button
       type="button"
       onClick={onClick}
-      className={`${actionBtnBase} min-w-[156px] bg-[#EBEAE4] px-9 text-[#070907] hover:bg-[#E2E1DA]`}
+      className={`${actionBtnBase} min-w-[156px] border border-[rgba(1,20,8,0.18)] bg-white px-9 text-[#011408] hover:border-[#011408]`}
     >
       {children}
     </button>
@@ -431,13 +407,13 @@ export function OptionalToggle({
   children?: React.ReactNode;
 }) {
   return (
-    <div className="rounded-[12px] border border-black/8 bg-white/60 p-4">
+    <div className="rounded-[18px] border border-[rgba(1,20,8,0.12)] bg-white p-4 transition-colors hover:border-[rgba(1,20,8,0.28)]">
       <label className="flex cursor-pointer items-start gap-3">
         <input
           type="checkbox"
           checked={checked}
           onChange={(e) => onChange(e.target.checked)}
-          className="mt-0.5 h-4 w-4 shrink-0 rounded border-black/20 accent-[#070907]"
+          className="mt-0.5 h-4 w-4 shrink-0 rounded border-black/20 accent-[#579400]"
         />
         <span className="min-w-0 flex-1">
           <span className="block text-sm font-semibold" style={{ color: UE.text }}>

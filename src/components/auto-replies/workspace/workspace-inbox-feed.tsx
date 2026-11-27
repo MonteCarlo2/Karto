@@ -22,7 +22,7 @@ import { inboxTheme } from "./inbox-theme";
 const FEED_THUMB_SIZE = 76;
 
 const feedListUi = {
-  activeBg: "rgba(10, 10, 10, 0.05)",
+  activeBg: "rgba(1,20,8, 0.05)",
   activeBar: "#1A1A1A",
   sentBadgeBg: "rgba(185, 255, 75, 0.34)",
   meta: panel.textSubtle,

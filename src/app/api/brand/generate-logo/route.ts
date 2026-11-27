@@ -11,8 +11,8 @@ import {
   type LogoConceptVariant,
 } from "@/lib/brand/build-brand-logo-prompt";
 import { sanitizeLogoReferenceInputs } from "@/lib/brand/logo-reference-hosts";
-import { generateWithKieAi } from "@/lib/services/kie-ai";
-import { kieErrorToClient } from "@/lib/services/kie-ai-errors";
+import { generateWaveSpeedImage } from "@/lib/services/wavespeed-images";
+import { generationErrorToClient } from "@/lib/services/generation-errors";
 import { isSupabaseNetworkError } from "@/lib/supabase/network-error";
 
 /** После этого времени без успеха запускаем вторую генерацию для того же слота (параллельно с первой). */
@@ -56,7 +56,7 @@ async function generateLogoImageUrl(
   imageInputArg: string[] | undefined,
   aspectRatio: string
 ): Promise<string> {
-  const { imageUrl } = await generateWithKieAi(prompt, imageInputArg, aspectRatio, "png", "2K");
+  const { imageUrl } = await generateWaveSpeedImage(prompt, imageInputArg, aspectRatio, "2k");
   return imageUrl?.trim() ?? "";
 }
 
@@ -92,7 +92,7 @@ async function generateLogoSlotWithDelayedAlternate(
   return firstAvailableNonEmpty(primaryTask, backupTask);
 }
 
-/** Долгая генерация логотипа (KIE); на Vercel поднимает лимит таймаута функции. */
+/** Долгая генерация логотипа; на Vercel поднимает лимит таймаута функции. */
 export const maxDuration = 300;
 export const runtime = "nodejs";
 
@@ -100,7 +100,7 @@ type GenerateLogoBody = {
   mode: "pair" | "single";
   brand: Partial<BrandLogoPromptInput> & { brandName?: string };
   refinement?: string;
-  /** До 2 референсов: data:image… base64 или прямой HTTPS URL (как в свободном творчестве — KIE сам подтягивает URL). */
+  /** До 2 референсов: data:image… base64 или прямой HTTPS URL (как в свободном творчестве). */
   referenceImageDataUrls?: string[];
   /** только для mode === "single" */
   singleVariant?: LogoConceptVariant | "alternate";
@@ -134,11 +134,11 @@ function sanitizeBrand(input: GenerateLogoBody["brand"]): BrandLogoPromptInput {
  * Не списывает лимит «Свободное творчество».
  */
 export async function POST(request: NextRequest) {
-  if (!process.env.KIE_AI_API_KEY && !process.env.KIE_API_KEY) {
+  if (!process.env.WAVESPEED_API_KEY?.trim()) {
     return NextResponse.json(
       {
         success: false,
-        error: "KIE_AI_API_KEY не настроен",
+        error: "Генерация временно недоступна",
       },
       { status: 500 }
     );
@@ -236,7 +236,7 @@ Reference images attached: use only as loose mood/composition inspiration — ou
         : brandLogoVariantSuffix(singleVariant);
 
     const prompt = base + variantSuffix + suffixRefinement;
-    const { imageUrl } = await generateWithKieAi(prompt, imageInputArg, aspectRatio, "png", "2K");
+    const { imageUrl } = await generateWaveSpeedImage(prompt, imageInputArg, aspectRatio, "2k");
 
     return NextResponse.json({ success: true, imageUrls: [imageUrl] });
   } catch (error: unknown) {
@@ -258,7 +258,7 @@ Reference images attached: use only as loose mood/composition inspiration — ou
       );
     }
 
-    const { message, code } = kieErrorToClient(error);
+    const { message, code } = generationErrorToClient(error);
     const status = code === "CONTENT_FILTER" ? 422 : 500;
     return NextResponse.json(
       { success: false, error: message, ...(code ? { code } : {}) },

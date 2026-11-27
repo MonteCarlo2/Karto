@@ -1,5 +1,6 @@
 "use client";
 
+import { BackToWorkshop } from "@/components/workshop/back-to-workshop";
 import { startTransition, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, ChevronLeft } from "lucide-react";
@@ -191,13 +192,13 @@ const toneOptions: ToneOption[] = [
     sampleShort:
       "{{ниша}} — материалы, габариты и комплектация списком; ниже блок про гарантию и условия хранения: только то, что помогает сравнить и закрыть возражения без рекламной воды.",
     sampleLong:
-      "{{ниша}} описана как для покупателя, который читает характеристики до конца: указали класс защиты, ресурс, температурный режим и совместимость с аксессуарами; отдельно расписали комплектацию коробки и что считается браком; при необходимости приложим инструкцию и сертификаты — напишите в чат, отправим пакет документов без формальностей.",
+      "{{ниша}} описан как для покупателя, который читает характеристики до конца: указали класс защиты, ресурс, температурный режим и совместимость с аксессуарами; отдельно расписали комплектацию коробки и что считается браком; при необходимости приложим инструкцию и сертификаты — напишите в чат, отправим пакет документов без формальностей.",
   },
   {
     id: "friendly",
     title: "Дружелюбный",
     sampleShort:
-      "Мы неделю жили с {{ниша}} дома и на работе: подключается без инструкции, не раздражает мелочами и реально экономит время — если сомневаетесь с размером, напишите, скинем фото «в руке» и подскажем по совместимости.",
+      "Неделю проверяли {{ниша}} дома и на работе: подключается без инструкции, не раздражает мелочами и реально экономит время — если сомневаетесь с размером, напишите, скинем фото «в руке» и подскажем по совместимости.",
     sampleLong:
       "Честно про {{ниша}}: берите, если хотите меньше возни и больше спокойствия в быту — мы собрали ответы на частые вопросы прямо в карточке, добавили понятную доставку и возврат, а поддержка отвечает по-человечески; если что-то пойдёт не так, разберёмся вместе и предложим нормальное решение без давления.",
   },
@@ -780,13 +781,7 @@ export default function BrandPage() {
           К обзору бренда
         </button>
       ) : (
-        <Link
-          href="/profile"
-          className="absolute left-6 top-5 z-20 inline-flex items-center gap-2 text-sm font-medium text-neutral-500 transition hover:text-[#101410] md:left-9 md:top-7"
-        >
-          <ChevronLeft className="h-4 w-4" />
-          В профиль
-        </Link>
+        <BackToWorkshop className="!absolute left-6 top-4 z-20 md:left-9 md:top-5" />
       )}
 
       {activeStep >= 2 && !(wizardCompletedAt && brandEditMode) && (
@@ -856,6 +851,12 @@ export default function BrandPage() {
 
       <main
         className={`relative z-10 mx-auto flex h-full w-full flex-col px-6 pb-24 md:px-12 ${
+          activeStep >= 2 && !(wizardCompletedAt && brandEditMode) && !showNameGen
+            ? activeStep >= 3
+              ? "md:!pl-[15.5rem] lg:!pl-[17rem] min-[1900px]:!pl-12"
+              : "md:max-[1535px]:!pl-[17rem]"
+            : ""
+        } ${
           showNameGen
             ? "max-w-[min(96vw,1320px)] pt-16 md:pt-20"
             : activeStep === 3
@@ -1569,8 +1570,12 @@ function TypewriterText({ text, speed = 24 }: { text: string; speed?: number }) 
 
 /** Подставляет нишу в шаблоны тона */
 function personalizeToneSample(template: string, nicheWord: string) {
-  const word = nicheWord.trim() || "продукт";
-  return template.split(NICHE_PLACEHOLDER).join(word);
+  const niche = nicheWord.trim();
+  const tail = niche ? ` «${niche}»` : "";
+  return template
+    .split(NICHE_PLACEHOLDER)
+    .map((part, i, all) => (i === all.length - 1 ? part : `${part}${i === 0 && !part ? "Товар" : "товар"}${tail}`))
+    .join("");
 }
 
 /** Печать для шага «Тон»: перенос строк, спокойный ритм; старт строк смещается, чтобы не было «гонки». */

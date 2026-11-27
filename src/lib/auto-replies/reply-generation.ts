@@ -30,6 +30,8 @@ export type GenerateReplyRequest = {
   revisionHint?: string | null;
   /** Предыдущий вариант ответа — только при перегенерации с уточнением. */
   previousReply?: string | null;
+  /** Уже выбранная подпись для этого ответа. null — без подписи. */
+  signatureLine?: string | null;
 };
 
 const TONE_RU: Record<string, string> = {
@@ -193,11 +195,7 @@ export function buildAutoReplyPrompt(input: GenerateReplyRequest): {
 
   const snapshot = buildSettingsSnapshotForPrompt({ shop, mp, brandName, starRating, reviewText });
 
-  const { text: signatureRaw } = pickSignatureForStar(shop.templates, starRating, brandName);
-  const signatureLine =
-    shop.templates.signaturesEnabled && signatureRaw
-      ? resolveSignatureText(signatureRaw, brandName)
-      : null;
+  const signatureLine = signatureForInput(input);
 
   const training = buildTrainingKnowledgeSnippet(shop.training);
 
@@ -287,7 +285,7 @@ export function buildAutoReplyPrompt(input: GenerateReplyRequest): {
       "База знаний магазина — для понимания контекста (чем занимается магазин, правила, документы).",
       "НИКОГДА не копируй текст базы знаний дословно — только перефразируй и вплетай факты естественно.",
       "Если в правилах указано, как отвечать на негатив или что не писать — это обязательно.",
-      `Контекст:\n${training.slice(0, 12000)}`
+      `Контекст:\n${training}`
     );
   }
 
@@ -295,10 +293,10 @@ export function buildAutoReplyPrompt(input: GenerateReplyRequest): {
     rules.push(...revision.systemRules);
   }
 
-  if (shop.training.referenceImages.length) {
+  const unread = shop.training.referenceImages.filter((i) => !i.description?.trim());
+  if (unread.length) {
     rules.push(
-      `Справочные фото товаров (только названия файлов): ${shop.training.referenceImages.map((i) => i.name).join(", ")}.`,
-      "Содержимое изображений в промпт не передаётся — не описывай товар по фото, если этого нет в тексте отзыва или базе знаний."
+      `Ещё есть фото, которые прочитать не удалось: ${unread.map((i) => i.name).join(", ")}. Не додумывай, что на них.`
     );
   }
 
@@ -328,6 +326,12 @@ export function buildAutoReplyPrompt(input: GenerateReplyRequest): {
   return { system, user, signatureLine };
 }
 
+function signatureForInput({ shop, starRating, brandName, signatureLine }: GenerateReplyRequest): string | null {
+  if (!shop.templates.signaturesEnabled) return null;
+  const raw = signatureLine !== undefined ? signatureLine : pickSignatureForStar(shop.templates, starRating, brandName).text;
+  return raw ? resolveSignatureText(raw, brandName) : null;
+}
+
 /** Промпт второй модели: проверка черновика и точечные правки по настройкам. */
 export function buildAutoReplyReviewPrompt(
   input: GenerateReplyRequest,
@@ -340,11 +344,7 @@ export function buildAutoReplyReviewPrompt(
   const greetingName = extractBuyerGreetingName(buyerName);
   const productForReply = productName?.trim() ? sanitizeProductNameForReply(productName.trim()) : null;
 
-  const { text: signatureRaw } = pickSignatureForStar(shop.templates, starRating, brandName);
-  const signatureLine =
-    shop.templates.signaturesEnabled && signatureRaw
-      ? resolveSignatureText(signatureRaw, brandName)
-      : null;
+  const signatureLine = signatureForInput(input);
 
   const system = [
     "Ты — редактор качества ответов продавца на отзыв покупателя на маркетплейсе.",

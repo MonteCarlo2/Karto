@@ -1,3 +1,4 @@
+import { persistImage } from "@/lib/services/persist-media";
 import {
   downloadImageRobust,
   getPublicUrl,
@@ -21,6 +22,8 @@ function isLocalDisplayUrl(url: string): boolean {
 export type EnsureFlowCardDisplayOptions = {
   /** Одна попытка (для фона). Таймаут всё равно достаточный для 2K PNG ~4MB. */
   fast?: boolean;
+  /** Ссылка пришла из браузера: только внешний https-адрес, без перенаправлений. */
+  untrusted?: boolean;
 };
 
 /**
@@ -33,6 +36,15 @@ export async function ensureFlowCardDisplayUrl(
 ): Promise<string> {
   const trimmed = remoteUrl.trim();
   if (!trimmed || isLocalDisplayUrl(trimmed)) return trimmed;
+  // Постоянная ссылка в хранилище уже переживёт перезапуск сервера: оставляем как есть
+  try {
+    const u = new URL(trimmed);
+    if ((u.hostname.endsWith(".supabase.co") || u.hostname.endsWith(".supabase.in")) && u.pathname.includes("/storage/v1/object/public/")) return trimmed;
+  } catch {
+    /* не URL */
+  }
+  // Чужую ссылку не отдаём обычной загрузке (она следует за перенаправлениями): идём защищённым путём.
+  if (opts?.untrusted) return persistImage(trimmed, "flow-cards", { untrusted: true });
   if (!/^https?:\/\//i.test(trimmed)) return trimmed;
 
   const fast = opts?.fast === true;
@@ -43,7 +55,8 @@ export async function ensureFlowCardDisplayUrl(
   for (let i = 0; i < attempts; i++) {
     try {
       const filepath = await downloadImageRobust(trimmed, timeoutMs);
-      return getPublicUrl(filepath);
+      // Сразу в постоянное хранилище; если не вышло, вернётся локальная ссылка.
+      return persistImage(getPublicUrl(filepath), "flow-cards");
     } catch (e) {
       console.warn(
         `[flow-card] download ${i + 1}/${attempts} failed:`,

@@ -419,10 +419,10 @@ export function OzonCategorySearch({ categoryId, onChange, marketplace = "ozon" 
   return (
     <div
       ref={rootRef}
-      className="rounded-[14px] border-2 p-3.5 transition-shadow"
+      className="rounded-[18px] border p-3.5 transition-shadow"
       style={{
-        borderColor: open ? UE.greenPayout : UE.lime,
-        backgroundColor: "rgba(185, 255, 75, 0.07)",
+        borderColor: open ? "#579400" : "#C9F07E",
+        backgroundColor: "#F6FCEB",
         boxShadow: open
           ? "0 0 0 3px rgba(185, 255, 75, 0.35), 0 4px 20px -6px rgba(31, 78, 61, 0.15)"
           : "0 2px 12px -4px rgba(31, 78, 61, 0.08)",

@@ -1,5 +1,6 @@
 "use client";
 
+import { BackToWorkshop } from "@/components/workshop/back-to-workshop";
 import Image from "next/image";
 import Link from "next/link";
 import { AnimatePresence, motion } from "framer-motion";
@@ -194,7 +195,7 @@ function ShinyBlackPognaliLink({
         onClick={handleClick}
         aria-busy={busy}
         style={uiSans}
-        className="group relative z-10 inline-flex w-full items-center justify-center gap-3 overflow-hidden rounded-[1.08rem] border border-white/[0.14] bg-[#070907] px-10 py-[1.12rem] text-[1.2rem] font-semibold tracking-[-0.02em] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_8px_32px_-12px_rgba(185,255,75,0.22),0_24px_56px_-20px_rgba(0,0,0,0.55),0_0_0_1px_rgba(46,90,67,0.12)] outline-none ring-offset-[#F3F1EA] transition hover:border-white/[0.26] hover:bg-[#0c1410] hover:shadow-[inset_0_1px_0_rgba(255,255,255,0.16),0_10px_40px_-10px_rgba(185,255,75,0.32),0_30px_64px_-18px_rgba(0,0,0,0.58)] focus-visible:ring-2 focus-visible:ring-[#070907]/40 sm:py-[1.34rem] sm:text-[1.32rem] md:text-[1.42rem] disabled:pointer-events-none disabled:opacity-70"
+        className="group relative z-10 inline-flex w-full items-center justify-center gap-3 overflow-hidden rounded-[1.08rem] border border-white/[0.14] bg-[#011408] px-10 py-[1.12rem] text-[1.2rem] font-semibold tracking-[-0.02em] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_8px_32px_-12px_rgba(185,255,75,0.22),0_24px_56px_-20px_rgba(0,0,0,0.55),0_0_0_1px_rgba(46,90,67,0.12)] outline-none ring-offset-[#FFFFFF] transition hover:border-white/[0.26] hover:bg-[#0c1410] hover:shadow-[inset_0_1px_0_rgba(255,255,255,0.16),0_10px_40px_-10px_rgba(185,255,75,0.32),0_30px_64px_-18px_rgba(0,0,0,0.58)] focus-visible:ring-2 focus-visible:ring-[#011408]/40 sm:py-[1.34rem] sm:text-[1.32rem] md:text-[1.42rem] disabled:pointer-events-none disabled:opacity-70"
       >
         <span
           aria-hidden
@@ -316,7 +317,7 @@ function AutoRepliesPageContent() {
   if (!gateReady) {
     return (
       <div
-        className="flex min-h-screen items-center justify-center bg-[#F3F1EA] text-[#4a4946]"
+        className="flex min-h-screen items-center justify-center bg-[#FFFFFF] text-[#4a4946]"
         style={uiSans}
       >
         Загрузка…
@@ -326,7 +327,7 @@ function AutoRepliesPageContent() {
 
   return (
     <div
-      className="relative min-h-screen w-full overflow-x-hidden bg-[#F3F1EA] text-[#0c0c0c]"
+      className="relative min-h-screen w-full overflow-x-hidden bg-[#FFFFFF] text-[#011408]"
       style={readSerif}
     >
       <div className="pointer-events-none fixed inset-0" aria-hidden>
@@ -341,6 +342,8 @@ function AutoRepliesPageContent() {
           }}
         />
       </div>
+
+      <BackToWorkshop className="!fixed right-5 top-5 z-[60] md:right-8 md:top-7" />
 
       <Link
         href="/"
@@ -360,7 +363,7 @@ function AutoRepliesPageContent() {
         }`}
       >
         <p
-          className={`text-[11px] font-semibold uppercase tracking-[0.28em] text-[#070907]/72 ${
+          className={`text-[11px] font-semibold uppercase tracking-[0.28em] text-[#011408]/72 ${
             step === 2 ? "mb-2" : "mb-4"
           }`}
           style={uiSans}
@@ -378,7 +381,7 @@ function AutoRepliesPageContent() {
             <span
               key={n}
               className={`h-[3px] flex-1 rounded-full transition-colors ${
-                step >= n ? "bg-[#070907]" : "bg-[#e0ddd4]"
+                step >= n ? "bg-[#011408]" : "bg-[#e0ddd4]"
               }`}
             />
           ))}
@@ -422,7 +425,7 @@ function AutoRepliesPageContent() {
                         onClick={() => setMarketplace(mp.id)}
                         aria-pressed={active}
                         aria-label={mp.name}
-                        className="group flex flex-col items-center focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2E5A43] focus-visible:ring-offset-[6px] focus-visible:ring-offset-[#F3F1EA]"
+                        className="group flex flex-col items-center focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2E5A43] focus-visible:ring-offset-[6px] focus-visible:ring-offset-[#FFFFFF]"
                       >
                         <Image
                           src={mp.logo}
@@ -575,7 +578,7 @@ function AutoRepliesPageContent() {
               >
                 <motion.h1
                   variants={step3Item}
-                  className="max-w-4xl border-b border-[#070907]/10 pb-5 text-[clamp(2rem,4.6vw,3.35rem)] font-semibold leading-[1.08] tracking-[-0.03em] text-[#0a0a0a]"
+                  className="max-w-4xl border-b border-[#011408]/10 pb-5 text-[clamp(2rem,4.6vw,3.35rem)] font-semibold leading-[1.08] tracking-[-0.03em] text-[#011408]"
                 >
                   Готово, ориентиры понятны
                 </motion.h1>
@@ -590,9 +593,9 @@ function AutoRepliesPageContent() {
                       alt={chosenMp.name}
                       width={360}
                       height={100}
-                      className={`w-auto shrink-0 object-contain drop-shadow-[0_14px_36px_rgba(7,9,7,0.12),0_0_48px_-8px_rgba(185,255,75,0.18)] ${chosenMp.imgClass}`}
+                      className={`w-auto shrink-0 object-contain drop-shadow-[0_14px_36px_rgba(1,20,8,0.12),0_0_48px_-8px_rgba(185,255,75,0.18)] ${chosenMp.imgClass}`}
                     />
-                    <p className="min-w-0 max-w-[min(100%,26rem)] text-[clamp(1.4rem,3.05vw,1.95rem)] font-semibold leading-[1.22] tracking-[-0.022em] text-[#070907]">
+                    <p className="min-w-0 max-w-[min(100%,26rem)] text-[clamp(1.4rem,3.05vw,1.95rem)] font-semibold leading-[1.22] tracking-[-0.022em] text-[#011408]">
                       {chosenUsage.title}
                     </p>
                   </div>
@@ -604,7 +607,7 @@ function AutoRepliesPageContent() {
                         window.scrollTo({ top: 0, behavior: "smooth" })
                       );
                     }}
-                    className="shrink-0 self-start text-left text-[14px] font-semibold text-[#070907] underline decoration-[#b9ff4b]/75 underline-offset-[6px] transition hover:decoration-[#9fe632] sm:mb-1 sm:self-auto"
+                    className="shrink-0 self-start text-left text-[14px] font-semibold text-[#011408] underline decoration-[#b9ff4b]/75 underline-offset-[6px] transition hover:decoration-[#9fe632] sm:mb-1 sm:self-auto"
                     style={uiSans}
                   >
                     Изменить
@@ -688,7 +691,7 @@ function AutoRepliesPageContent() {
 
       {step < 3 ? (
         <div
-          className="fixed bottom-0 left-0 right-0 z-50 bg-[#F3F1EA]/85 px-5 py-4 backdrop-blur-[10px] sm:px-10 md:px-16"
+          className="fixed bottom-0 left-0 right-0 z-50 bg-[#FFFFFF]/85 px-5 py-4 backdrop-blur-[10px] sm:px-10 md:px-16"
           style={uiSans}
         >
           <div className="mx-auto flex w-full max-w-[1200px] items-center justify-between gap-4 xl:max-w-[1320px]">
@@ -722,7 +725,7 @@ function AutoRepliesPageContent() {
                 type="button"
                 disabled={!canStep2}
                 onClick={() => setStep(2)}
-                className="shrink-0 rounded-full bg-[#070907] px-[2.1rem] py-[1.05rem] text-[1.05rem] font-semibold leading-none text-white shadow-[0_14px_40px_-16px_rgba(7,9,7,0.65)] transition enabled:hover:bg-[#161816] disabled:cursor-not-allowed disabled:bg-neutral-300 disabled:text-neutral-500 disabled:shadow-none sm:px-[2.65rem] sm:py-[1.2rem] sm:text-[1.125rem] md:text-xl"
+                className="shrink-0 rounded-full bg-[#011408] px-[2.1rem] py-[1.05rem] text-[1.05rem] font-semibold leading-none text-white shadow-[0_14px_40px_-16px_rgba(1,20,8,0.65)] transition enabled:hover:bg-[#161816] disabled:cursor-not-allowed disabled:bg-neutral-300 disabled:text-neutral-500 disabled:shadow-none sm:px-[2.65rem] sm:py-[1.2rem] sm:text-[1.125rem] md:text-xl"
               >
                 Далее
               </button>
@@ -731,7 +734,7 @@ function AutoRepliesPageContent() {
                 type="button"
                 disabled={!canStep3}
                 onClick={() => setStep(3)}
-                className="shrink-0 rounded-full bg-[#070907] px-[2.1rem] py-[1.05rem] text-[1.05rem] font-semibold leading-none text-white shadow-[0_14px_40px_-16px_rgba(7,9,7,0.65)] transition enabled:hover:bg-[#161816] disabled:cursor-not-allowed disabled:bg-neutral-300 disabled:text-neutral-500 disabled:shadow-none sm:px-[2.65rem] sm:py-[1.2rem] sm:text-[1.125rem] md:text-xl"
+                className="shrink-0 rounded-full bg-[#011408] px-[2.1rem] py-[1.05rem] text-[1.05rem] font-semibold leading-none text-white shadow-[0_14px_40px_-16px_rgba(1,20,8,0.65)] transition enabled:hover:bg-[#161816] disabled:cursor-not-allowed disabled:bg-neutral-300 disabled:text-neutral-500 disabled:shadow-none sm:px-[2.65rem] sm:py-[1.2rem] sm:text-[1.125rem] md:text-xl"
               >
                 Далее
               </button>
@@ -772,7 +775,7 @@ export default function AutoRepliesPage() {
     <Suspense
       fallback={
         <div
-          className="flex min-h-screen items-center justify-center bg-[#F3F1EA] text-[#4a4946]"
+          className="flex min-h-screen items-center justify-center bg-[#FFFFFF] text-[#4a4946]"
           style={uiSans}
         >
           Загрузка…

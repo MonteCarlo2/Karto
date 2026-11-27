@@ -1,5 +1,6 @@
 "use client";
 
+import { BackToWorkshop } from "@/components/workshop/back-to-workshop";
 import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
@@ -51,7 +52,9 @@ function SidebarAreaButton({
   title,
   badge,
   collapsed = false,
+  note,
 }: {
+  note?: string;
   active: boolean;
   onClick: () => void;
   Icon: ComponentType<{ className?: string; strokeWidth?: number }>;
@@ -60,25 +63,33 @@ function SidebarAreaButton({
   collapsed?: boolean;
 }) {
   if (collapsed) {
+    // Тот же значок в той же плитке, что и в развёрнутом меню: меняется только ширина.
     return (
       <button
         type="button"
         title={title}
+        aria-label={title}
+        aria-current={active ? "page" : undefined}
         onClick={onClick}
-        className={`relative flex w-full items-center justify-center rounded-xl px-2 py-3 transition-colors ${
-          active
-            ? "bg-[#B9FF4B]/32 text-[#0a0a0a] ring-1 ring-[#2E5A43]/20"
-            : "text-[#5f5a52] hover:bg-[#0a0a0a]/[0.05] hover:text-[#0a0a0a]"
-        }`}
+        className="group relative mx-auto flex h-[60px] w-[60px] items-center justify-center rounded-[18px] outline-none transition-colors hover:bg-[#011408]/[0.035] focus-visible:ring-2 focus-visible:ring-[#579400]"
         style={sans}
       >
-        <Icon className="h-[1.4rem] w-[1.4rem]" strokeWidth={2.1} />
+        {active ? (
+          <span className="absolute inset-0 rounded-[18px] border border-[#A5E83A] bg-gradient-to-r from-[#E5FBD0] to-white shadow-[0_12px_24px_-18px_rgba(87,148,0,0.7)]" aria-hidden />
+        ) : null}
+        <span
+          className={`relative flex h-11 w-11 items-center justify-center rounded-[14px] transition-colors ${
+            active ? "bg-[#B9FF4B] text-[#011408]" : "border border-[rgba(1,20,8,0.12)] bg-white text-[#33433A] group-hover:border-[rgba(1,20,8,0.28)]"
+          }`}
+        >
+          <Icon className="h-[1.3rem] w-[1.3rem]" strokeWidth={2.1} />
+        </span>
         {badge != null && badge > 0 ? (
           <span
             aria-label={`${badge} неотвеченных отзывов`}
-            className="absolute -right-0.5 -top-0.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-[#2E5A43] px-1 text-[10px] font-bold leading-none text-[#F4FFE0] shadow-[0_0_0_2px_#E8E4DC]"
+            className="absolute -right-0.5 -top-0.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-[#2E5A43] px-1 text-[10px] font-bold leading-none text-[#F4FFE0] shadow-[0_0_0_2px_#FFFFFF]"
           >
-            {badge > 9 ? "9+" : badge}
+            {badge > 99 ? "99+" : badge}
           </span>
         ) : null}
       </button>
@@ -89,28 +100,37 @@ function SidebarAreaButton({
     <button
       type="button"
       onClick={onClick}
-      className={`flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left transition-colors ${
-        active
-          ? "bg-[#B9FF4B]/28 text-[#0a0a0a] ring-1 ring-[#2E5A43]/18 shadow-[0_6px_20px_-10px_rgba(46,90,67,0.35)]"
-          : "text-[#0a0a0a] hover:bg-[#0a0a0a]/[0.04]"
-      }`}
+      aria-current={active ? "page" : undefined}
+      className="group relative flex w-full items-center gap-3 rounded-[18px] p-2 text-left outline-none transition-colors hover:bg-[#011408]/[0.035] focus-visible:ring-2 focus-visible:ring-[#579400]"
       style={sans}
     >
-      <Icon
-        className="h-[1.3rem] w-[1.3rem] shrink-0 text-[#0a0a0a]"
-        strokeWidth={2.15}
-      />
-      <span className="flex min-w-0 flex-1 items-center gap-2">
-        <span className="text-[16px] font-semibold tracking-[-0.02em] text-[#0a0a0a]">{title}</span>
-        {badge != null && badge > 0 ? (
-          <span
-            aria-label={`${badge} неотвеченных отзывов`}
-            className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-[#2E5A43] px-1.5 text-[10px] font-bold leading-none text-[#F4FFE0]"
-          >
-            {badge > 9 ? "9+" : badge}
-          </span>
-        ) : null}
+      {active ? (
+        <motion.span
+          layoutId="ws-sidebar-active"
+          className="absolute inset-0 rounded-[18px] border border-[#A5E83A] bg-gradient-to-r from-[#E5FBD0] to-white shadow-[0_12px_24px_-18px_rgba(87,148,0,0.7)]"
+          transition={{ type: "spring", stiffness: 420, damping: 36 }}
+          aria-hidden
+        />
+      ) : null}
+      <span
+        className={`relative flex h-11 w-11 shrink-0 items-center justify-center rounded-[14px] transition-colors ${
+          active ? "bg-[#B9FF4B] text-[#011408]" : "border border-[rgba(1,20,8,0.12)] bg-white text-[#33433A] group-hover:border-[rgba(1,20,8,0.28)]"
+        }`}
+      >
+        <Icon className="h-[1.3rem] w-[1.3rem]" strokeWidth={2.1} />
       </span>
+      <span className="relative min-w-0 flex-1">
+        <span className="block truncate text-[15.5px] font-bold tracking-[-0.02em] text-[#011408]">{title}</span>
+        {note ? <span className="block truncate text-[12px] leading-snug text-[#6B776F]">{note}</span> : null}
+      </span>
+      {badge != null && badge > 0 ? (
+        <span
+          aria-label={`${badge} неотвеченных отзывов`}
+          className="relative flex h-6 min-w-6 shrink-0 items-center justify-center rounded-full bg-[#2E5A43] px-1.5 text-[11px] font-bold leading-none text-[#F4FFE0]"
+        >
+          {badge > 99 ? "99+" : badge}
+        </span>
+      ) : null}
     </button>
   );
 }
@@ -132,7 +152,7 @@ function MarketplaceIconButton({
 }) {
   const logoSrc = MARKETPLACE_COMPACT_ICON_SRC[mp.id];
   const sizePx = collapsed ? 48 : 56;
-  const iconSize = collapsed ? "h-12 w-12" : "h-14 w-14";
+  const iconSize = collapsed ? "h-12 w-12" : "h-[52px] w-[52px]";
 
   return (
     <button
@@ -146,15 +166,15 @@ function MarketplaceIconButton({
       }
       aria-current={active ? "true" : undefined}
       onClick={() => (connected ? onSelect() : onConnect())}
-      className={`relative flex shrink-0 items-center justify-center outline-none transition duration-200 hover:opacity-95 focus-visible:ring-2 focus-visible:ring-[#0a0a0a]/25 ${
-        collapsed ? "h-12 w-12" : "min-h-[3.5rem] min-w-0 flex-1"
+      className={`relative flex shrink-0 items-center justify-center outline-none transition duration-200 hover:opacity-95 focus-visible:ring-2 focus-visible:ring-[#011408]/25 ${
+        collapsed ? "h-12 w-12" : "h-14 w-14"
       } ${connected && !active ? "opacity-[0.9] hover:opacity-100" : ""}`}
     >
       <span className="relative inline-flex items-center justify-center">
         {connected && active ? (
           <motion.span
             layoutId="marketplace-active-indicator"
-            className="pointer-events-none absolute -inset-[3px] rounded-[24%] shadow-[0_0_0_1.5px_rgba(10,10,10,0.34),0_6px_18px_-12px_rgba(46,90,67,0.22)]"
+            className="pointer-events-none absolute -inset-[3px] rounded-[24%] shadow-[0_0_0_1.5px_rgba(1,20,8,0.34),0_6px_18px_-12px_rgba(46,90,67,0.22)]"
             transition={{ type: "spring", stiffness: 380, damping: 32 }}
             aria-hidden
           />
@@ -242,8 +262,8 @@ export function WorkspaceSidebar({
       initial={false}
       animate={{ width }}
       transition={{ duration: 0.42, ease: easeOut }}
-      className={`relative z-10 flex h-full min-h-0 shrink-0 flex-col overflow-hidden border-[#c9c1b6]/65 max-lg:border-b max-lg:border-[#c4bdb2]/55 lg:border-e ${
-        workspaceArea === "inbox" ? "bg-[#EBE7DF]" : "bg-[#E8E4DC]"
+      className={`relative z-10 flex h-full min-h-0 shrink-0 flex-col overflow-hidden border-[#E1E7E2]/65 max-lg:border-b max-lg:border-[#CDD5CF]/55 lg:border-e ${
+        workspaceArea === "inbox" ? "bg-[#FFFFFF]" : "bg-[#FFFFFF]"
       }`}
       style={sans}
     >
@@ -275,6 +295,10 @@ export function WorkspaceSidebar({
         </Link>
       </div>
 
+      <div className={`flex shrink-0 justify-center ${collapsed ? "pt-2" : "pt-1"}`}>
+        <BackToWorkshop compact={collapsed} />
+      </div>
+
       <div className="relative z-30 shrink-0 overflow-visible">
         <AnimatePresence initial={false}>
           {!collapsed ? (
@@ -287,7 +311,7 @@ export function WorkspaceSidebar({
               className="px-3.5 lg:px-5"
             >
               <div className="mt-5">
-                <p className="text-center text-[10px] font-semibold uppercase tracking-[0.22em] text-[#7f786d]">
+                <p className="text-center text-[13px] font-semibold text-[#5B6B62]">
                   Магазины
                 </p>
                 <ShopPicker
@@ -311,8 +335,8 @@ export function WorkspaceSidebar({
           transition={{ layout: { duration: 0.42, ease: easeOut } }}
           className={
             collapsed
-              ? "flex flex-col items-center gap-3.5 px-2.5 pb-1 pt-10"
-              : "mt-4 flex items-center justify-between gap-1.5 px-3.5 pb-1 lg:px-5"
+              ? "mx-auto mt-6 flex w-fit flex-col items-center gap-3 rounded-[22px] border border-[rgba(1,20,8,0.1)] bg-[#F6F8F4] p-2.5"
+              : "mx-auto mt-3.5 flex w-fit items-center justify-center gap-3 rounded-[22px] border border-[rgba(1,20,8,0.1)] bg-[#F6F8F4] p-2.5"
           }
         >
           <LayoutGroup id="marketplace-switcher">
@@ -332,22 +356,7 @@ export function WorkspaceSidebar({
         </motion.div>
       </div>
 
-      <nav className="relative z-10 mt-3 flex min-h-0 flex-1 flex-col border-t border-[#b5aca0]/75 px-2.5 pt-5 lg:px-3.5 lg:pt-6">
-        <AnimatePresence initial={false}>
-          {!collapsed ? (
-            <motion.p
-              key="sections-label"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.2, ease: easeOut }}
-              className="mb-3 px-1 text-[10px] font-semibold uppercase tracking-[0.2em] text-[#7a746c]"
-            >
-              Разделы
-            </motion.p>
-          ) : null}
-        </AnimatePresence>
-
+      <nav className="relative z-10 mt-3 flex min-h-0 flex-1 flex-col border-t border-[#CDD5CF]/75 px-2.5 pt-5 lg:px-3.5 lg:pt-6">
         <div className={`flex flex-col ${collapsed ? "gap-2" : "gap-1.5"}`}>
           <SidebarAreaButton
             collapsed={collapsed}
@@ -355,6 +364,7 @@ export function WorkspaceSidebar({
             onClick={() => onSelectArea("settings")}
             Icon={Settings2}
             title="Основное"
+            note="Режим, подписи, обучение"
           />
           <SidebarAreaButton
             collapsed={collapsed}
@@ -362,6 +372,7 @@ export function WorkspaceSidebar({
             onClick={() => onSelectArea("inbox")}
             Icon={MessageSquareText}
             title="Ответы"
+            note="Лента отзывов"
             badge={inboxBadge}
           />
           <SidebarAreaButton
@@ -369,7 +380,8 @@ export function WorkspaceSidebar({
             active={workspaceArea === "analytics"}
             onClick={() => onSelectArea("analytics")}
             Icon={BarChart3}
-            title="Анализ"
+            title="Аналитика"
+            note="Оценки и динамика"
           />
           <SidebarAreaButton
             collapsed={collapsed}
@@ -377,16 +389,17 @@ export function WorkspaceSidebar({
             onClick={() => onSelectArea("integration")}
             Icon={Plug}
             title="Кабинет и API"
+            note="Ключ и подключение"
           />
         </div>
 
-        <div className="mt-auto border-t border-[#b5aca0]/55 py-3">
+        <div className="mt-auto border-t border-[#CDD5CF]/55 py-3">
           {collapsed ? (
             <button
               type="button"
               title="Раскрыть меню"
               onClick={() => onCollapsedChange(false)}
-              className="flex w-full flex-col items-center gap-1.5 rounded-xl px-2 py-3 text-[#4a4740] transition-colors hover:bg-[#0a0a0a]/[0.05]"
+              className="mx-auto flex w-[60px] flex-col items-center gap-1.5 rounded-[18px] border border-[rgba(1,20,8,0.12)] bg-white py-3 text-[#33433A] transition-colors hover:border-[rgba(1,20,8,0.28)]"
             >
               <PanelLeftOpen className="h-5 w-5" strokeWidth={2.1} />
               <span className="text-[10px] font-semibold">Меню</span>
@@ -396,7 +409,7 @@ export function WorkspaceSidebar({
               type="button"
               title="Свернуть меню"
               onClick={() => onCollapsedChange(true)}
-              className="mb-3 flex w-full items-center justify-center gap-2 rounded-xl border border-[#c9c1b6]/80 bg-[#F7F4ED]/80 px-3 py-2.5 text-[12px] font-semibold text-[#4a4740] transition-colors hover:bg-white"
+              className="mb-3 flex w-full items-center justify-center gap-2 rounded-xl border border-[#E1E7E2]/80 bg-[#FFFFFF]/80 px-3 py-2.5 text-[12px] font-semibold text-[#33433A] transition-colors hover:bg-white"
             >
               <PanelLeftClose className="h-4 w-4" strokeWidth={2.1} />
               Свернуть меню
@@ -406,42 +419,48 @@ export function WorkspaceSidebar({
           {!collapsed ? (
             <>
               {workspaceArea === "inbox" ? (
-                <div className="mb-3 border-t border-[#b5aca0]/40 pt-3" />
+                <div className="mb-3 border-t border-[#CDD5CF]/40 pt-3" />
               ) : null}
-              <p className="mb-2 text-[11px] font-medium text-[#7a746c]">Остаток по тарифу</p>
-              <p className="text-[1.35rem] font-bold tabular-nums leading-none text-[#0a0a0a]">
-                {repliesRemaining == null ? "…" : repliesRemaining.toLocaleString("ru-RU")}
-              </p>
-              <p className="mt-1 text-[11px] leading-snug text-[#7a746c]">
-                {welcome > 0 && paid > 0
-                  ? `из них ${welcome.toLocaleString("ru-RU")} бесплатных · ${paid.toLocaleString("ru-RU")} по пакету`
-                  : welcome > 0
-                    ? "бесплатные ответы · без срока"
-                    : "осталось по пакету"}
-                {paid > 0 && repliesPeriodEnd
-                  ? ` · до ${new Intl.DateTimeFormat("ru-RU", { day: "numeric", month: "long" }).format(new Date(repliesPeriodEnd))}`
-                  : ""}
-              </p>
-              {repliesRemaining === 0 && usage !== "manual" ? (
-                <p className="mt-2 rounded-lg bg-[#fff4e6] px-2.5 py-2 text-[11px] leading-snug text-[#8a5a12]">
-                  Автономный режим остановлен — пополните пакет, чтобы снова генерировать и отправлять ответы.
+              <div className="rounded-[20px] border border-[rgba(1,20,8,0.14)] bg-gradient-to-br from-[#F3FBE4] via-white to-white p-4">
+                <p className="text-[13px] font-semibold text-[#3E4C3F]">Остаток по тарифу</p>
+                <p className="mt-1.5 flex items-baseline gap-2">
+                  <span
+                    className="text-[40px] font-semibold leading-none tracking-[-0.05em] tabular-nums text-[#011408]"
+                    style={{ fontFamily: "var(--font-geist-mono), ui-monospace, monospace" }}
+                  >
+                    {repliesRemaining == null ? "…" : repliesRemaining.toLocaleString("ru-RU")}
+                  </span>
+                  <span className="text-[13px] font-medium text-[#636C61]">ответов</span>
                 </p>
-              ) : null}
-              <div className="mt-2.5 flex flex-col gap-1.5">
+                <p className="mt-2 text-[12.5px] leading-snug text-[#636C61]">
+                  {welcome > 0 && paid > 0
+                    ? `Из них ${welcome.toLocaleString("ru-RU")} бесплатных и ${paid.toLocaleString("ru-RU")} по пакету`
+                    : welcome > 0
+                      ? "Бесплатные ответы без срока"
+                      : "Осталось по пакету"}
+                  {paid > 0 && repliesPeriodEnd
+                    ? `, до ${new Intl.DateTimeFormat("ru-RU", { day: "numeric", month: "long" }).format(new Date(repliesPeriodEnd))}`
+                    : ""}
+                </p>
+                {repliesRemaining === 0 && usage !== "manual" ? (
+                  <p className="mt-2 rounded-lg bg-[#fff4e6] px-2.5 py-2 text-[12px] leading-snug text-[#8a5a12]">
+                    Автономный режим остановлен — пополните пакет, чтобы снова генерировать и отправлять ответы.
+                  </p>
+                ) : null}
                 <Link
                   href="/#pricing"
-                  className="inline-block text-[11px] font-semibold text-[#2E5A43] underline underline-offset-2"
+                  className="mt-3 flex h-10 items-center justify-center rounded-full bg-[#B9FF4B] text-[13.5px] font-bold text-[#011408] transition-colors hover:bg-[#A8F032]"
                 >
                   Пополнить пакет
                 </Link>
-                <button
-                  type="button"
-                  onClick={() => setContactOpen(true)}
-                  className="text-left text-[11px] font-medium text-[#5f5a52] underline decoration-[#c9c1b6] underline-offset-2 transition hover:text-[#2E5A43] hover:decoration-[#2E5A43]/40"
-                >
-                  Остались вопросы? Напишите
-                </button>
               </div>
+              <button
+                type="button"
+                onClick={() => setContactOpen(true)}
+                className="mt-3 w-full text-center text-[12px] font-medium text-[#4C5A52] underline decoration-[#E1E7E2] underline-offset-2 transition hover:text-[#2E5A43]"
+              >
+                Остались вопросы? Напишите
+              </button>
             </>
           ) : null}
         </div>
@@ -517,13 +536,13 @@ function ShopPicker({
           {currentShopName}
         </span>
         <ChevronDown
-          className={`h-4 w-4 shrink-0 text-[#5f5a52] transition ${open ? "rotate-180" : ""}`}
+          className={`h-4 w-4 shrink-0 text-[#4C5A52] transition ${open ? "rotate-180" : ""}`}
           strokeWidth={2.4}
         />
       </button>
       {open ? (
         <ul
-          className="absolute left-0 right-0 top-[calc(100%+0.35rem)] z-[80] overflow-hidden rounded-xl border border-[#c9c1b6]/90 bg-[#F7F4ED] py-1 shadow-[0_12px_40px_-12px_rgba(10,10,10,0.28)] ring-1 ring-white/60"
+          className="absolute left-0 right-0 top-[calc(100%+0.35rem)] z-[80] overflow-hidden rounded-xl border border-[#E1E7E2]/90 bg-[#FFFFFF] py-1 shadow-[0_12px_40px_-12px_rgba(1,20,8,0.28)] ring-1 ring-white/60"
           role="listbox"
         >
           {shops.map((s) => {
@@ -545,7 +564,7 @@ function ShopPicker({
                       setDraftName("");
                     }}
                   >
-                    <span className="truncate text-[15px] font-semibold text-[#0a0a0a]" style={serif}>
+                    <span className="truncate text-[15px] font-semibold text-[#011408]" style={serif}>
                       {s.name}
                     </span>
                   </button>
@@ -564,7 +583,7 @@ function ShopPicker({
               </li>
             );
           })}
-          <li className="border-t border-[#c9c1b6]/55">
+          <li className="border-t border-[#E1E7E2]/55">
             {adding ? (
               <div className="px-3 py-2.5">
                 <input
@@ -584,7 +603,7 @@ function ShopPicker({
                       setDraftName("");
                     }
                   }}
-                  className="w-full rounded-lg border border-[#c9c1b6]/80 bg-white/70 px-3 py-2 text-[14px] text-[#0a0a0a] outline-none ring-0 placeholder:text-[#8a847c] focus:border-[#2E5A43]/35"
+                  className="w-full rounded-lg border border-[#E1E7E2]/80 bg-white/70 px-3 py-2 text-[14px] text-[#011408] outline-none ring-0 placeholder:text-[#8a847c] focus:border-[#2E5A43]/35"
                   style={sans}
                 />
                 <div className="mt-2 flex justify-end gap-2">
@@ -594,7 +613,7 @@ function ShopPicker({
                       setAdding(false);
                       setDraftName("");
                     }}
-                    className="rounded-lg px-3 py-1.5 text-[13px] font-semibold text-[#5f5a52] transition hover:bg-black/[0.04]"
+                    className="rounded-lg px-3 py-1.5 text-[13px] font-semibold text-[#4C5A52] transition hover:bg-black/[0.04]"
                     style={sans}
                   >
                     Отмена
@@ -603,7 +622,7 @@ function ShopPicker({
                     type="button"
                     disabled={draftName.trim().length < 2}
                     onClick={submitNewShop}
-                    className="rounded-lg bg-[#0a0a0a] px-3 py-1.5 text-[13px] font-semibold text-white transition enabled:hover:bg-[#161816] disabled:opacity-40"
+                    className="rounded-lg bg-[#B9FF4B] px-3 py-1.5 text-[13px] font-bold text-[#011408] transition enabled:hover:bg-[#A8F032] disabled:opacity-40"
                     style={sans}
                   >
                     Добавить

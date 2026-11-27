@@ -1,9 +1,6 @@
 import { createServerClient } from "@/lib/supabase/server";
 import type { DesignConcept } from "@/lib/services/style-concept-generator";
-import {
-  getFlowSessionCredits,
-  mergeVisualStatePreservingCredits,
-} from "@/lib/flow/flow-session-credits";
+import { mergeFlowVisualState } from "@/lib/flow/flow-session-credits";
 
 /** Макс. ожидание до доп. запросов (не обязательная пауза — выходим раньше, если все слоты готовы). */
 export const CARD_SLOT_CHECKPOINT_MS =
@@ -199,35 +196,14 @@ export async function persistVisualGeneratedCards(
   slots: (string | null)[],
   extraState?: Record<string, unknown>
 ): Promise<void> {
-  const supabase = createServerClient();
   const padded = [...slots];
   while (padded.length < 4) padded.push(null);
 
-  const { data: existingVisualRow } = await supabase
-    .from("visual_data")
-    .select("visual_state")
-    .eq("session_id", sessionId)
-    .maybeSingle();
-
-  const existingState = (existingVisualRow?.visual_state || {}) as Record<string, unknown>;
-  const freshCredits = await getFlowSessionCredits(supabase, sessionId);
-  const nextState = mergeVisualStatePreservingCredits(
-    existingState,
-    {
-      ...extraState,
-      generatedCards: padded,
-      lastGeneratedAt: new Date().toISOString(),
-    },
-    freshCredits
-  );
-
-  const { error: saveErr } = await supabase.from("visual_data").upsert(
-    {
-      session_id: sessionId,
-      visual_state: nextState,
-    },
-    { onConflict: "session_id" }
-  );
+  const { error: saveErr } = await mergeFlowVisualState(createServerClient(), sessionId, {
+    ...extraState,
+    generatedCards: padded,
+    lastGeneratedAt: new Date().toISOString(),
+  });
   if (saveErr) console.error("❌ [BATCH] Не удалось сохранить generatedCards:", saveErr);
 }
 
@@ -236,34 +212,11 @@ export async function persistVisualBatchFlag(
   sessionId: string,
   inProgress: boolean
 ): Promise<void> {
-  const supabase = createServerClient();
-  const { data: existingVisualRow } = await supabase
-    .from("visual_data")
-    .select("visual_state")
-    .eq("session_id", sessionId)
-    .maybeSingle();
-
-  const existingState = (existingVisualRow?.visual_state || {}) as Record<string, unknown>;
-  const freshCredits = await getFlowSessionCredits(supabase, sessionId);
-  const batchPatch: Record<string, unknown> = { batchInProgress: inProgress };
-  if (inProgress) {
-    batchPatch.batchStartedAt = new Date().toISOString();
-  }
-  const nextState = mergeVisualStatePreservingCredits(
-    existingState,
-    batchPatch,
-    freshCredits
-  );
-  if (!inProgress) {
-    delete nextState.batchStartedAt;
-  }
-
-  const { error: saveErr } = await supabase.from("visual_data").upsert(
-    {
-      session_id: sessionId,
-      visual_state: nextState,
-    },
-    { onConflict: "session_id" }
+  const { error: saveErr } = await mergeFlowVisualState(
+    createServerClient(),
+    sessionId,
+    inProgress ? { batchInProgress: true, batchStartedAt: new Date().toISOString() } : { batchInProgress: false },
+    inProgress ? [] : ["batchStartedAt"]
   );
   if (saveErr) console.error("❌ [BATCH] Не удалось сохранить batchInProgress:", saveErr);
 }

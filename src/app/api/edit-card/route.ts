@@ -1,10 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { generateFlowImage, isFlowImageProviderConfigured } from "@/lib/services/flow-image-generation";
-import { KieAiContentFilteredError, kieErrorToClient } from "@/lib/services/kie-ai-errors";
+import { ContentFilteredError, generationErrorToClient } from "@/lib/services/generation-errors";
 import { createServerClient } from "@/lib/supabase/server";
 import { getVisualQuota } from "@/lib/services/visual-generation-quota";
 import {
   consumeFlowSessionCredits,
+  refundFlowSessionCredits,
   getFlowSessionCredits,
 } from "@/lib/flow/flow-session-credits";
 import { photoCreditCost } from "@/lib/credits-pricing";
@@ -21,6 +22,8 @@ import {
  * При вызове из Потока (sessionId передан) — списывает 1 генерацию из квоты.
  */
 export async function POST(request: NextRequest) {
+  // Возврат списанного, если генерация не удалась.
+  let refund: (() => Promise<unknown>) | null = null;
   try {
     const body = await request.json();
     const { imageUrl, editRequest, productName, aspectRatio, sessionId } = body;
@@ -210,6 +213,21 @@ ${editRequest}
       }
     }
 
+    const consumed = await consumeFlowSessionCredits(supabase as any, sessionId, photoCost);
+    if (!consumed.ok) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "Недостаточно кредитов Потока.",
+          code: "insufficient_flow_credits",
+          credits_remaining: consumed.state?.credits_remaining ?? 0,
+          credits_total: consumed.state?.credits_total ?? 0,
+        },
+        { status: 403 }
+      );
+    }
+    refund = () => refundFlowSessionCredits(supabase as any, sessionId, photoCost);
+
     // Генерируем отредактированное изображение
     let editedImageUrl: string;
     
@@ -225,7 +243,7 @@ ${editRequest}
         message: error instanceof Error ? error.message : String(error),
         imageUrlType: imageForApi.startsWith("data:") ? "base64" : "url",
       });
-      if (error instanceof KieAiContentFilteredError) throw error;
+      if (error instanceof ContentFilteredError) throw error;
       const msg = error instanceof Error ? error.message : String(error);
       throw new Error(
         `Модель не смогла отредактировать изображение. Ошибка: ${msg || "Неизвестная ошибка"}`
@@ -234,10 +252,7 @@ ${editRequest}
 
     console.log(`✅ [EDIT] Карточка отредактирована (CDN): ${editedImageUrl}`);
 
-    const consumed = await consumeFlowSessionCredits(supabase as any, sessionId, photoCost);
-    if (!consumed.ok) {
-      console.warn("[EDIT] consume credits after success failed:", consumed.error);
-    }
+    refund = null;
     const quotaAfter = await getVisualQuota(supabase as any, sessionId);
     const quotaPayload = {
       generationUsed: quotaAfter.used,
@@ -256,7 +271,8 @@ ${editRequest}
 
   } catch (error: any) {
     console.error("❌ [EDIT] Ошибка редактирования:", error);
-    const payload = kieErrorToClient(error);
+    await refund?.();
+    const payload = generationErrorToClient(error);
     const status = payload.code === "CONTENT_FILTER" ? 422 : 500;
     return NextResponse.json(
       {

@@ -23,18 +23,14 @@ export function WorkspaceReviewScopePanel({
   onPatch,
 }: WorkspaceReviewScopePanelProps) {
   const [open, setOpen] = useState(false);
+  const [limitDraft, setLimitDraft] = useState<string | null>(null);
   const remaining = Math.max(0, reviewScope.limit - reviewScope.limitConsumed);
   const showRemaining = reviewScope.mode === "limited";
 
   return (
     <WsGlassPanel className="w-full">
       <div
-        className="border-b px-4 py-4 sm:px-5"
-        style={{
-          borderColor: glass.borderSoft,
-          background:
-            "linear-gradient(135deg, rgba(46,90,67,0.07) 0%, rgba(243,241,234,0.4) 55%, rgba(185,255,75,0.14) 100%)",
-        }}
+        className="px-4 pt-4 sm:px-5 sm:pt-5"
       >
         <div className="flex items-start gap-3">
           <span
@@ -48,8 +44,8 @@ export function WorkspaceReviewScopePanel({
           </span>
           <div className="min-w-0 flex-1">
             <p
-              className="text-[10px] font-bold uppercase tracking-[0.18em]"
-              style={{ ...wsSans, color: panel.green }}
+              className="text-[15px] font-bold tracking-[-0.01em]"
+              style={{ ...wsSans, color: panel.text }}
             >
               Объём ответов
             </p>
@@ -80,7 +76,7 @@ export function WorkspaceReviewScopePanel({
           type="button"
           aria-expanded={open}
           onClick={() => setOpen((v) => !v)}
-          className="flex w-full items-center justify-center gap-2 rounded-[0.9rem] bg-[#0A0A0A] px-4 py-2.5 text-[14px] font-semibold text-white shadow-[0_12px_32px_-14px_rgba(10,10,10,0.55)] transition hover:bg-[#141414]"
+          className="flex w-full items-center justify-center gap-2 rounded-full border border-[rgba(1,20,8,0.22)] bg-white px-4 py-2.5 text-[14px] font-semibold text-[#011408] transition hover:border-[#579400] hover:bg-[#F3FBE4]"
           style={wsSans}
         >
           Настроить
@@ -129,7 +125,10 @@ export function WorkspaceReviewScopePanel({
                       type="date"
                       value={reviewScope.newSince}
                       max={new Date().toISOString().slice(0, 10)}
-                      onChange={(e) => onPatch({ newSince: e.target.value })}
+                      onChange={(e) => {
+                        // Пустое поле даты не сохраняем: иначе под «новые» попали бы все отзывы.
+                        if (e.target.value) onPatch({ newSince: e.target.value });
+                      }}
                       className="mt-2 w-full rounded-lg border px-3 py-2 text-[13px] outline-none transition focus:ring-2 focus:ring-[rgba(46,90,67,0.14)]"
                       style={{
                         ...wsSans,
@@ -161,10 +160,13 @@ export function WorkspaceReviewScopePanel({
                       type="number"
                       min={1}
                       max={10000}
-                      value={reviewScope.limit}
+                      value={limitDraft ?? String(reviewScope.limit)}
+                      onBlur={() => setLimitDraft(null)}
                       onChange={(e) => {
+                        // Пока человек печатает, поле можно стереть: сохраняем только целое число от 1.
+                        setLimitDraft(e.target.value);
                         const next = Number(e.target.value);
-                        if (!Number.isFinite(next)) return;
+                        if (!e.target.value || !Number.isFinite(next) || next < 1) return;
                         const limit = Math.min(10_000, Math.max(1, Math.round(next)));
                         onPatch({
                           limit,
@@ -179,8 +181,24 @@ export function WorkspaceReviewScopePanel({
                         color: panel.text,
                       }}
                     />
+                    {reviewScope.limitConsumed > 0 ? (
+                      <button
+                        type="button"
+                        onClick={() => onPatch({ limitConsumed: 0 })}
+                        className="mt-2.5 w-full rounded-full border border-[rgba(1,20,8,0.18)] bg-white px-3 py-2 text-[12.5px] font-semibold text-[#011408] transition-colors hover:border-[#579400] hover:bg-[#F3FBE4]"
+                      >
+                        Использовано {reviewScope.limitConsumed}. Начать счёт заново
+                      </button>
+                    ) : null}
                   </div>
                 ) : null}
+                <p className="text-[12px] leading-snug" style={{ ...wsSans, color: panel.textMuted }}>
+                  {reviewScope.mode === "all"
+                    ? "Берём все отзывы без ответа, включая старые."
+                    : reviewScope.mode === "new_only"
+                      ? "Берём только отзывы, оставленные начиная с этой даты."
+                      : "Ответим не больше чем на это число отзывов, начиная с самых свежих."}
+                </p>
               </div>
             </motion.div>
           ) : null}

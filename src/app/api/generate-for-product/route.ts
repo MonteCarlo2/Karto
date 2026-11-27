@@ -1,17 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createServerClient } from "@/lib/supabase/server";
-import { generateWithKieAi } from "@/lib/services/kie-ai";
-import { kieErrorToClient } from "@/lib/services/kie-ai-errors";
+import { generationErrorToClient } from "@/lib/services/generation-errors";
 import { getFreeGenImageProvider } from "@/lib/services/free-gen-provider";
 import { generateWithEvolinkGemini } from "@/lib/services/evolink-images";
-import { generateWithWaveSpeedNanoBanana2 } from "@/lib/services/wavespeed-images";
+import { generateWaveSpeedImage } from "@/lib/services/wavespeed-images";
 import { getPublicUrl, saveBase64Image } from "@/lib/services/image-processing";
 import { CREDIT_PHOTO_4K } from "@/lib/credits-pricing";
 import { addCredits, consumeCredits, getCreditBalance, migrateLegacyCreativeToCredits } from "@/lib/credits";
 
 /**
  * Генерация «Для товара» в Креативе — списание CREDIT_PHOTO_4K кредитов.
- * Провайдер фото: WaveSpeed (как /api/generate-free). KIE — только логотип и видео.
+ * Провайдер фото: WaveSpeed (как /api/generate-free).
  */
 export async function POST(request: NextRequest) {
   const provider = getFreeGenImageProvider();
@@ -32,11 +31,6 @@ export async function POST(request: NextRequest) {
         { status: 500 }
       );
     }
-  } else if (!process.env.KIE_AI_API_KEY && !process.env.KIE_API_KEY) {
-    return NextResponse.json(
-      { success: false, error: "KIE_AI_API_KEY не настроен" },
-      { status: 500 }
-    );
   }
 
   /** Возврат кредитов: срабатывает один раз и только если они уже списаны. Любая ошибка после списания должна возвращать деньги клиенту. */
@@ -204,13 +198,7 @@ export async function POST(request: NextRequest) {
 
 Сцена: ${sceneDescription}.${userPromptPart}`;
 
-    const providerLabel =
-      provider === "evolink"
-        ? "EvoLink"
-        : provider === "wavespeed"
-          ? "WaveSpeed"
-          : "KIE";
-    console.log(`🎨 [FOR-PRODUCT] Старт (провайдер: ${providerLabel})`);
+    console.log(`🎨 [FOR-PRODUCT] Старт (провайдер: ${provider})`);
 
     let imageUrl: string;
     try {
@@ -221,21 +209,12 @@ export async function POST(request: NextRequest) {
           aspectRatio
         );
         imageUrl = out.imageUrl;
-      } else if (provider === "wavespeed") {
-        const out = await generateWithWaveSpeedNanoBanana2(
+      } else {
+        const out = await generateWaveSpeedImage(
           finalPrompt,
           imageForApi ? [imageForApi] : undefined,
           aspectRatio,
           "4k"
-        );
-        imageUrl = out.imageUrl;
-      } else {
-        const out = await generateWithKieAi(
-          finalPrompt,
-          imageForApi,
-          aspectRatio,
-          "png",
-          "4K"
         );
         imageUrl = out.imageUrl;
       }
@@ -258,18 +237,7 @@ export async function POST(request: NextRequest) {
     } catch (refundErr) {
       console.error("[generate-for-product] Не удалось вернуть кредиты:", refundErr);
     }
-    if (provider === "evolink" || provider === "wavespeed") {
-      const msg = error instanceof Error ? error.message : String(error);
-      const providerName = provider === "wavespeed" ? "WaveSpeed" : "EvoLink";
-      return NextResponse.json(
-        {
-          success: false,
-          error: msg || `Ошибка генерации (${providerName})`,
-        },
-        { status: 500 }
-      );
-    }
-    const { message, code } = kieErrorToClient(error);
+    const { message, code } = generationErrorToClient(error);
     const status = code === "CONTENT_FILTER" ? 422 : 500;
     return NextResponse.json(
       {

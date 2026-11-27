@@ -1,10 +1,6 @@
-import { downloadImage, getPublicUrl } from "@/lib/services/image-processing";
 
-/**
- * Сохраняет результат KIE локально и возвращает URL через /api/serve-file или /temp/*
- * (тот же контур, что у карточек). Так превью стабильно отображается в браузере без прав на публичный bucket.
- */
+/** Логотип сохраняется навсегда в нашем хранилище: иначе после перезапуска сервера он пропадал бы из бренда. */
 export async function persistBrandLogoForPreview(remoteUrl: string): Promise<string> {
-  const filepath = await downloadImage(remoteUrl);
-  return getPublicUrl(filepath);
-}
+  return persistImage(remoteUrl, "brand-logos/generated");
+}import { persistImage } from "@/lib/services/persist-media";
+

@@ -11,6 +11,7 @@ import { createServerClient } from "@/lib/supabase/server";
 import { getVisualQuota } from "@/lib/services/visual-generation-quota";
 import {
   consumeFlowSessionCredits,
+  refundFlowSessionCredits,
   getFlowSessionCredits,
 } from "@/lib/flow/flow-session-credits";
 import { photoCreditCost } from "@/lib/credits-pricing";
@@ -42,6 +43,8 @@ export const maxDuration = 600;
  * Генерация 4 карточек одновременно с уникальными концепциями
  */
 export async function POST(request: NextRequest) {
+  // Возврат списанного, если генерация не удалась.
+  let refund: (() => Promise<unknown>) | null = null;
   let sessionIdForLog: string | null = null;
 
   try {
@@ -298,6 +301,24 @@ export async function POST(request: NextRequest) {
       }
     };
 
+    // Списываем за все карточки сразу, за несозданные вернём после генерации.
+    const reserved = await consumeFlowSessionCredits(supabase as any, sessionId, cardsToGenerate * photoCost, {
+      generationUnits: cardsToGenerate,
+    });
+    if (!reserved.ok) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "Недостаточно кредитов Потока для генерации карточек.",
+          code: "insufficient_flow_credits",
+          credits_remaining: reserved.state?.credits_remaining ?? 0,
+          credits_total: reserved.state?.credits_total ?? 0,
+        },
+        { status: 403 }
+      );
+    }
+    refund = () => refundFlowSessionCredits(supabase as any, sessionId, cardsToGenerate * photoCost, cardsToGenerate);
+
     const emptySlots = Array(cardsToGenerate).fill(null) as (string | null)[];
     setVisualBatchProgress(sessionId, emptySlots, true);
 
@@ -353,6 +374,8 @@ export async function POST(request: NextRequest) {
 
     if (successfulCards.length === 0) {
       setVisualBatchProgress(sessionId, cardUrls, false);
+      await refund();
+      refund = null;
       const failure = pickBatchFailure(cardResults);
       console.error("❌ [BATCH] Все слоты пустые:", failure);
       return NextResponse.json(
@@ -366,27 +389,12 @@ export async function POST(request: NextRequest) {
     }
 
     console.log(`✅ Успешно сгенерировано ${successfulCards.length}/${cardsToGenerate} карточек`);
-    const batchCreditCost = successfulCards.length * photoCost;
-    const consumed = await consumeFlowSessionCredits(
-      supabase as any,
-      sessionId,
-      batchCreditCost,
-      { generationUnits: successfulCards.length }
-    );
-    if (!consumed.ok) {
-      console.error("[BATCH] consume credits after success failed:", consumed.error);
-      setVisualBatchProgress(sessionId, cardUrls, false);
-      return NextResponse.json(
-        {
-          success: false,
-          error: "Не удалось списать кредиты Потока. Генерация остановлена.",
-          code: "insufficient_flow_credits",
-          credits_remaining: consumed.state?.credits_remaining ?? creditsBefore.credits_remaining,
-          credits_total: consumed.state?.credits_total ?? creditsBefore.credits_total,
-        },
-        { status: 403 }
-      );
-    }
+    const failedCount = cardsToGenerate - successfulCards.length;
+    refund = null;
+    const refunded = failedCount > 0
+      ? await refundFlowSessionCredits(supabase as any, sessionId, failedCount * photoCost, failedCount)
+      : null;
+    const consumed = { state: refunded ?? reserved.state };
     const quotaAfter = await getVisualQuota(supabase as any, sessionId);
 
     setVisualBatchProgress(sessionId, cardUrls, false, {
@@ -419,13 +427,14 @@ export async function POST(request: NextRequest) {
       message: `Сгенерировано ${successfulCards.length} карточек`,
       credits_remaining:
         consumed.state?.credits_remaining ??
-        creditsBefore.credits_remaining - batchCreditCost,
+        creditsBefore.credits_remaining - successfulCards.length * photoCost,
       credits_total: consumed.state?.credits_total ?? creditsBefore.credits_total,
       generationUsed: quotaAfter.used,
       generationRemaining: quotaAfter.remaining,
       generationLimit: quotaAfter.limit,
     });
   } catch (error: unknown) {
+    await refund?.();
     if (isSupabaseNetworkError(error)) {
       console.warn("⚠️ [BATCH] Supabase/сеть недоступны при генерации карточек");
       return NextResponse.json(

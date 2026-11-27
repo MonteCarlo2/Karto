@@ -76,6 +76,29 @@ export function pickSignatureForStar(
   };
 }
 
+/** Счётчики очереди «по порядку»: свой на каждый набор подписей. Живут, пока работает сервер. */
+const sequentialTurns = new Map<string, number>();
+
+/**
+ * Выбирает подпись один раз на один ответ. Дальше этот же текст идёт и в задание ИИ, и в финальную проверку,
+ * иначе в случайном режиме модель вставит одну подпись, а проверка допишет вторую.
+ * «По порядку» чередует подписи от ответа к ответу.
+ */
+export function chooseSignatureForReply(
+  templates: AutoRepliesTemplateSettings,
+  star: StarKey,
+  brandName?: string | null
+): string | null {
+  if (templates.rotationMode !== "sequential") return pickSignatureForStar(templates, star, brandName).text;
+  const key = templates.signatures
+    .filter((sig) => sig.enabled !== false && sig.text.trim() && signatureMatchesStar(sig, star))
+    .map((sig) => sig.id)
+    .join("|");
+  const turn = sequentialTurns.get(key) ?? templates.rotationIndex;
+  sequentialTurns.set(key, turn + 1);
+  return pickSignatureForStar({ ...templates, rotationIndex: turn }, star, brandName).text;
+}
+
 export function inferStarFromReview(reviewText: string): StarKey {
   const t = reviewText.toLowerCase();
   if (/5\s*★|★\s*5|пять\s*зв/i.test(t)) return "5";

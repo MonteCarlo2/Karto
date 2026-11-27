@@ -303,9 +303,9 @@ function UserMenu({
                         animate={{ opacity: 1, x: 0 }}
                         exit={{ opacity: 0, x: -4 }}
                         transition={{ duration: 0.14, ease: "easeOut" }}
-                        className="absolute left-full top-[-7px] z-10 pl-1.5"
+                        className="pl-3 md:absolute md:left-full md:top-[-7px] md:z-10 md:pl-1.5"
                       >
-                        <div className="w-[240px] rounded-[12px] border border-black/[0.1] bg-white p-1.5 shadow-[0_8px_30px_rgba(0,0,0,0.12)]">
+                        <div className="w-full rounded-[12px] md:w-[240px] border border-black/[0.1] bg-white p-1.5 shadow-[0_8px_30px_rgba(0,0,0,0.12)]">
                           <MenuRow icon={Building2} label="О KARTO" href="/#how-it-works" onClick={closeMenu} />
                           <MenuRow icon={ShieldCheck} label="Конфиденциальность" href="/policy-and-terms" onClick={closeMenu} />
                           <MenuRow icon={Scale} label="Правовая информация" href="/policy-and-terms" onClick={closeMenu} />

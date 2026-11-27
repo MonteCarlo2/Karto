@@ -1,3 +1,4 @@
+import { consumeReviewScopeLimit } from "@/lib/auto-replies/inbox-review-scope";
 import { NextRequest, NextResponse } from "next/server";
 import type { AutoRepliesMarketplaceSettings, AutoRepliesShopSettings } from "@/lib/auto-replies/settings-types";
 import type { AutoRepliesUsageId } from "@/lib/auto-replies/types";
@@ -82,6 +83,8 @@ async function refreshCachedInboxPayload(input: {
       ...input.payload.meta,
       autoSentCount: (Number(input.payload.meta?.autoSentCount) || 0) + post.autoSentCount,
       autoSendWarning: post.autoSendWarning,
+      // Расход «Лимита» объёма ответов: без этого поля лимит на Wildberries не уменьшался бы (как уже сделано для Ozon и Яндекса).
+      reviewScopeLimitConsumed: consumeReviewScopeLimit(input.mp.reviewScope, post.autoSentCount).limitConsumed,
     },
   };
 }
@@ -155,6 +158,8 @@ export async function POST(request: NextRequest) {
   const returnStale = (stale: SyncPayload, warning: string) =>
     NextResponse.json({
       ...stale,
+      // Старое значение расхода лимита из кэша не должно откатывать счётчик на клиенте.
+      meta: { ...stale.meta, reviewScopeLimitConsumed: undefined },
       cached: true,
       stale: true,
       warning,
@@ -259,6 +264,7 @@ export async function POST(request: NextRequest) {
         countUnanswered: unansweredCount,
         autoSentCount: result.autoSentCount,
         autoSendWarning: result.autoSendWarning,
+        reviewScopeLimitConsumed: consumeReviewScopeLimit(mp.reviewScope, result.autoSentCount).limitConsumed,
         fetchComplete: result.fetchComplete,
         warning: result.syncWarning,
       },

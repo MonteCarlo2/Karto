@@ -1,5 +1,6 @@
 "use client";
 
+import { HubVoiceButton } from "@/components/seller-hub/hub-voice-button";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { CornerDownRight, RefreshCw, CheckCircle2 } from "lucide-react";
 import type { InboxReviewItem } from "@/lib/auto-replies/inbox-demo-data";
@@ -388,13 +389,16 @@ export function WorkspaceInboxDetail({
             {regenerating ? (
               <GenerationLoader />
             ) : editMode && canEditDraft ? (
-              <textarea
-                value={draft}
-                onChange={(e) => setDraft(e.target.value)}
-                rows={5}
-                className="min-h-[96px] w-full resize-y rounded-lg border bg-white px-3.5 py-3 text-[15px] leading-[1.6] outline-none focus:ring-2 focus:ring-[rgba(46,90,67,0.18)] sm:text-[16px]"
-                style={{ ...wsComposeText, borderColor: "rgba(46,90,67,0.22)", color: panel.text }}
-              />
+              <div className="relative">
+                <textarea
+                  value={draft}
+                  onChange={(e) => setDraft(e.target.value)}
+                  rows={5}
+                  className="pb-14 min-h-[96px] w-full resize-y rounded-lg border bg-white px-3.5 py-3 text-[15px] leading-[1.6] outline-none focus:ring-2 focus:ring-[rgba(46,90,67,0.18)] sm:text-[16px]"
+                  style={{ ...wsComposeText, borderColor: "rgba(46,90,67,0.22)", color: panel.text }}
+                />
+                <HubVoiceButton value={draft} onChange={setDraft} size={40} className="absolute bottom-2.5 right-2.5" />
+              </div>
             ) : (
               <p
                 className="whitespace-pre-wrap text-[15px] leading-[1.6] sm:text-[16px]"
@@ -420,23 +424,26 @@ export function WorkspaceInboxDetail({
                   </InboxActionChip>
                 </div>
                 {hasDraft ? (
-                  <input
-                    type="text"
-                    value={revisionHint}
-                    onChange={(e) => {
-                      setRevisionHint(e.target.value);
-                      if (regenerateError) setRegenerateError(null);
-                    }}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") {
-                        e.preventDefault();
-                        if (!regenerateBlocked) void runRegenerate();
-                      }
-                    }}
-                    placeholder="Уточнение для перегенерации — Enter для запуска"
-                    className="mt-2 w-full rounded-lg border border-white/80 bg-white/90 px-3 py-2 text-[12px] outline-none focus:ring-2 focus:ring-[rgba(46,90,67,0.14)]"
-                    style={{ ...wsSans, color: panel.text }}
-                  />
+                  <div className="relative mt-2">
+                    <input
+                      type="text"
+                      value={revisionHint}
+                      onChange={(e) => {
+                        setRevisionHint(e.target.value);
+                        if (regenerateError) setRegenerateError(null);
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          if (!regenerateBlocked) void runRegenerate();
+                        }
+                      }}
+                      placeholder="Уточнение для перегенерации — Enter для запуска"
+                      className="pr-11 mt-2 w-full rounded-lg border border-white/80 bg-white/90 px-3 py-2 text-[12px] outline-none focus:ring-2 focus:ring-[rgba(46,90,67,0.14)]"
+                      style={{ ...wsSans, color: panel.text }}
+                    />
+                    <HubVoiceButton value={revisionHint} onChange={setRevisionHint} size={30} className="absolute right-1 top-1/2 -translate-y-1/2" />
+                  </div>
                 ) : null}
                 {regenerateError ? (
                   <p className="mt-2 text-[12px] font-medium text-[#9b2c2c]">{regenerateError}</p>

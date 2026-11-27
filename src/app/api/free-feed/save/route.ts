@@ -1,5 +1,7 @@
+import { persistImage } from "@/lib/services/persist-media";
 import { NextRequest, NextResponse } from "next/server";
 import { createServerClient } from "@/lib/supabase/server";
+import { apiUnauthorizedResponse, requireApiUser } from "@/lib/auth/require-api-user";
 
 /**
  * Сохранение изображения в ленту свободной генерации
@@ -7,6 +9,10 @@ import { createServerClient } from "@/lib/supabase/server";
  */
 export async function POST(request: NextRequest) {
   try {
+    // Владелец записи берётся из входа в аккаунт, а не из того, что прислал браузер.
+    const auth = await requireApiUser(request);
+    if (!auth.user) return apiUnauthorizedResponse(auth);
+    const userId = auth.user.id;
     const body = await request.json();
     const {
       imageUrl,
@@ -17,15 +23,7 @@ export async function POST(request: NextRequest) {
       generationMode = "free",
       scenario = null,
       isFavorite = false,
-      userId = null,
     } = body;
-
-    if (!userId) {
-      return NextResponse.json(
-        { success: false, error: "userId обязателен" },
-        { status: 400 }
-      );
-    }
 
     // Для видео imageUrl опционален, для изображений — обязателен
     if (mediaType !== "video" && !imageUrl) {
@@ -55,28 +53,9 @@ export async function POST(request: NextRequest) {
     let permanentImageUrl = imageUrl || null;
     let permanentVideoUrl = videoUrl || null;
 
+    // Раньше сервер не мог скачать свой же /api/serve-file, и в базу попадала временная ссылка.
     if (mediaType === "image" && imageUrl) {
-      // Скачиваем изображение с временного URL и сохраняем в Supabase Storage
-      try {
-        const imageResponse = await fetch(imageUrl);
-        if (!imageResponse.ok) throw new Error(`HTTP ${imageResponse.status}`);
-        
-        const imageBlob = await imageResponse.blob();
-        const fileName = `generated-images/${userId}/${Date.now()}-${Math.random().toString(36).substring(7)}.png`;
-        
-        const { error: uploadError } = await supabase.storage
-          .from("generated-images")
-          .upload(fileName, imageBlob, { contentType: "image/png", upsert: false });
-
-        if (!uploadError) {
-          const { data: urlData } = supabase.storage
-            .from("generated-images")
-            .getPublicUrl(fileName);
-          if (urlData?.publicUrl) permanentImageUrl = urlData.publicUrl;
-        }
-      } catch {
-        // fallback: используем исходный URL
-      }
+      permanentImageUrl = await persistImage(String(imageUrl), `generated-images/${userId}`, { untrusted: true });
     }
 
     // Сохраняем в базу данных (с поддержкой видео, если колонки уже добавлены)

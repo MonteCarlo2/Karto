@@ -1,11 +1,12 @@
 "use client";
 
+import { BackToWorkshop } from "@/components/workshop/back-to-workshop";
 import { useState, useEffect, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { StageMenu } from "@/components/ui/stage-menu";
 import { Upload, Type, Check, Circle, Edit, PenTool } from "lucide-react";
 import Image from "next/image";
-import { Logo } from "@/components/ui/logo";
+import { KartoLogoMark } from "@/components/ui/logo";
 import { useRouter } from "next/navigation";
 import { useNotification } from "@/components/ui/notification";
 import { createBrowserClient } from "@/lib/supabase/client";
@@ -261,7 +262,7 @@ export default function UnderstandingPage() {
   // Функция для получения подсказок от ИИ
   const fetchAISuggestions = async (text: string) => {
     const words = text.trim().split(/\s+/).filter(w => w.length > 0);
-    if (words.length < 1 || words.length > 4) {
+    if (words.length < 1 || words.length > 7) {
       setAiSuggestions([]);
       setShowSuggestions(false);
       return;
@@ -308,7 +309,7 @@ export default function UnderstandingPage() {
     }
     
     const words = productName.trim().split(/\s+/).filter(w => w.length > 0);
-    if (words.length >= 1 && words.length <= 4 && productName.trim().length > 0) {
+    if (words.length >= 1 && words.length <= 7 && productName.trim().length > 0) {
       const timeoutId = setTimeout(() => {
         fetchAISuggestions(productName);
       }, 700);
@@ -553,7 +554,7 @@ export default function UnderstandingPage() {
       clearTimeout(timeoutId);
       console.error("Ошибка определения товара:", error);
       if (error?.name === "AbortError") {
-        setAnalysisResult({ names: [], _error: "Превышено время ожидания. С сервера нет доступа к Replicate. Введите название вручную." });
+        setAnalysisResult({ names: [], _error: "Превышено время ожидания. Распознавание заняло слишком долго. Введите название вручную: это быстро." });
         setShowCustomInput(true);
       } else {
         setAnalysisResult({ names: [], _error: error?.message || "Ошибка. Введите название вручную." });
@@ -603,1067 +604,417 @@ export default function UnderstandingPage() {
     };
   }, []);
 
+  // Стиль «Создать бренд»: крупные слова, плотный интервал, круглые кнопки. Цвета Агента: чернильный текст, лайм только на главном действии.
+  const primaryBtn =
+    "inline-flex h-14 items-center justify-center gap-2 rounded-full bg-[var(--hub-lime)] px-9 text-[17px] font-semibold tracking-[-0.01em] text-[var(--hub-on-lime)] outline-none transition-colors hover:bg-[var(--hub-lime-edge)] focus-visible:ring-2 focus-visible:ring-[var(--hub-lime-ring)] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-40";
+  const ghostBtn =
+    "inline-flex h-14 items-center justify-center gap-2 rounded-full border border-[#070907]/40 px-9 text-[17px] font-semibold tracking-[-0.01em] text-[var(--hub-text)] outline-none transition-colors hover:bg-black/[0.05] focus-visible:ring-2 focus-visible:ring-[var(--hub-lime-ring)] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-40";
+  const backBtn =
+    "mb-[clamp(0.5rem,2vh,1.25rem)] inline-flex items-center gap-2 text-[16px] font-medium text-[var(--hub-text-muted)] outline-none transition-colors hover:text-[var(--hub-text)] focus-visible:underline";
+  const bigTitle =
+    "text-[clamp(2rem,min(5.2vw,8.2vh),4.25rem)] font-semibold leading-[1.02] tracking-[-0.065em] text-[var(--hub-text)]";
+  const innerTitle =
+    "text-[clamp(1.9rem,min(4.4vw,7vh),3.4rem)] font-semibold leading-[1.02] tracking-[-0.065em] text-[var(--hub-text)]";
+  const bigLead = "mt-[clamp(0.4rem,1.2vh,0.9rem)] text-[17px] leading-[1.45] text-[var(--hub-text-muted)] sm:text-[19px]";
+  const rowBase =
+    "flex w-full items-center gap-4 rounded-[16px] border px-5 py-2.5 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-[var(--hub-lime-ring)]/40";
+  const rowOn = "border-[#070907] bg-black/[0.04]";
+  const rowOff = "border-[var(--hub-border-card)] hover:border-[#070907]/60";
+
+  const methods: Array<{
+    id: FlowStartMethod;
+    title: string;
+    text: string;
+    bullets: string[];
+    Icon: typeof Upload;
+    recommended?: boolean;
+  }> = [
+    {
+      id: "photo",
+      title: "С фото товара",
+      text: "Быстрее и точнее: распознаем предмет по изображению.",
+      bullets: ["Фото сохранится для будущего визуала", "Точнее определим категорию и свойства"],
+      Icon: Upload,
+      recommended: true,
+    },
+    {
+      id: "name",
+      title: "С названия товара",
+      text: "Если фото нет под рукой, начнём с текста и уточним детали.",
+      bullets: ["Можно начать без фото", "Фото добавите на этапе «Визуал»"],
+      Icon: Type,
+    },
+  ];
+
   return (
     <>
       {NotificationComponent}
-      <div className="min-h-screen relative" style={{ backgroundColor: "#f5f3ef" }}>
-      {/* Эффект холста художника - многослойный */}
-      <div className="absolute inset-0" style={{
-        boxShadow: `
-          inset 0 0 100px rgba(0,0,0,0.06),
-          inset 0 2px 4px rgba(0,0,0,0.08),
-          inset 0 -2px 4px rgba(0,0,0,0.08),
-          0 1px 3px rgba(0,0,0,0.1)
-        `,
-        border: '1px solid rgba(0,0,0,0.04)',
-        background: `
-          linear-gradient(to bottom, rgba(255,255,255,0.03) 0%, transparent 30%, transparent 70%, rgba(0,0,0,0.02) 100%),
-          linear-gradient(to right, rgba(0,0,0,0.01) 0%, transparent 50%, rgba(0,0,0,0.01) 100%)
-        `,
-      }}></div>
-      
-      {/* Дополнительная текстура холста */}
-      <CanvasTexture patternAlpha={8} />
-      
-      {/* Меню стадий */}
-      <StageMenu currentStage="understanding" isDemo={demoSession.isDemo} />
+      <div
+        className="flex min-h-[100dvh] flex-col md:h-[100dvh] md:overflow-hidden"
+        style={{ backgroundColor: "var(--hub-canvas)", color: "var(--hub-text)", fontFamily: "var(--font-sans), Inter, sans-serif" }}
+      >
+        <StageMenu currentStage="understanding" isDemo={demoSession.isDemo} />
 
-      {/* Контент */}
-      <div className="relative" style={{ zIndex: 1, minHeight: "100vh", padding: "24px" }}>
-        {/* Заголовок и подзаголовок - в самом левом верхнем углу */}
-        <div className="mb-8" style={{ paddingLeft: "0", marginLeft: "0" }}>
-          <div className="flex items-start gap-5 mb-2">
-            <button
-              onClick={() => router.push("/")}
-              className="flex items-center transition-opacity hover:opacity-80 flex-shrink-0"
-              style={{ cursor: "pointer", paddingTop: "0" }}
-            >
-              <Image
-                src="/logo-flow.png"
-                alt="KARTO"
-                width={64}
-                height={64}
-                className="object-contain"
-                priority
-                unoptimized
-                style={{ 
-                  width: 'auto', 
-                  height: '4rem',
-                  maxHeight: '64px'
-                }}
-              />
-            </button>
-            <div className="flex flex-col" style={{ paddingTop: "0", marginTop: "-2px" }} suppressHydrationWarning>
-              <h1
-                className="text-3xl md:text-4xl font-bold"
-                style={{
-                  fontFamily: "var(--font-serif), Georgia, serif",
-                  color: "#2E5A43",
-                  marginLeft: "0",
-                  paddingLeft: "0",
-                  lineHeight: "1.2",
-                  marginBottom: "0",
-                  marginTop: "0",
-                }}
-              >
-                Понимание
-              </h1>
-              <p
-                className="text-base md:text-lg"
-                style={{
-                  fontFamily: "var(--font-sans), Inter, sans-serif",
-                  color: "#666666",
-                  marginLeft: "0",
-                  marginTop: "0px",
-                }}
-              >
-                Соберём основу: что это и как лучше назвать.
-              </p>
-            </div>
+        {/* Шапка этапа */}
+        <header className="flex shrink-0 items-center gap-4 px-6 pb-1 pt-4 sm:px-10">
+          <button
+            type="button"
+            onClick={() => router.push("/")}
+            aria-label="На главную KARTO"
+            title="На главную KARTO"
+            className="shrink-0 outline-none transition-opacity hover:opacity-80"
+          >
+            <KartoLogoMark size={44} />
+          </button>
+          <div className="min-w-0">
+            <h1 className="text-[22px] font-semibold leading-7 tracking-[-0.04em] sm:text-[26px] sm:leading-8">Понимание</h1>
+            <p className="text-[14px] text-[var(--hub-text-muted)]">Соберём основу: что это и как лучше назвать.</p>
           </div>
-        </div>
+          <BackToWorkshop className="ml-3" />
+        </header>
 
-        {/* Заголовок "Как начнём Поток?" - всегда видим */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.3 }}
-          className="mb-8 text-center"
-        >
+        <main className="mx-auto flex min-h-0 w-full max-w-[1180px] flex-1 flex-col px-6 pb-6 pt-[clamp(0.5rem,3vh,2rem)] sm:px-10 md:overflow-y-auto md:[scrollbar-width:thin]">
           {demoSession.isDemo ? (
             <div className="mb-4 flex justify-center">
               <DemoFlowBadge />
             </div>
           ) : null}
-          <h2
-            className="text-3xl md:text-4xl font-bold mb-3"
-            style={{
-              fontFamily: "var(--font-serif), Georgia, serif",
-              color: "#000000",
-            }}
-          >
-            Как начнём Поток?
-          </h2>
-          <p
-            className="text-base md:text-lg"
-            style={{
-              fontFamily: "var(--font-sans), Inter, sans-serif",
-              color: "#666666",
-            }}
-          >
-            Выберите удобный способ — результат будет одинаковый.
-          </p>
-        </motion.div>
 
-        {/* Карточки выбора с анимацией расширения - всегда видимы */}
-        <div className="flex gap-6 justify-center" style={{ height: "calc(100vh - 280px)" }}>
-                {/* Карточка 1: С фото */}
-                <motion.div
-                  initial={false}
-                  animate={{
-                    width: selectedMethod === "photo" ? "80%" : selectedMethod === "name" ? "15%" : "30%",
-                    opacity: selectedMethod === "name" ? 0.4 : 1,
-                  }}
-                  transition={{ duration: 0.6, ease: "easeInOut" }}
-                  onClick={() => {
-                    if (!selectedMethod) {
-                      handleMethodSelect("photo");
-                    } else if (selectedMethod === "name") {
-                      // Если выбран другой метод, переключаемся на этот
-                      handleBack();
-                      setTimeout(() => handleMethodSelect("photo"), 100);
-                    }
-                  }}
-                  className="relative rounded-3xl flex flex-col group overflow-hidden"
-                  style={{
-                    background: "#ffffff",
-                    border: "2px solid rgba(46, 90, 67, 0.15)",
-                    boxShadow: `
-                      0 8px 24px rgba(0, 0, 0, 0.08),
-                      0 2px 8px rgba(0, 0, 0, 0.04),
-                      inset 0 1px 0 rgba(255, 255, 255, 0.8)
-                    `,
-                    height: "100%",
-                    cursor: selectedMethod === "name" ? "pointer" : selectedMethod ? "default" : "pointer",
-                  }}
-                >
-                  <div className="p-10 flex flex-col" style={{ height: "100%", padding: selectedMethod === "name" ? "20px" : "40px", overflowY: selectedMethod === "name" ? "auto" : "visible" }}>
-                    {/* Бейдж "Рекомендуем" */}
-                    {(!selectedMethod || selectedMethod === "photo") && !isExpanded && (
-                      <motion.div
-                        initial={{ opacity: 0 }}
-                        animate={{ opacity: 1 }}
-                        className="absolute top-5 right-5 px-4 py-1.5 rounded-full text-xs font-semibold z-10"
-                        style={{
-                          background: "#2E5A43",
-                          color: "#ffffff",
-                          boxShadow: "0 2px 8px rgba(46, 90, 67, 0.3)",
-                        }}
+          {/* Шаг 0: выбор способа */}
+          {!selectedMethod ? (
+            <motion.section className="w-full" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3 }}>
+              <div className="text-center">
+                <h2 className={bigTitle}>Как начнём Поток?</h2>
+                <p className={bigLead}>Выберите удобный способ. Результат будет одинаковый.</p>
+              </div>
+              <div className="mx-auto mt-[clamp(1rem,4vh,2.5rem)] grid w-full max-w-[1100px] gap-5 md:grid-cols-2">
+                {methods.map(({ id, title, text, bullets, Icon, recommended }) => (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => handleMethodSelect(id)}
+                    className="group relative flex min-h-[clamp(300px,50vh,460px)] flex-col rounded-[28px] border border-[var(--hub-border-card)] p-7 text-left outline-none transition-colors hover:border-[var(--hub-forest)]/60 focus-visible:border-[var(--hub-forest)] focus-visible:ring-2 focus-visible:ring-[var(--hub-lime-ring)]/40 sm:p-9"
+                  >
+                    {recommended ? (
+                      <span
+                        className="absolute right-7 top-7 rounded-full px-4 py-1.5 text-[14px] font-semibold"
+                        style={{ backgroundColor: "var(--hub-lime-soft)", color: "var(--hub-forest)" }}
                       >
                         Рекомендуем
-                      </motion.div>
-                    )}
-
-                    {selectedMethod === "name" ? (
-                      // Компактная версия для сжатого блока
-                      <div className="flex flex-col h-full items-center justify-center gap-6 px-4">
-                        <div 
-                          className="w-12 h-12 rounded-xl flex items-center justify-center"
-                          style={{
-                            background: "linear-gradient(135deg, rgba(46, 90, 67, 0.1) 0%, rgba(46, 90, 67, 0.05) 100%)",
-                          }}
-                        >
-                          <Upload className="w-6 h-6" style={{ color: "#2E5A43" }} />
-                        </div>
-                        <button
-                          className="w-full py-3 px-4 rounded-xl font-semibold flex items-center justify-center gap-2 transition-all text-sm"
-                          style={{
-                            background: "#2E5A43",
-                            color: "#ffffff",
-                            border: "none",
-                            boxShadow: "0 4px 12px rgba(46, 90, 67, 0.2)",
-                          }}
-                        >
-                          <Check className="w-4 h-4" />
-                          ВЫБРАТЬ
-                        </button>
-                      </div>
-                    ) : selectedMethod !== "photo" || !isExpanded ? (
-                      <>
-                        <div style={{ flex: "1 1 auto", display: "flex", flexDirection: "column" }}>
-                          {/* Иконка в красивом контейнере */}
-                          <div 
-                            className="w-16 h-16 rounded-2xl mb-6 flex items-center justify-center transition-all group-hover:scale-110"
-                            style={{
-                              background: "linear-gradient(135deg, rgba(46, 90, 67, 0.1) 0%, rgba(46, 90, 67, 0.05) 100%)",
-                            }}
-                          >
-                            <Upload className="w-8 h-8" style={{ color: "#2E5A43" }} />
-                          </div>
-                          
-                          <h3
-                            className="text-3xl font-bold mb-3"
-                            style={{
-                              fontFamily: "var(--font-serif), Georgia, serif",
-                              color: "#000000",
-                            }}
-                          >
-                            С фото товара
-                          </h3>
-                          <p
-                            className="text-base leading-relaxed mb-4"
-                            style={{
-                              fontFamily: "var(--font-sans), Inter, sans-serif",
-                              color: "#666666",
-                            }}
-                          >
-                            Быстрее и точнее — распознаем предмет по изображению.
-                          </p>
-                          
-                          {/* Символ потока */}
-                          <div className="flex justify-center my-4" style={{ minHeight: "240px", display: "flex", alignItems: "center", justifyContent: "center" }}>
-                            <Image
-                              src="/flow-symbol.png"
-                              alt="Символ потока"
-                              width={240}
-                              height={240}
-                              className="object-contain"
-                              style={{ 
-                                maxWidth: "240px",
-                                height: "auto"
-                              }}
-                              unoptimized
-                            />
-                          </div>
-
-                          {/* Преимущества */}
-                          <div className="space-y-3 mt-4">
-                            <div className="flex items-start gap-3">
-                              <div 
-                                className="w-1.5 h-1.5 rounded-full mt-2 flex-shrink-0"
-                                style={{ background: "#2E5A43" }}
-                              />
-                              <p
-                                className="text-sm leading-relaxed"
-                                style={{
-                                  fontFamily: "var(--font-sans), Inter, sans-serif",
-                                  color: "#666666",
-                                }}
-                              >
-                                Фото сохранится для будущего визуала
-                              </p>
-                            </div>
-                            <div className="flex items-start gap-3">
-                              <div 
-                                className="w-1.5 h-1.5 rounded-full mt-2 flex-shrink-0"
-                                style={{ background: "#2E5A43" }}
-                              />
-                              <p
-                                className="text-sm leading-relaxed"
-                                style={{
-                                  fontFamily: "var(--font-sans), Inter, sans-serif",
-                                  color: "#666666",
-                                }}
-                              >
-                                Точнее определим категорию и свойства
-                              </p>
-                            </div>
-                          </div>
-                        </div>
-
-                        <div style={{ marginTop: "auto", paddingTop: "20px" }}>
-                          <button
-                            className="w-full py-5 px-6 rounded-xl font-semibold flex items-center justify-center gap-2 transition-all group-hover:shadow-lg"
-                            style={{
-                              background: "#2E5A43",
-                              color: "#ffffff",
-                              border: "none",
-                              boxShadow: "0 4px 12px rgba(46, 90, 67, 0.2)",
-                            }}
-                          >
-                            <Check className="w-5 h-5" />
-                            ВЫБРАТЬ
-                          </button>
-                        </div>
-                      </>
-                    ) : (
-                      <motion.div
-                        initial={{ opacity: 0 }}
-                        animate={{ opacity: 1 }}
-                        transition={{ duration: 0.3 }}
-                        className="flex flex-col h-full"
-                        style={{ overflow: "visible" }}
+                      </span>
+                    ) : null}
+                    <span className="flex h-[clamp(48px,7vh,64px)] w-[clamp(48px,7vh,64px)] items-center justify-center rounded-[18px] border border-[var(--hub-border-card)] text-[#070907]">
+                      <Icon className="h-[28px] w-[28px]" strokeWidth={1.4} />
+                    </span>
+                    <h3 className="mt-[clamp(0.75rem,2.5vh,1.75rem)] text-[clamp(1.7rem,2.8vw,2.4rem)] font-semibold leading-[1.05] tracking-[-0.05em] text-[var(--hub-text)]">{title}</h3>
+                    <p className="mt-3 text-[18px] leading-[1.5] text-[var(--hub-text-muted)]">{text}</p>
+                    <ul className="mt-[clamp(0.75rem,2.5vh,1.5rem)] space-y-2">
+                      {bullets.map((b) => (
+                        <li key={b} className="flex items-start gap-3 text-[17px] leading-[1.45] text-[var(--hub-text-muted)]">
+                          <span className="mt-[9px] h-2 w-2 shrink-0 rounded-full bg-[#070907]" />
+                          {b}
+                        </li>
+                      ))}
+                    </ul>
+                    <span className="mt-auto pt-6">
+                      <span
+                        className={`inline-flex h-[clamp(52px,7.5vh,64px)] w-full items-center justify-center rounded-full text-[18px] font-semibold tracking-[-0.01em] transition-colors ${
+                          recommended
+                            ? "bg-[var(--hub-lime)] text-[var(--hub-on-lime)] group-hover:bg-[var(--hub-lime-edge)]"
+                            : "border border-[#070907]/40 text-[var(--hub-text)] group-hover:bg-black/[0.05]"
+                        }`}
                       >
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleBack();
-                          }}
-                          className="text-sm mb-6 inline-flex items-center gap-2 self-start"
-                          style={{ color: "#666666" }}
-                        >
-                          ← Назад к выбору
-                        </button>
-                        {/* Ряд: слева — заголовок, подзаголовок и результаты; справа — квадрат фото на уровне заголовка */}
-                        <div className="flex gap-6 items-start flex-1 min-h-0" style={{ overflow: "visible" }}>
-                          {/* Левая часть: заголовок, подзаголовок, результаты (расширено вправо) */}
-                          <div className="flex flex-col shrink-0" style={{ width: "42%", minWidth: 320, overflow: "visible" }}>
-                            <h2
-                              className="text-4xl md:text-5xl font-bold mb-3 block"
-                              style={{
-                                fontFamily: "var(--font-serif), Georgia, serif",
-                                color: "#000000",
-                              }}
-                            >
-                              Загрузите фото
-                            </h2>
-                            <p
-                              className="text-base md:text-lg mb-4 block"
-                              style={{
-                                fontFamily: "var(--font-sans), Inter, sans-serif",
-                                color: "#666666",
-                              }}
-                            >
-                              Мы распознаем товар и предложим точное название.
-                            </p>
-                            <div
-                              className="rounded-2xl flex flex-col p-5 mt-1"
-                              style={{
-                                background: "#fafafa",
-                                border: "1px solid rgba(0, 0, 0, 0.08)",
-                                overflow: showCustomInput ? "auto" : "visible",
-                                maxHeight: showCustomInput ? "400px" : "none",
-                                height: showCustomInput ? "400px" : "auto",
-                                transition: "max-height 0.3s ease, height 0.3s ease, overflow 0.1s ease",
-                              }}
-                            >
-                              {isAnalyzing ? (
-                                <div className="flex flex-col items-center justify-center h-full">
-                                  <div className="w-16 h-16 mb-4 border-4 border-t-4 rounded-full animate-spin" style={{
-                                    borderColor: "#2E5A43",
-                                    borderTopColor: "transparent"
-                                  }}></div>
-                                  <p className="text-lg" style={{ color: "#666666" }}>
-                                    Определяем товар...
-                                  </p>
-                                </div>
-                              ) : analysisResult ? (
-                                <div>
-                                  {analysisResult._error ? (
-                                    <div className="mb-4 p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-sm">
-                                      {analysisResult._error}
-                                    </div>
-                                  ) : (
-                                    <h3
-                                      className="text-lg font-semibold mb-4"
-                                      style={{
-                                        fontFamily: "var(--font-sans), Inter, sans-serif",
-                                        color: "#000000",
-                                        letterSpacing: "-0.01em",
-                                      }}
-                                    >
-                                      Подборка названий
-                                    </h3>
-                                  )}
-                                  <div className="space-y-2" style={{ paddingBottom: showCustomInput ? "0" : "0" }}>
-                                    <AnimatePresence>
-                                      {analysisResult.names.slice(0, 5).map((name, index) => (
-                                        <motion.div
-                                          key={index}
-                                          initial={{ opacity: 0, y: 8 }}
-                                          animate={{ opacity: selectedNameIndex !== null && selectedNameIndex !== index ? 0.4 : 1, y: 0 }}
-                                          exit={{ opacity: 0 }}
-                                          transition={{ 
-                                            delay: index * 0.08,
-                                            duration: 0.3,
-                                            ease: "easeOut"
-                                          }}
-                                          onClick={() => {
-                                            setSelectedNameIndex(index);
-                                            // Сохраняем выбранное название для "Свой вариант", но не открываем его
-                                            setCustomName(name);
-                                            // Закрываем "Свой вариант" если он был открыт
-                                            setShowCustomInput(false);
-                                          }}
-                                          className="px-4 py-3 rounded-xl flex items-center gap-3 cursor-pointer transition-all"
-                                          style={{
-                                            background: selectedNameIndex === index ? "#2E5A43" : "#ffffff",
-                                            border: selectedNameIndex === index ? "1px solid #2E5A43" : "1px solid rgba(0, 0, 0, 0.06)",
-                                            boxShadow: selectedNameIndex === index 
-                                              ? "0 4px 12px rgba(46, 90, 67, 0.2)" 
-                                              : "0 1px 3px rgba(0, 0, 0, 0.05)",
-                                            transform: selectedNameIndex === index ? "scale(1.02)" : "scale(1)",
-                                          }}
-                                          onMouseEnter={(e) => {
-                                            if (selectedNameIndex !== index) {
-                                              e.currentTarget.style.boxShadow = "0 4px 12px rgba(0, 0, 0, 0.1)";
-                                              e.currentTarget.style.transform = "translateY(-1px)";
-                                            }
-                                          }}
-                                          onMouseLeave={(e) => {
-                                            if (selectedNameIndex !== index) {
-                                              e.currentTarget.style.boxShadow = "0 1px 3px rgba(0, 0, 0, 0.05)";
-                                              e.currentTarget.style.transform = "scale(1)";
-                                            }
-                                          }}
-                                        >
-                                          {/* Номер слева */}
-                                          <div 
-                                            className="flex-shrink-0 w-6 h-6 rounded-full flex items-center justify-center text-xs font-semibold"
-                                            style={{
-                                              background: selectedNameIndex === index ? "#ffffff" : "rgba(46, 90, 67, 0.1)",
-                                              color: selectedNameIndex === index ? "#2E5A43" : "#666666",
-                                            }}
-                                          >
-                                            {index + 1}
-                                          </div>
-                                          
-                                          {/* Текст по центру */}
-                                          <p
-                                            className="flex-1 text-sm break-words leading-snug"
-                                            style={{
-                                              fontFamily: "var(--font-sans), Inter, sans-serif",
-                                              color: selectedNameIndex === index ? "#ffffff" : "#1a1a1a",
-                                              fontWeight: selectedNameIndex === index ? 600 : 500,
-                                            }}
-                                          >
-                                            {name.length > 50 ? name.slice(0, 47) + "…" : name}
-                                          </p>
-                                          
-                                          {/* Иконка справа */}
-                                          <div className="flex-shrink-0">
-                                            {selectedNameIndex === index ? (
-                                              <Check className="w-5 h-5" style={{ color: "#ffffff" }} />
-                                            ) : (
-                                              <Circle className="w-5 h-5" style={{ color: "rgba(0, 0, 0, 0.2)" }} />
-                                            )}
-                                          </div>
-                                        </motion.div>
-                                      ))}
-                                    </AnimatePresence>
-                                    
-                                    {/* Кнопка "Продолжить" если выбрано название */}
-                                    {selectedNameIndex !== null && (
-                                      <motion.div
-                                        initial={{ opacity: 0, y: 10 }}
-                                        animate={{ opacity: 1, y: 0 }}
-                                        transition={{ duration: 0.3 }}
-                                        className="mt-4"
-                                        style={{ marginBottom: showCustomInput ? "0" : "0" }}
-                                      >
-                                        <button
-                                          disabled={isSaving}
-                                          onClick={async () => {
-                                            if (selectedNameIndex === null || !analysisResult || isSaving) return;
-                                            const finalProductName = analysisResult.names[selectedNameIndex];
-                                            if (!finalProductName) return;
-                                            await saveUnderstandingAndContinue(finalProductName);
-                                          }}
-                                          className="w-full py-3 px-5 rounded-xl font-semibold flex items-center justify-center gap-2 transition-all disabled:opacity-60 disabled:cursor-not-allowed"
-                                          style={{
-                                            background: "#2E5A43",
-                                            color: "#ffffff",
-                                            border: "none",
-                                            boxShadow: "0 4px 12px rgba(46, 90, 67, 0.3)",
-                                          }}
-                                          onMouseEnter={(e) => {
-                                            e.currentTarget.style.transform = "translateY(-2px)";
-                                            e.currentTarget.style.boxShadow = "0 6px 16px rgba(46, 90, 67, 0.4)";
-                                          }}
-                                          onMouseLeave={(e) => {
-                                            e.currentTarget.style.transform = "translateY(0)";
-                                            e.currentTarget.style.boxShadow = "0 4px 12px rgba(46, 90, 67, 0.3)";
-                                          }}
-                                        >
-                                          <Check className="w-5 h-5" />
-                                          {isSaving ? "Сохранение…" : "Продолжить с этим названием"}
-                                        </button>
-                                      </motion.div>
-                                    )}
-                                    
-                                    {/* "Свой вариант" */}
-                                    <motion.div
-                                      initial={{ opacity: 0, y: 8 }}
-                                      animate={{ opacity: 1, y: 0 }}
-                                      transition={{ 
-                                        delay: Math.min(analysisResult.names.length, 5) * 0.08,
-                                        duration: 0.3
-                                      }}
-                                      className="mt-4"
-                                    >
-                                      <div
-                                        onClick={() => {
-                                          setShowCustomInput(!showCustomInput);
-                                          // При открытии заполняем последним выбранным названием
-                                          if (!showCustomInput && selectedNameIndex !== null) {
-                                            setCustomName(analysisResult.names[selectedNameIndex]);
-                                          } else if (!showCustomInput && selectedNameIndex === null && analysisResult.names.length > 0) {
-                                            // Если ничего не выбрано, берём первое название
-                                            setCustomName(analysisResult.names[0]);
-                                          }
-                                        }}
-                                        className="px-4 py-3 rounded-xl flex items-center gap-3 cursor-pointer transition-all"
-                                        style={{
-                                          background: showCustomInput ? "#f0f0f0" : "#ffffff",
-                                          border: "1px solid rgba(0, 0, 0, 0.06)",
-                                        }}
-                                        onMouseEnter={(e) => {
-                                          e.currentTarget.style.boxShadow = "0 2px 8px rgba(0, 0, 0, 0.08)";
-                                        }}
-                                        onMouseLeave={(e) => {
-                                          e.currentTarget.style.boxShadow = "none";
-                                        }}
-                                      >
-                                        <Edit className="w-5 h-5" style={{ color: "#2E5A43" }} />
-                                        <span className="text-sm font-medium" style={{ color: "#1a1a1a" }}>
-                                          Свой вариант
-                                        </span>
-                                      </div>
-                                      
-                                      {showCustomInput && (
-                                        <motion.div
-                                          initial={{ opacity: 0 }}
-                                          animate={{ opacity: 1 }}
-                                          exit={{ opacity: 0 }}
-                                          transition={{ duration: 0.2 }}
-                                          className="mt-3"
-                                          style={{ height: "auto" }}
-                                        >
-                                          <input
-                                            type="text"
-                                            value={customName}
-                                            onChange={(e) => setCustomName(e.target.value)}
-                                            placeholder="Введите своё название"
-                                            className="w-full py-3 px-4 rounded-xl text-sm outline-none mb-3"
-                                            style={{
-                                              background: "#ffffff",
-                                              border: "2px solid rgba(46, 90, 67, 0.2)",
-                                              color: "#000000",
-                                            }}
-                                            autoFocus
-                                          />
-                                          <button
-                                            onClick={async () => {
-                                              const name = customName.trim();
-                                              if (!name) return;
-                                              setShowCustomInput(false);
-                                              setSelectedNameIndex(null);
-                                              await saveUnderstandingAndContinue(name);
-                                            }}
-                                            disabled={!customName.trim()}
-                                            className="w-full py-2.5 px-4 rounded-lg font-semibold flex items-center justify-center gap-2 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
-                                            style={{
-                                              background: customName.trim() ? "#2E5A43" : "rgba(46, 90, 67, 0.3)",
-                                              color: "#ffffff",
-                                              border: "none",
-                                            }}
-                                          >
-                                            <Check className="w-4 h-4" />
-                                            Использовать
-                                          </button>
-                                        </motion.div>
-                                      )}
-                                    </motion.div>
-                                  </div>
-                                </div>
-                              ) : (
-                                <div className="flex items-center justify-center h-full text-center">
-                                  <div>
-                                    <p className="text-base mb-2" style={{ color: "#666666" }}>
-                                      Здесь появится список предполагаемых названий
-                                    </p>
-                                    <p className="text-sm" style={{ color: "#999999" }}>
-                                      Загрузите фото и нажмите "Определить товар"
-                                    </p>
-                                  </div>
-                                </div>
-                              )}
-                            </div>
-                          </div>
+                        Выбрать
+                      </span>
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </motion.section>
+          ) : null}
 
-                          {/* Правая часть: квадрат фото (максимально справа), под ним кнопка той же ширины */}
-                          <div className="shrink-0 flex flex-col items-center ml-auto" style={{ width: 520 }}>
-                            <div
-                              onDrop={handleDrop}
-                              onDragOver={(e) => e.preventDefault()}
-                              className="rounded-2xl text-center border-2 border-dashed transition-all flex items-center justify-center"
-                              style={{
-                                background: "#fafafa",
-                                borderColor: "rgba(0, 0, 0, 0.2)",
-                                width: 520,
-                                height: 520,
-                                aspectRatio: "1 / 1",
-                              }}
-                            >
-                              <input
-                                type="file"
-                                accept="image/*"
-                                onChange={handlePhotoUpload}
-                                className="hidden"
-                                id="photo-upload"
-                              />
-                              <label htmlFor="photo-upload" className="cursor-pointer block w-full h-full flex items-center justify-center p-4">
-                                {photoFile || photoDataUrl ? (
-                                  <div className="w-full h-full flex flex-col items-center justify-center">
-                                    <img
-                                      src={photoFile ? URL.createObjectURL(photoFile) : photoDataUrl || ""}
-                                      alt="Preview"
-                                      className="max-w-full max-h-full object-contain rounded-lg"
-                                    />
-                                    <p className="text-xs mt-1" style={{ color: "#666666" }}>
-                                      Нажмите для замены
-                                    </p>
-                                  </div>
-                                ) : (
-                                  <div className="flex flex-col items-center">
-                                    <Upload className="w-12 h-12 mb-2" style={{ color: "#2E5A43" }} />
-                                    <p className="text-sm" style={{ color: "#000000" }}>
-                                      Перетащите или нажмите
-                                    </p>
-                                  </div>
-                                )}
-                              </label>
-                            </div>
-                            <button
-                              onClick={handleAnalyzeProduct}
-                              disabled={!photoFile || isAnalyzing}
-                              className="w-full mt-4 py-3 px-5 rounded-lg text-sm font-semibold flex items-center justify-center gap-2 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
-                              style={{
-                                background: photoFile && !isAnalyzing ? "#2E5A43" : "rgba(46, 90, 67, 0.3)",
-                                color: "#ffffff",
-                                border: "none",
-                              }}
-                            >
-                              {isAnalyzing ? (
-                                <>
-                                  <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
-                                  Определяем...
-                                </>
-                              ) : (
-                                <>
-                                  <Check className="w-4 h-4" />
-                                  Определить товар
-                                </>
-                              )}
-                            </button>
-                          </div>
-                        </div>
-                      </motion.div>
-                    )}
-                  </div>
-                </motion.div>
+          {/* С фото */}
+          {selectedMethod === "photo" ? (
+            <motion.section className="w-full" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3 }}>
+              <button type="button" onClick={handleBack} className={backBtn}>
+                ← Назад к выбору
+              </button>
+              <h2 className={innerTitle}>Загрузите фото</h2>
+              <p className={bigLead}>Мы распознаем товар и предложим точное название.</p>
 
-                {/* Карточка 2: С названия */}
-                <motion.div
-                  initial={false}
-                  animate={{
-                    width: selectedMethod === "name" ? "80%" : selectedMethod === "photo" ? "15%" : "30%",
-                    opacity: selectedMethod === "photo" ? 0.4 : 1,
-                  }}
-                  transition={{ duration: 0.6, ease: "easeInOut" }}
-                  onClick={() => {
-                    if (!selectedMethod) {
-                      handleMethodSelect("name");
-                    } else if (selectedMethod === "photo") {
-                      // Если выбран другой метод, переключаемся на этот
-                      handleBack();
-                      setTimeout(() => handleMethodSelect("name"), 100);
-                    }
-                  }}
-                  className="relative rounded-3xl flex flex-col group overflow-hidden"
-                  style={{
-                    background: "#ffffff",
-                    border: "2px solid rgba(46, 90, 67, 0.15)",
-                    boxShadow: `
-                      0 8px 24px rgba(0, 0, 0, 0.08),
-                      0 2px 8px rgba(0, 0, 0, 0.04),
-                      inset 0 1px 0 rgba(255, 255, 255, 0.8)
-                    `,
-                    height: "100%",
-                    cursor: selectedMethod === "photo" ? "pointer" : selectedMethod ? "default" : "pointer",
-                  }}
-                >
-                  <div className="p-10 flex flex-col h-full" style={{ height: "100%", padding: selectedMethod === "photo" ? "20px" : "40px", overflowY: "visible" }}>
-                    {selectedMethod === "photo" ? (
-                      // Компактная версия для сжатого блока
-                      <div className="flex flex-col h-full items-center justify-center gap-6 px-4">
-                        <div 
-                          className="w-12 h-12 rounded-xl flex items-center justify-center"
-                          style={{
-                            background: "linear-gradient(135deg, rgba(46, 90, 67, 0.1) 0%, rgba(46, 90, 67, 0.05) 100%)",
-                          }}
-                        >
-                          <Type className="w-6 h-6" style={{ color: "#2E5A43" }} />
-                        </div>
-                        <button
-                          className="w-full py-3 px-4 rounded-xl font-semibold flex items-center justify-center gap-2 transition-all text-sm"
-                          style={{
-                            background: "#2E5A43",
-                            color: "#ffffff",
-                            border: "none",
-                            boxShadow: "0 4px 12px rgba(46, 90, 67, 0.2)",
-                          }}
-                        >
-                          <Check className="w-4 h-4" />
-                          ВЫБРАТЬ
-                        </button>
-                      </div>
-                    ) : selectedMethod !== "name" || !isExpanded ? (
-                      <>
-                        <div style={{ flex: "1 1 auto", display: "flex", flexDirection: "column" }}>
-                          {/* Иконка в красивом контейнере */}
-                          <div 
-                            className="w-16 h-16 rounded-2xl mb-6 flex items-center justify-center transition-all group-hover:scale-110"
-                            style={{
-                              background: "linear-gradient(135deg, rgba(46, 90, 67, 0.1) 0%, rgba(46, 90, 67, 0.05) 100%)",
-                            }}
-                          >
-                            <Type className="w-8 h-8" style={{ color: "#2E5A43" }} />
-                          </div>
-                          
-                          <h3
-                            className="text-3xl font-bold mb-3"
-                            style={{
-                              fontFamily: "var(--font-serif), Georgia, serif",
-                              color: "#000000",
-                            }}
-                          >
-                            С названия товара
-                          </h3>
-                          <p
-                            className="text-base leading-relaxed mb-4"
-                            style={{
-                              fontFamily: "var(--font-sans), Inter, sans-serif",
-                              color: "#666666",
-                            }}
-                          >
-                            Если фото нет под рукой — начнём с текста и уточним детали.
-                          </p>
-
-                          {/* Символ потока */}
-                          <div className="flex justify-center my-4" style={{ minHeight: "240px", display: "flex", alignItems: "center", justifyContent: "center" }}>
-                            <Image
-                              src="/flow-symbol-2.png"
-                              alt="Символ потока"
-                              width={240}
-                              height={240}
-                              className="object-contain"
-                              style={{ 
-                                maxWidth: "240px",
-                                height: "auto"
-                              }}
-                              unoptimized
-                            />
-                          </div>
-
-                          {/* Дополнительная информация */}
-                          <div className="space-y-3 mt-4">
-                            <div className="flex items-start gap-3">
-                              <div 
-                                className="w-1.5 h-1.5 rounded-full mt-2 flex-shrink-0"
-                                style={{ background: "#2E5A43" }}
-                              />
-                              <p
-                                className="text-sm leading-relaxed"
-                                style={{
-                                  fontFamily: "var(--font-sans), Inter, sans-serif",
-                                  color: "#666666",
+              <div className="mt-[clamp(1rem,3.5vh,2rem)] grid items-start gap-8 md:grid-cols-[minmax(0,1fr)_auto]">
+                {/* Названия */}
+                <div className="min-w-0 md:order-1">
+                  {isAnalyzing ? (
+                    <div className="flex min-h-[240px] flex-col items-center justify-center rounded-[28px] border border-[var(--hub-border-card)] px-6 py-12 text-center">
+                      <div className="mb-5 h-11 w-11 animate-spin rounded-full border-[3px] border-[var(--hub-forest)] border-t-transparent" />
+                      <p className="text-[18px] text-[var(--hub-text-muted)]">Определяем товар…</p>
+                    </div>
+                  ) : analysisResult ? (
+                    <div>
+                      {analysisResult._error ? (
+                        <div className="mb-3 rounded-[16px] border border-amber-200 bg-amber-50 p-4 text-[15px] text-amber-900">{analysisResult._error}</div>
+                      ) : (
+                        <h3 className="mb-2.5 text-[20px] font-semibold tracking-[-0.04em]">Подборка названий</h3>
+                      )}
+                      <ul className="space-y-2">
+                        {analysisResult.names.slice(0, 5).map((name, index) => {
+                          const active = selectedNameIndex === index && !showCustomInput;
+                          return (
+                            <li key={index}>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setSelectedNameIndex(index);
+                                  // Выбранное название запоминаем и для «Свой вариант», но сам блок закрываем
+                                  setCustomName(name);
+                                  setShowCustomInput(false);
                                 }}
+                                className={`${rowBase} ${active ? rowOn : rowOff}`}
                               >
-                                Можно начать без фото
-                              </p>
-                            </div>
-                            <div className="flex items-start gap-3">
-                              <div 
-                                className="w-1.5 h-1.5 rounded-full mt-2 flex-shrink-0"
-                                style={{ background: "#2E5A43" }}
-                              />
-                              <p
-                                className="text-sm leading-relaxed"
-                                style={{
-                                  fontFamily: "var(--font-sans), Inter, sans-serif",
-                                  color: "#666666",
-                                }}
-                              >
-                                Фото добавите на этапе «Визуал»
-                              </p>
-                            </div>
-                          </div>
-                        </div>
-
-                        <div style={{ marginTop: "auto", paddingTop: "20px" }}>
-                          <button
-                            className="w-full py-5 px-6 rounded-xl font-semibold flex items-center justify-center gap-2 transition-all group-hover:shadow-lg"
-                            style={{
-                              background: "#2E5A43",
-                              color: "#ffffff",
-                              border: "none",
-                              boxShadow: "0 4px 12px rgba(46, 90, 67, 0.2)",
-                            }}
-                          >
-                            <Check className="w-5 h-5" />
-                            ВЫБРАТЬ
-                          </button>
-                        </div>
-                      </>
-                    ) : (
-                      <motion.div
-                        initial={{ opacity: 0, y: 20 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        transition={{ delay: 0.3 }}
-                        className="flex flex-col"
-                        style={{ maxHeight: "100%", overflowY: "auto" }}
-                      >
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleBack();
-                          }}
-                          className="text-sm mb-6 inline-flex items-center gap-2 self-start"
-                          style={{ color: "#666666" }}
-                        >
-                          ← Назад к выбору
-                        </button>
-                        
-                        {/* Подзаголовок этапа */}
-                        <p
-                          className="text-sm mb-3"
-                          style={{
-                            fontFamily: "var(--font-sans), Inter, sans-serif",
-                            color: "#666666",
-                          }}
-                        >
-                          Дадим товару точное имя. Такое, которое любят маркетплейсы и покупатели.
-                        </p>
-                        
-                        <h2
-                          className="text-2xl md:text-3xl font-bold mb-6"
-                          style={{
-                            fontFamily: "var(--font-serif), Georgia, serif",
-                            color: "#000000",
-                          }}
-                        >
-                          Название товара
-                        </h2>
-
-                        <div className="mb-6">
-                          <label
-                            className="block text-sm font-medium mb-2"
-                            style={{
-                              fontFamily: "var(--font-sans), Inter, sans-serif",
-                              color: "#666666",
-                            }}
-                          >
-                            Как назвать товар?
-                          </label>
-                          <div className="relative">
-                            {/* Иконка слева - крупнее и брендовее */}
-                            <div className="absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none z-10">
-                              <PenTool className="w-5 h-5" style={{ color: "#2E5A43", strokeWidth: 2.5 }} />
-                            </div>
-                            
-                            {/* Поле ввода - премиум строка (толще) */}
-                            <input
-                              type="text"
-                              value={productName}
-                              onChange={(e) => {
-                                const newValue = e.target.value;
-                                setProductName(newValue);
-                                // Сбрасываем выбранный вариант если пользователь редактирует вручную
-                                if (selectedSuggestion && newValue !== selectedSuggestion) {
-                                  setSelectedSuggestion(null);
-                                }
-                              }}
-                              placeholder="Что это за товар?"
-                              className="w-full py-4 pl-14 pr-4 rounded-xl text-base outline-none transition-all"
-                              style={{
-                                background: "#faf8f5",
-                                border: "1px solid rgba(0, 0, 0, 0.08)",
-                                color: "#000000",
-                                height: "56px",
-                                fontFamily: "var(--font-sans), Inter, sans-serif",
-                              }}
-                              onFocus={(e) => {
-                                e.currentTarget.style.borderColor = "#2E5A43";
-                                e.currentTarget.style.boxShadow = "0 0 0 3px rgba(46, 90, 67, 0.1)";
-                              }}
-                              onBlur={(e) => {
-                                e.currentTarget.style.borderColor = "rgba(0, 0, 0, 0.08)";
-                                e.currentTarget.style.boxShadow = "none";
-                              }}
-                            />
-                          </div>
-                          
-                          {/* Текст под инпутом */}
-                          <p
-                            className="text-xs mt-2"
-                            style={{
-                              color: "#999999",
-                              fontFamily: "var(--font-sans), Inter, sans-serif",
-                            }}
-                          >
-                            Под формат маркетплейса — выберите вариант или оставьте свой.
-                          </p>
-                        </div>
-
-                        {/* Блок с подсказками - контейнер с заливкой */}
-                        {aiSuggestions.length > 0 && (
-                          <motion.div
-                            initial={{ opacity: 0, y: 10 }}
-                            animate={{ opacity: 1, y: 0 }}
-                            exit={{ opacity: 0, y: 10 }}
-                            transition={{ duration: 0.3 }}
-                            className="mb-6 p-6 rounded-2xl"
-                            style={{
-                              background: "#faf8f5",
-                              border: "1px solid rgba(0, 0, 0, 0.05)",
-                            }}
-                          >
-                            <p className="text-sm font-medium mb-4" style={{ color: "#666666" }}>
-                              Варианты
-                            </p>
-                            
-                            {/* Блок "Лучший вариант" - первый вариант с отметкой РЕКОМЕНДУЕМ */}
-                            {aiSuggestions.length > 0 && (
-                              <div className="mb-4 p-5 rounded-xl"
-                                style={{
-                                  background: "#ffffff",
-                                  border: selectedSuggestion === aiSuggestions[0] ? "2px solid #2E5A43" : "1px solid rgba(0, 0, 0, 0.08)",
-                                }}
-                              >
-                                <div className="flex items-center gap-2 mb-3">
-                                  <Check className="w-4 h-4" style={{ color: "#2E5A43" }} />
-                                  <span className="text-sm font-semibold" style={{ color: "#2E5A43" }}>
-                                    РЕКОМЕНДУЕМ
-                                  </span>
-                                </div>
-                                <p className="text-base font-medium mb-4" style={{ color: "#1a1a1a" }}>
-                                  {aiSuggestions[0]}
-                                </p>
-                                <button
-                                  onClick={() => {
-                                    setProductName(aiSuggestions[0]);
-                                    setSelectedSuggestion(aiSuggestions[0]);
-                                  }}
-                                  className="px-4 py-2 rounded-lg text-sm font-medium transition-all"
-                                  style={{
-                                    background: "#2E5A43",
-                                    color: "#ffffff",
-                                  }}
+                                <span
+                                  className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[13px] font-semibold ${
+                                    active ? "bg-[#070907] text-[var(--hub-lime)]" : "border border-[var(--hub-border-card)] text-[var(--hub-text-muted)]"
+                                  }`}
                                 >
-                                  Применить
-                                </button>
-                              </div>
-                            )}
-                            
-                            {/* Остальные варианты - сетка */}
-                            {aiSuggestions.length > 1 && (
-                              <div className="grid grid-cols-2 gap-3">
-                                {aiSuggestions.slice(1).map((suggestion, index) => (
-                                  <button
-                                    key={index + 1}
-                                    onClick={() => {
-                                      setProductName(suggestion);
-                                      setSelectedSuggestion(suggestion);
-                                    }}
-                                    className="p-4 rounded-xl text-left transition-all relative"
-                                    style={{
-                                      background: selectedSuggestion === suggestion ? "#f0f7f3" : "#ffffff",
-                                      border: selectedSuggestion === suggestion ? "2px solid #2E5A43" : "1px solid rgba(0, 0, 0, 0.08)",
-                                    }}
-                                    onMouseEnter={(e) => {
-                                      if (selectedSuggestion !== suggestion) {
-                                        e.currentTarget.style.borderColor = "#2E5A43";
-                                        e.currentTarget.style.background = "#faf8f5";
-                                      }
-                                    }}
-                                    onMouseLeave={(e) => {
-                                      if (selectedSuggestion !== suggestion) {
-                                        e.currentTarget.style.borderColor = "rgba(0, 0, 0, 0.08)";
-                                        e.currentTarget.style.background = "#ffffff";
-                                      }
-                                    }}
-                                  >
-                                    {selectedSuggestion === suggestion && (
-                                      <Check className="w-4 h-4 absolute top-3 left-3" style={{ color: "#2E5A43" }} />
-                                    )}
-                                    <p className="text-sm font-medium mb-1" style={{ 
-                                      color: "#1a1a1a",
-                                      paddingLeft: selectedSuggestion === suggestion ? "24px" : "0"
-                                    }}>
-                                      {suggestion}
-                                    </p>
-                                    <p className="text-xs" style={{ color: "#999999" }}>
-                                      Ключевые слова: {suggestion.split(" ").slice(1, 3).join(", ")}
-                                    </p>
-                                  </button>
-                                ))}
-                              </div>
-                            )}
-                          </motion.div>
-                        )}
+                                  {index + 1}
+                                </span>
+                                <span className={`min-w-0 flex-1 break-words text-[17px] leading-snug tracking-[-0.01em] ${active ? "font-semibold" : "font-medium"}`}>
+                                  {name.length > 70 ? name.slice(0, 67) + "…" : name}
+                                </span>
+                                {active ? (
+                                  <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#070907] text-[var(--hub-lime)]">
+                                    <Check className="h-3.5 w-3.5" strokeWidth={3} />
+                                  </span>
+                                ) : (
+                                  <Circle className="h-5 w-5 shrink-0 text-black/15" strokeWidth={1.5} />
+                                )}
+                              </button>
+                            </li>
+                          );
+                        })}
+                      </ul>
 
-                        {/* Строка "Выбрано" после выбора варианта */}
-                        {selectedSuggestion && (
-                          <motion.div
-                            initial={{ opacity: 0, y: 5 }}
-                            animate={{ opacity: 1, y: 0 }}
-                            className="mb-4 p-4 rounded-xl flex items-center justify-between"
-                            style={{
-                              background: "#f0f7f3",
-                              border: "1px solid rgba(46, 90, 67, 0.2)",
-                            }}
-                          >
-                            <div>
-                              <p className="text-xs mb-1" style={{ color: "#666666" }}>
-                                Выбрано:
-                              </p>
-                              <p className="text-sm font-medium" style={{ color: "#1a1a1a" }}>
-                                "{selectedSuggestion}"
-                              </p>
-                            </div>
-                            <button
-                              onClick={() => {
-                                setSelectedSuggestion(null);
-                              }}
-                              className="text-xs px-3 py-1.5 rounded-lg transition-all"
-                              style={{
-                                background: "transparent",
-                                color: "#2E5A43",
-                                border: "1px solid rgba(46, 90, 67, 0.3)",
-                              }}
-                            >
-                              Редактировать
-                            </button>
-                          </motion.div>
-                        )}
+                      {/* «Свой вариант» раскрывается в поле прямо под списком */}
+                      {showCustomInput ? (
+                        <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.2 }} className="mt-3">
+                          <input
+                            type="text"
+                            value={customName}
+                            onChange={(e) => setCustomName(e.target.value)}
+                            placeholder="Введите своё название"
+                            className="h-14 w-full rounded-[16px] border border-[var(--hub-forest)]/50 bg-white px-5 text-[17px] outline-none transition-colors focus:border-[var(--hub-forest)]"
+                            autoFocus
+                          />
+                        </motion.div>
+                      ) : null}
 
-                        {/* Кнопка "Продолжить" - всегда видна внизу блока */}
-                        <div className="mt-6 pt-4 border-t border-gray-200 flex justify-end">
-                          <button
-                            disabled={!productName.trim() || isSaving}
-                            onClick={async () => {
-                              if (!productName.trim() || isSaving) return;
-                              await saveUnderstandingAndContinue(productName.trim());
-                            }}
-                            className="px-6 py-3 rounded-xl font-semibold flex items-center justify-center gap-2 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
-                            style={{
-                              background: productName.trim() && !isSaving ? "#2E5A43" : "rgba(46, 90, 67, 0.3)",
-                              color: "#ffffff",
-                              border: "none",
-                            }}
-                          >
-                            <Check className="w-5 h-5" />
-                            {isSaving ? "Сохранение…" : "Принять и продолжить →"}
-                          </button>
+                      {/* Одна строка действий: «Свой вариант» и «Продолжить» */}
+                      <div className="mt-3 flex flex-wrap gap-3">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowCustomInput(!showCustomInput);
+                            if (!showCustomInput && selectedNameIndex !== null) {
+                              setCustomName(analysisResult.names[selectedNameIndex]);
+                            } else if (!showCustomInput && selectedNameIndex === null && analysisResult.names.length > 0) {
+                              setCustomName(analysisResult.names[0]);
+                            }
+                          }}
+                          className={`${ghostBtn} px-6`}
+                        >
+                          <Edit className="h-[18px] w-[18px]" strokeWidth={1.6} />
+                          {showCustomInput ? "К подборке" : "Свой вариант"}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isSaving || (showCustomInput ? !customName.trim() : selectedNameIndex === null)}
+                          onClick={async () => {
+                            if (isSaving) return;
+                            if (showCustomInput) {
+                              const name = customName.trim();
+                              if (!name) return;
+                              setShowCustomInput(false);
+                              setSelectedNameIndex(null);
+                              await saveUnderstandingAndContinue(name);
+                              return;
+                            }
+                            if (selectedNameIndex === null || !analysisResult) return;
+                            const finalProductName = analysisResult.names[selectedNameIndex];
+                            if (!finalProductName) return;
+                            await saveUnderstandingAndContinue(finalProductName);
+                          }}
+                          className={`${primaryBtn} min-w-[220px] flex-1`}
+                        >
+                          {isSaving ? "Сохранение…" : showCustomInput ? "Использовать это название" : "Продолжить с этим названием"}
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="flex min-h-[240px] flex-col items-center justify-center rounded-[28px] border border-dashed border-[var(--hub-border-strong)] px-8 py-12 text-center">
+                      <p className="text-[19px] font-medium tracking-[-0.02em]">Здесь появятся варианты названия</p>
+                      <p className="mt-2 text-[16px] text-[var(--hub-text-muted)]">Загрузите фото и нажмите «Определить товар».</p>
+                    </div>
+                  )}
+                </div>
+
+                {/* Загрузка фото */}
+                <div className="min-w-0 md:order-2">
+                  <div
+                    onDrop={handleDrop}
+                    onDragOver={(e) => e.preventDefault()}
+                    className="relative mx-auto overflow-hidden rounded-[28px] border border-dashed border-[var(--hub-border-strong)] transition-colors hover:border-[var(--hub-forest)]/60"
+                    style={{ height: "min(40vh, 400px)", aspectRatio: "1 / 1" }}
+                  >
+                    <input type="file" accept="image/*" onChange={handlePhotoUpload} className="hidden" id="photo-upload" />
+                    <label htmlFor="photo-upload" className="flex h-full w-full cursor-pointer items-center justify-center p-5">
+                      {photoFile || photoDataUrl ? (
+                        <div className="flex h-full w-full flex-col items-center justify-center">
+                          <img
+                            src={photoFile ? URL.createObjectURL(photoFile) : photoDataUrl || ""}
+                            alt="Фото товара"
+                            className="max-h-full max-w-full rounded-[14px] object-contain"
+                          />
+                          <p className="mt-3 text-[14px] text-[var(--hub-text-subtle)]">Нажмите для замены</p>
                         </div>
-                      </motion.div>
-                    )}
+                      ) : (
+                        <div className="flex flex-col items-center text-center">
+                          <Upload className="mb-4 h-12 w-12 text-[#070907]" strokeWidth={1.2} />
+                          <p className="text-[20px] font-medium tracking-[-0.02em]">Перетащите фото или нажмите</p>
+                          <p className="mt-1.5 text-[15px] text-[var(--hub-text-subtle)]">JPG, PNG или WebP</p>
+                        </div>
+                      )}
+                    </label>
                   </div>
+                  <button
+                    type="button"
+                    onClick={handleAnalyzeProduct}
+                    disabled={!photoFile || isAnalyzing}
+                    className={`${analysisResult ? ghostBtn : primaryBtn} mt-4 w-full`}
+                  >
+                    {isAnalyzing ? (
+                      <>
+                        <span className="h-5 w-5 animate-spin rounded-full border-2 border-current border-t-transparent" />
+                        Определяем…
+                      </>
+                    ) : analysisResult ? (
+                      "Определить заново"
+                    ) : (
+                      "Определить товар"
+                    )}
+                  </button>
+                </div>
+              </div>
+            </motion.section>
+          ) : null}
+
+          {/* С названия */}
+          {selectedMethod === "name" ? (
+            <motion.section className="mx-auto w-full max-w-[880px]" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3 }}>
+              <button type="button" onClick={handleBack} className={backBtn}>
+                ← Назад к выбору
+              </button>
+              <h2 className={innerTitle}>Название товара</h2>
+              <p className={bigLead}>Дадим товару точное имя, которое любят маркетплейсы и покупатели.</p>
+
+              <div className="mt-[clamp(0.75rem,3vh,1.75rem)]">
+                <label htmlFor="flow-product-name" className="mb-2 block text-[15px] font-medium text-[var(--hub-text-muted)]">
+                  Как назвать товар?
+                </label>
+                <div className="relative">
+                  <PenTool className="pointer-events-none absolute left-5 top-1/2 h-[20px] w-[20px] -translate-y-1/2 text-[var(--hub-forest)]" strokeWidth={1.5} />
+                  <input
+                    id="flow-product-name"
+                    type="text"
+                    value={productName}
+                    onChange={(e) => {
+                      const newValue = e.target.value;
+                      setProductName(newValue);
+                      // Сбрасываем выбранный вариант, если человек правит вручную
+                      if (selectedSuggestion && newValue !== selectedSuggestion) {
+                        setSelectedSuggestion(null);
+                      }
+                    }}
+                    placeholder="Что это за товар?"
+                    className="h-14 w-full rounded-[18px] border border-[var(--hub-border-strong)] bg-white pl-14 pr-5 text-[19px] tracking-[-0.02em] outline-none transition-colors placeholder:text-[var(--hub-text-subtle)] focus:border-[var(--hub-forest)]"
+                  />
+                </div>
+                <p className="mt-2 text-[14px] text-[var(--hub-text-subtle)]">Под формат маркетплейса: выберите вариант или оставьте свой.</p>
+              </div>
+
+              {aiSuggestions.length > 0 ? (
+                <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.25 }} className="mt-[clamp(0.75rem,2.5vh,1.5rem)]">
+                  <p className="mb-2 text-[18px] font-semibold tracking-[-0.03em]">Варианты</p>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setProductName(aiSuggestions[0]);
+                      setSelectedSuggestion(aiSuggestions[0]);
+                    }}
+                    className={`${rowBase} mb-2.5 py-3 ${selectedSuggestion === aiSuggestions[0] ? rowOn : rowOff}`}
+                  >
+                    <span
+                      className="shrink-0 rounded-full px-3 py-1 text-[13px] font-semibold"
+                      style={{ backgroundColor: "var(--hub-lime)", color: "var(--hub-on-lime)" }}
+                    >
+                      Рекомендуем
+                    </span>
+                    <span className="min-w-0 flex-1 text-[18px] font-semibold leading-snug tracking-[-0.03em]">{aiSuggestions[0]}</span>
+                    {selectedSuggestion === aiSuggestions[0] ? (
+                      <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#070907] text-[var(--hub-lime)]">
+                        <Check className="h-3.5 w-3.5" strokeWidth={3} />
+                      </span>
+                    ) : null}
+                  </button>
+
+                  {aiSuggestions.length > 1 ? (
+                    <div className="grid gap-2.5 sm:grid-cols-2">
+                      {aiSuggestions.slice(1).map((suggestion, index) => {
+                        const active = selectedSuggestion === suggestion;
+                        return (
+                          <button
+                            key={index + 1}
+                            type="button"
+                            onClick={() => {
+                              setProductName(suggestion);
+                              setSelectedSuggestion(suggestion);
+                            }}
+                            className={`flex items-start gap-3 rounded-[16px] border p-3.5 text-left text-[16px] font-medium leading-snug tracking-[-0.015em] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-[var(--hub-lime-ring)]/40 ${
+                              active ? rowOn : rowOff
+                            }`}
+                          >
+                            <span className="min-w-0 flex-1">{suggestion}</span>
+                            {active ? (
+                              <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#070907] text-[var(--hub-lime)]">
+                                <Check className="h-3 w-3" strokeWidth={3} />
+                              </span>
+                            ) : null}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  ) : null}
                 </motion.div>
-        </div>
+              ) : null}
+
+              <div className="mt-[clamp(0.75rem,2.5vh,1.5rem)] flex justify-end border-t border-[var(--hub-border)] pt-4">
+                <button
+                  type="button"
+                  disabled={!productName.trim() || isSaving}
+                  onClick={async () => {
+                    if (!productName.trim() || isSaving) return;
+                    await saveUnderstandingAndContinue(productName.trim());
+                  }}
+                  className={`${primaryBtn} px-12`}
+                >
+                  {isSaving ? "Сохранение…" : "Принять и продолжить →"}
+                </button>
+              </div>
+            </motion.section>
+          ) : null}
+        </main>
       </div>
-    </div>
     </>
   );
 }

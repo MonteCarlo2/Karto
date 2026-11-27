@@ -209,10 +209,19 @@ export function formatForCopy(text: string): string {
       return;
     }
 
-    // Списки - простые маркеры, которые стабильно вставляются в Ozon/WB
-    if (/^[-•→—–*\d]/.test(trimmed)) {
-      const item = trimmed.replace(/^[-•→—–*\d.\s]+/, '').trim();
+    // Списки - простые маркеры, которые стабильно вставляются в Ozon/WB.
+    // Список только если строка начинается с маркера («-», «•», «1.», «2)»); абзац вроде «16 литров…» остаётся абзацем.
+    const listMatch = trimmed.match(/^(?:[-•→—–*]\s*|\d+[.)]\s+)(.+)$/);
+    if (listMatch) {
+      const item = listMatch[1].trim();
       if (item) result.push(`• ${item}`);
+      return;
+    }
+
+    // Подзаголовок вида «Преимущества:»: отделяем пустой строкой от предыдущего блока
+    if (trimmed.endsWith(':') && trimmed.length > 3 && trimmed.length < 60) {
+      if (result.length > 0 && result[result.length - 1] !== '') result.push('');
+      result.push(trimmed);
       return;
     }
 

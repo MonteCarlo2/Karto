@@ -1,5 +1,6 @@
 "use client";
 
+import { HubVoiceButton } from "@/components/seller-hub/hub-voice-button";
 import type { ReactNode } from "react";
 import type { AutoRepliesShopSettings, ToneKind } from "@/lib/auto-replies/settings-types";
 import {
@@ -68,7 +69,7 @@ export function WorkspaceStylePanel({ style, onPatchStyle }: WorkspaceStylePanel
     onPatchStyle({ ...next, preset: "custom" });
 
   return (
-    <div className="w-full max-w-[880px] space-y-5 pb-4">
+    <div className="grid w-full max-w-[1320px] items-start gap-4 pb-4 xl:grid-cols-2">
       <WsGlassPanel>
         <WsGlassSectionTitle
           title="Обращение и содержание"
@@ -128,6 +129,34 @@ export function WorkspaceStylePanel({ style, onPatchStyle }: WorkspaceStylePanel
           onChange={(thankForPhotos) => patch({ thankForPhotos })}
         />
 
+      </WsGlassPanel>
+
+      <div className="space-y-4">
+      <WsGlassPanel>
+        <WsGlassSectionTitle
+          title="Тон по типу отзыва"
+          hint="Отдельный тон для положительных, нейтральных и негативных."
+        />
+
+        {(
+          [
+            ["tonePositive", "Положительные", "4–5★"],
+            ["toneNeutral", "Нейтральные", "3★"],
+            ["toneNegative", "Отрицательные", "1–2★"],
+          ] as const
+        ).map(([key, title, hint]) => (
+          <GlassSettingBlock key={key} title={title} hint={hint} compactTrack>
+            <WsGlassOptionTrack
+              value={style[key]}
+              options={TONE_OPTIONS}
+              onChange={(v) => patch({ [key]: v })}
+            />
+          </GlassSettingBlock>
+        ))}
+      </WsGlassPanel>
+
+      <WsGlassPanel>
+        <WsGlassSectionTitle title="Особые случаи" hint="Оценка без текста и отзывы про доставку." />
         <div>
           <WsGlassToggleRow
             label="Отзыв без текста"
@@ -137,23 +166,26 @@ export function WorkspaceStylePanel({ style, onPatchStyle }: WorkspaceStylePanel
           />
           {style.emptyReviewEnabled ? (
             <div className="px-5 pb-4 sm:px-6">
-              <textarea
-                value={style.emptyReviewCustomText}
-                onChange={(e) =>
-                  patch({
-                    emptyReviewCustomText: e.target.value.slice(0, EMPTY_REVIEW_MAX_LENGTH),
-                  })
-                }
-                rows={2}
-                placeholder="Спасибо за оценку!"
-                className="w-full resize-y rounded-[0.95rem] border px-3.5 py-2.5 text-[14px] leading-[1.6] transition focus:outline-none focus:ring-2"
-                style={{
-                  ...wsSans,
-                  borderColor: glass.borderSoft,
-                  backgroundColor: "rgba(255,255,255,0.35)",
-                  color: panel.text,
-                }}
-              />
+              <div className="relative">
+                <textarea
+                  value={style.emptyReviewCustomText}
+                  onChange={(e) =>
+                    patch({
+                      emptyReviewCustomText: e.target.value.slice(0, EMPTY_REVIEW_MAX_LENGTH),
+                    })
+                  }
+                  rows={2}
+                  placeholder="Спасибо за оценку!"
+                  className="pr-14 w-full resize-y rounded-[0.95rem] border px-3.5 py-2.5 text-[14px] leading-[1.6] transition focus:outline-none focus:ring-2"
+                  style={{
+                    ...wsSans,
+                    borderColor: glass.borderSoft,
+                    backgroundColor: "rgba(255,255,255,0.35)",
+                    color: panel.text,
+                  }}
+                />
+                <HubVoiceButton value={style.emptyReviewCustomText} onChange={(text) => patch({ emptyReviewCustomText: text.slice(0, EMPTY_REVIEW_MAX_LENGTH) })} maxLength={EMPTY_REVIEW_MAX_LENGTH} size={36} className="absolute bottom-2.5 right-2" />
+              </div>
               <p className="mt-1.5 text-[11px]" style={{ ...wsSans, color: panel.textSubtle }}>
                 {style.emptyReviewCustomText.length}/{EMPTY_REVIEW_MAX_LENGTH}
               </p>
@@ -177,29 +209,7 @@ export function WorkspaceStylePanel({ style, onPatchStyle }: WorkspaceStylePanel
           />
         </GlassSettingBlock>
       </WsGlassPanel>
-
-      <WsGlassPanel>
-        <WsGlassSectionTitle
-          title="Тон по типу отзыва"
-          hint="Отдельный тон для положительных, нейтральных и негативных."
-        />
-
-        {(
-          [
-            ["tonePositive", "Положительные", "4–5★"],
-            ["toneNeutral", "Нейтральные", "3★"],
-            ["toneNegative", "Отрицательные", "1–2★"],
-          ] as const
-        ).map(([key, title, hint]) => (
-          <GlassSettingBlock key={key} title={title} hint={hint} compactTrack>
-            <WsGlassOptionTrack
-              value={style[key]}
-              options={TONE_OPTIONS}
-              onChange={(v) => patch({ [key]: v })}
-            />
-          </GlassSettingBlock>
-        ))}
-      </WsGlassPanel>
+      </div>
     </div>
   );
 }

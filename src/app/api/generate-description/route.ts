@@ -1,5 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
-import { generateProductDescription } from "@/lib/services/openrouter-description";
+import { generateProductDescription, getPrimaryDescriptionModel } from "@/lib/services/openrouter-description";
+import { suggestCardTitles } from "@/lib/services/openrouter-card-title";
+import { readTrainingImage } from "@/lib/services/openrouter-training-vision";
+import { suggestSeoKeywordsOpenRouter } from "@/lib/services/openrouter-product-vision";
+import { missingKeys, seoCoverage } from "@/lib/utils/seo-keys";
 import { createServerClient } from "@/lib/supabase/server";
 import {
   assertDemoDescriptionGenAllowed,
@@ -125,6 +129,23 @@ export async function POST(request: NextRequest) {
         : `🔄 Генерируем 4 варианта описания для: ${product_name}`
     );
 
+    // Фото читаем один раз: цвет, форма и надписи становятся фактами для всех вариантов.
+    let photoFacts = "";
+    if (typeof photo_url === "string" && /^data:image\/(jpeg|png|webp);base64,/.test(photo_url) && photo_url.length < 6_000_000) {
+      photoFacts = await readTrainingImage(photo_url, "фото товара").catch((e) => {
+        console.warn("[generate-description] фото не прочитано:", (e as Error)?.message || e);
+        return "";
+      });
+    }
+
+    // SEO-ядро один раз на все стили; при сбое текст всё равно создаётся без ключей
+    let seoKeywords: string[] = [];
+    try {
+      seoKeywords = await suggestSeoKeywordsOpenRouter(String(product_name), String(user_preferences || ""));
+    } catch (e) {
+      console.warn("[generate-description] SEO-ключи не получены:", (e as Error)?.message || e);
+    }
+
     // Генерируем варианты ПАРАЛЛЕЛЬНО через OpenRouter
     const generateVariant = async (style: number, styleName: string, total: number) => {
       const startTime = Date.now();
@@ -141,6 +162,8 @@ export async function POST(request: NextRequest) {
           {
             textLength,
             markHighlights: Boolean(mark_highlights),
+            seoKeywords,
+            photoFacts,
           }
         );
         const duration = ((Date.now() - startTime) / 1000).toFixed(1);
@@ -154,6 +177,7 @@ export async function POST(request: NextRequest) {
     };
 
     const startTime = Date.now();
+    const titlesTask = suggestCardTitles(String(product_name), seoKeywords, `${user_preferences}\n${photoFacts}`, getPrimaryDescriptionModel()).catch(() => [] as string[]);
 
     const descriptionTasks: Array<[1 | 2 | 3 | 4, string]> = isDemo
       ? DEMO_FLOW_DESCRIPTION_STYLES.map((style) => [
@@ -211,6 +235,69 @@ export async function POST(request: NextRequest) {
       return `Описание товара "${product_name}". Стиль: ${styleName}.`;
     });
 
+    // SEO-гарантия: если в тексте нет главного ключа или охвачено меньше 60% ядра, одной правкой вплетаем недостающие
+    if (seoKeywords.length >= 4) {
+      await Promise.all(
+        processedDescriptions.map(async (text, index) => {
+          let current = text;
+          const [styleId, styleName] = descriptionTasks[index];
+          for (let pass = 0; pass < 2; pass++) {
+          const cov = seoCoverage(current, seoKeywords);
+          if (cov.mainPresent && cov.ratio >= 0.75) break;
+          const lacking = missingKeys(current, seoKeywords);
+          if (lacking.length === 0) break;
+          try {
+            const fixed = await generateProductDescription(
+              product_name,
+              user_preferences,
+              [],
+              photo_url,
+              styleId,
+              wants_stickers,
+              current,
+              {
+                textLength,
+                markHighlights: Boolean(mark_highlights),
+                seoKeywords,
+                photoFacts,
+                editInstructions: `Вплети в текст недостающие SEO-ключи: ${lacking.map((k) => `«${k}»`).join(", ")}. Главный ключ «${seoKeywords[0]}» должен стоять в первом предложении. Вплетай естественно в уже существующие предложения и абзацы, не добавляя новых фактов и не меняя смысл. Объём текста почти не увеличивай.`,
+              }
+            );
+            const after = seoCoverage(fixed, seoKeywords);
+            if (fixed && (after.ratio > cov.ratio || (!cov.mainPresent && after.mainPresent))) {
+              current = fixed;
+              processedDescriptions[index] = fixed;
+              console.log(`🔎 [SEO] Стиль «${styleName}», проход ${pass + 1}: охват ключей ${Math.round(cov.ratio * 100)}% → ${Math.round(after.ratio * 100)}%`);
+            } else {
+              break;
+            }
+          } catch (e) {
+            console.warn(`[SEO] не удалось добавить ключи в стиль «${styleName}»:`, (e as Error)?.message || e);
+            break;
+          }
+          }
+        })
+      );
+    }
+
+    // «Авто» обязано помещаться в карточку Wildberries (2000 знаков): если ИИ вышел за предел, сокращаем одной правкой.
+    if (textLength === "medium") {
+      await Promise.all(
+        processedDescriptions.map(async (text, index) => {
+          if (text.replace(/[⟦⟧*]/g, "").length <= 2000) return;
+          const [styleId] = descriptionTasks[index];
+          const shorter = await generateProductDescription(product_name, user_preferences, [], undefined, styleId, wants_stickers, text, {
+            textLength,
+            markHighlights: Boolean(mark_highlights),
+            seoKeywords,
+            photoFacts,
+            editInstructions: "Сократи до 1850 знаков с пробелами: убери повторы и общие фразы, ключевые запросы и факты сохрани.",
+          }).catch(() => "");
+          if (shorter && shorter.length < text.length) processedDescriptions[index] = shorter;
+        })
+      );
+    }
+
     const variants = descriptionTasks.map(([styleId, styleName], index) => {
       const text = processedDescriptions[index] || `Описание товара "${product_name}". Стиль: ${styleName}.`;
       return {
@@ -218,6 +305,7 @@ export async function POST(request: NextRequest) {
         style: styleName,
         description: text,
         preview: text.substring(0, 150) + (text.length > 150 ? "..." : ""),
+        seo_keywords: seoKeywords,
       };
     });
 
@@ -235,6 +323,8 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({
       success: true,
       variants,
+      seo_keywords: seoKeywords,
+      titles: await titlesTask,
       is_demo: isDemo,
     });
   } catch (error: any) {
@@ -273,6 +363,7 @@ export async function PUT(request: NextRequest) {
       selected_style = 4, // Стиль выбранного варианта
       text_length = "medium",
       mark_highlights = false,
+      seo_keywords = [],
       session_id,
     } = body;
 
@@ -323,7 +414,7 @@ export async function PUT(request: NextRequest) {
     // Генерируем улучшенное описание (используем стиль выбранного варианта + исходный текст)
     const improvedDescription = await generateProductDescription(
       product_name,
-      combinedPreferences,
+      user_preferences,
       selected_blocks,
       photo_url,
       selected_style as 1 | 2 | 3 | 4, // Используем стиль выбранного варианта
@@ -332,6 +423,8 @@ export async function PUT(request: NextRequest) {
       {
         textLength,
         markHighlights: Boolean(mark_highlights),
+        editInstructions: textLength === "medium" ? String(edit_instructions).trim() : `${String(edit_instructions).trim()}. ${lengthHint}`,
+        seoKeywords: Array.isArray(seo_keywords) ? seo_keywords.filter((k: unknown) => typeof k === "string").slice(0, 12) : [],
       }
     ).catch((e) => {
       console.error("Ошибка перегенерации:", e);

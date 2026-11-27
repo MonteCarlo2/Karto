@@ -1,6 +1,6 @@
 "use client";
 
-import type { ImgHTMLAttributes, SyntheticEvent } from "react";
+import type { ImgHTMLAttributes, ReactNode, SyntheticEvent } from "react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   proxiedHttpsMediaUrl,
@@ -32,6 +32,8 @@ export type GalleryProxiedImgProps = Omit<
   previewMaxWidth?: number;
   /** Ширина для /api/serve-file (?w=). По умолчанию 400; лайтбокс — 960. */
   serveFilePreviewWidth?: number;
+  /** Что показать, если картинка не открылась ни по одной ссылке (файл удалён или недоступен) */
+  fallback?: ReactNode;
 };
 
 /**
@@ -43,6 +45,7 @@ export function GalleryProxiedImg({
   onError,
   previewMaxWidth,
   serveFilePreviewWidth = 400,
+  fallback,
   ...rest
 }: GalleryProxiedImgProps) {
   const prepared = useMemo(
@@ -95,9 +98,11 @@ export function GalleryProxiedImg({
   }, [proxied, reliableProxied, prepared]);
 
   const [idx, setIdx] = useState(0);
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     setIdx(0);
+    setFailed(false);
   }, [remoteUrl, previewMaxWidth, serveFilePreviewWidth]);
 
   const src = chain[Math.min(idx, Math.max(chain.length - 1, 0))] ?? "";
@@ -109,11 +114,13 @@ export function GalleryProxiedImg({
         if (prev + 1 < chain.length) return prev + 1;
         return prev;
       });
+      if (idx + 1 >= chain.length) setFailed(true);
     },
-    [chain.length, onError]
+    [chain.length, idx, onError]
   );
 
   if (!remoteUrl.trim()) return null;
+  if (failed && fallback) return <>{fallback}</>;
 
   return (
     <img

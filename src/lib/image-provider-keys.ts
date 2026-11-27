@@ -1,6 +1,6 @@
-/** Ключи для генерации изображений (WaveSpeed + KIE + EVOLINK_API_KEY). */
+/** Ключи для генерации изображений (WaveSpeed, запасной вариант — EvoLink). */
 
-export type FlowImageProvider = "kie" | "wavespeed" | "evolink";
+export type FlowImageProvider = "wavespeed" | "evolink";
 
 export function hasWaveSpeedApiKey(): boolean {
   return Boolean(process.env.WAVESPEED_API_KEY?.trim());
@@ -10,44 +10,15 @@ export function hasEvolinkApiKey(): boolean {
   return Boolean(process.env.EVOLINK_API_KEY?.trim());
 }
 
-export function hasKieAiApiKey(): boolean {
-  return Boolean(
-    process.env.KIE_AI_API_KEY?.trim() || process.env.KIE_API_KEY?.trim()
-  );
-}
-
 export function isImageGenerationConfigured(): boolean {
-  return hasWaveSpeedApiKey() || hasEvolinkApiKey() || hasKieAiApiKey();
+  return hasWaveSpeedApiKey() || hasEvolinkApiKey();
 }
 
-/** Провайдер для Потока (карточки, слайды). FLOW_IMAGE_PROVIDER=kie|wavespeed|evolink|auto */
+/** Провайдер для Потока (карточки, слайды): WaveSpeed. FLOW_IMAGE_PROVIDER=evolink — только вручную. */
 export function getFlowImageProvider(): FlowImageProvider {
-  const raw = (process.env.FLOW_IMAGE_PROVIDER?.trim().toLowerCase() || "auto") as
-    | "kie"
-    | "wavespeed"
-    | "evolink"
-    | "auto";
-
-  if (raw === "kie") {
-    if (hasKieAiApiKey()) return "kie";
-    if (hasWaveSpeedApiKey()) return "wavespeed";
-    return "evolink";
-  }
-  if (raw === "wavespeed") {
-    if (hasWaveSpeedApiKey()) return "wavespeed";
-    if (hasKieAiApiKey()) return "kie";
-    return "evolink";
-  }
-  if (raw === "evolink") {
-    if (hasEvolinkApiKey()) return "evolink";
-    if (hasKieAiApiKey()) return "kie";
-    return "wavespeed";
-  }
-
-  // auto: WaveSpeed при наличии ключа; KIE только при явном FLOW_IMAGE_PROVIDER=kie
-  if (hasWaveSpeedApiKey()) return "wavespeed";
-  if (hasKieAiApiKey()) return "kie";
-  return "evolink";
+  const raw = process.env.FLOW_IMAGE_PROVIDER?.trim().toLowerCase();
+  if (raw === "evolink" && hasEvolinkApiKey()) return "evolink";
+  return "wavespeed";
 }
 
 export function isWaveSpeedAuthError(message: string): boolean {

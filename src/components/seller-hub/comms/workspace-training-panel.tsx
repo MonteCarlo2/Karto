@@ -1,5 +1,6 @@
 "use client";
 
+import { autoRepliesAuthorizedFetch } from "@/lib/auto-replies/auto-replies-fetch";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { FileText, ImageIcon, Trash2, Upload } from "lucide-react";
 import { KartoVoiceTextarea } from "@/components/shared/karto-voice-textarea";
@@ -325,7 +326,7 @@ export function WorkspaceTrainingPanel({
         try {
           const form = new FormData();
           form.append("file", file);
-          const res = await fetch("/api/auto-replies/ingest-training-doc", {
+          const res = await autoRepliesAuthorizedFetch("/api/auto-replies/ingest-training-doc", {
             method: "POST",
             body: form,
           });

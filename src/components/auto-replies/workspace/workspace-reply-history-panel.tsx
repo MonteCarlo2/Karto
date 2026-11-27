@@ -71,8 +71,8 @@ export function WorkspaceReplyHistoryPanel({
             onClick={onClose}
             className={
               isFullPage
-                ? "fixed inset-0 z-[98] cursor-default border-0 bg-[#F3F1EA]"
-                : "fixed inset-0 z-[88] cursor-default border-0 bg-[#0A0A0A]/50 backdrop-blur-[2px]"
+                ? "fixed inset-0 z-[98] cursor-default border-0 bg-[#FFFFFF]"
+                : "fixed inset-0 z-[88] cursor-default border-0 bg-[#011408]/50 backdrop-blur-[2px]"
             }
           />
 
@@ -146,7 +146,7 @@ export function WorkspaceReplyHistoryPanel({
               animate={{ opacity: 1, x: 0 }}
               exit={{ opacity: 0, x: 20 }}
               transition={{ type: "spring", stiffness: 380, damping: 34 }}
-              className="fixed inset-y-0 right-0 z-[89] flex w-[min(520px,calc(100vw-1rem))] flex-col border-l shadow-[0_0_80px_-20px_rgba(10,10,10,0.45)]"
+              className="fixed inset-y-0 right-0 z-[89] flex w-[min(520px,calc(100vw-1rem))] flex-col border-l shadow-[0_0_80px_-20px_rgba(1,20,8,0.45)]"
               style={{ borderColor: glass.border, backgroundColor: panel.canvas }}
             >
               <div
@@ -250,7 +250,7 @@ function HistoryList({
           style={{
             borderColor: glass.borderSoft,
             backgroundColor: "rgba(255,255,255,0.62)",
-            boxShadow: "0 16px 40px -28px rgba(10,10,10,0.35)",
+            boxShadow: "0 16px 40px -28px rgba(1,20,8,0.35)",
           }}
         >
           <div

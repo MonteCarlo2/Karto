@@ -7,6 +7,7 @@ import type { AutoRepliesMarketplaceSettings, AutoRepliesShopSettings } from "./
 import { type GenerateReplyRequest } from "./reply-generation";
 
 import { finalizeReplyText } from "./reply-postprocess";
+import { chooseSignatureForReply } from "./signature-settings";
 
 import {
 
@@ -96,6 +97,9 @@ export async function generateAutoReply(input: GenerateReplyRequest): Promise<Au
 
 
 
+  const signatureLine = chooseSignatureForReply(input.shop.templates, input.starRating, input.brandName);
+  const request: GenerateReplyRequest = { ...input, signatureLine };
+
   let lastError: unknown;
 
   for (let attempt = 0; attempt < 2; attempt += 1) {
@@ -106,11 +110,11 @@ export async function generateAutoReply(input: GenerateReplyRequest): Promise<Au
 
         attempt === 0
 
-          ? input
+          ? request
 
           : {
 
-              ...input,
+              ...request,
 
               revisionHint:
 
@@ -126,6 +130,7 @@ export async function generateAutoReply(input: GenerateReplyRequest): Promise<Au
         buyerName: input.buyerName,
         starRating: input.starRating,
         brandName: input.brandName,
+        signatureLine,
       });
 
       return {

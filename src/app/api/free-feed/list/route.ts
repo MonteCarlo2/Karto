@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createServerClient } from "@/lib/supabase/server";
+import { apiUnauthorizedResponse, requireApiUser } from "@/lib/auth/require-api-user";
 
 function emptyOkResponse(details?: { degraded?: boolean; message?: string }) {
   return NextResponse.json({
@@ -13,6 +14,10 @@ function emptyOkResponse(details?: { degraded?: boolean; message?: string }) {
  * Загрузка ленты свободной генерации пользователя
  */
 export async function GET(request: NextRequest) {
+  // Каждый видит только свою ленту.
+  const auth = await requireApiUser(request);
+  if (!auth.user) return apiUnauthorizedResponse(auth);
+
   let supabase: ReturnType<typeof createServerClient>;
   try {
     supabase = createServerClient();
@@ -27,17 +32,13 @@ export async function GET(request: NextRequest) {
 
   try {
     const { searchParams } = new URL(request.url);
-    const userId = searchParams.get("userId");
     const onlyFavorites = searchParams.get("favorites") === "true";
 
     let query = supabase
       .from("free_generation_feed")
       .select("*")
+      .eq("user_id", auth.user.id)
       .order("created_at", { ascending: false });
-
-    if (userId) {
-      query = query.eq("user_id", userId);
-    }
 
     if (onlyFavorites) {
       query = query.eq("is_favorite", true);

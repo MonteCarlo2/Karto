@@ -251,20 +251,23 @@ export async function generateProductNamesFromDescriptionOpenRouter(description:
 
 /** Подсказки при вводе названия (до 4 слов префикса). */
 export async function suggestProductNameCompletionsOpenRouter(prefix: string): Promise<string[]> {
-  const prompt = `Пользователь начал вводить название товара для маркетплейса: "${prefix}"
+  const prompt = `Пользователь вводит название товара для карточки на маркетплейсе (Wildberries, Ozon): "${prefix}"
 
-Твоя задача: дополнить это начало до полного названия товара, добавив наиболее популярные и релевантные характеристики.
+Предложи 5 готовых названий, каждое из которых начинается с "${prefix}" и дополняет его.
 
-ВАЖНО:
-- Название должно начинаться с "${prefix}" и быть его логическим продолжением
-- Добавь 1-3 слова: назначение, материал, цвет, размер, тип, бренд или другую важную характеристику
-- Максимум 6 слов в итоговом названии
-- Названия должны быть реальными и популярными на маркетплейсах (Ozon, Wildberries)
-- Только названия товаров, БЕЗ предложений и описаний
-- Русский язык
-- Каждое название с новой строки, без нумерации, тире, точек
+Правила хорошего названия для маркетплейса:
+- Сначала тип товара, потом то, что решает выбор покупателя: материал, цвет, размер, назначение, комплектность.
+- Не больше 60 символов, не больше 8 слов. Без брендов, если их нет в тексте пользователя. Без ВСЕХ ЗАГЛАВНЫХ, восклицаний, эмодзи и слов вроде «лучший», «хит».
+- Только то, что реально бывает у такого товара. Не выдумывай характеристики, которые могут не подходить.
 
-Сгенерируй 4 варианта дополнения для "${prefix}" (только названия, по одному на строку):`;
+Пять вариантов должны отличаться по смыслу, не повторять друг друга:
+1. Самый универсальный и точный (его мы покажем как рекомендуемый).
+2. С материалом или составом.
+3. С цветом или размером.
+4. С назначением или местом использования.
+5. С комплектностью (набор, количество) или особенностью.
+
+Формат ответа: только названия, по одному на строку, без нумерации, тире и точек.`;
 
   const fullText = await callOpenRouter({
     model: resolveSuggestNamesModel(),
@@ -275,8 +278,8 @@ export async function suggestProductNameCompletionsOpenRouter(prefix: string): P
       },
       { role: "user", content: prompt },
     ],
-    temperature: 0.7,
-    maxTokens: 150,
+    temperature: 0.6,
+    maxTokens: 220,
     title: "KARTO - Name Suggestions",
     timeoutMs: TEXT_TIMEOUT_MS,
   });
@@ -291,7 +294,7 @@ export async function suggestProductNameCompletionsOpenRouter(prefix: string): P
       if (/(имеет|стоит|является|представляет собой)/i.test(line)) return false;
       return true;
     })
-    .slice(0, 4);
+    .slice(0, 5);
 }
 
 /** Сравнение названия товара с распознанными на фото. */
@@ -315,4 +318,115 @@ export function productNamesMatch(productName: string, recognizedNames: string[]
 
 export function isOpenRouterConfigured(): boolean {
   return Boolean(getNormalizedOpenRouterApiKey());
+}
+
+
+/**
+ * SEO-ядро для описания: поисковые запросы, которые покупатели вводят на Wildberries и Ozon по такому товару.
+ * Это оценка модели (вероятные запросы от самых частых к редким), а не выгрузка реальной частотности.
+ */
+export async function suggestSeoKeywordsOpenRouter(productName: string, context: string = ""): Promise<string[]> {
+  const contextLine = context.trim() ? `\nПожелания продавца и акценты текста: ${context.trim().slice(0, 400)}\n` : "";
+  const prompt = `Ты опытный SEO-специалист по Wildberries и Ozon. Товар: "${productName}".${contextLine}
+Составь семантическое ядро: 12 поисковых запросов, которые покупатели реально вводят в строку поиска маркетплейса и которые выбирают именно такой товар. Ориентируйся на поисковые подсказки маркетплейсов: люди пишут «тип товара + характеристика», а не рекламные слова.
+
+Состав ядра, от самых частотных к редким:
+1. Главный запрос: 1–3 слова, самая частая формулировка (например «блокнот а5»). Не одно слишком общее слово, если есть более точная связка.
+2. Три-четыре синонима и частые вариации (разные названия одного и того же товара: чашка/кружка, рюкзак/портфель и т.п.).
+3. Четыре-пять уточняющих запросов: материал, цвет, размер или объём, назначение, аудитория, сезон, повод.
+4. Два-три длинных запроса из 3–5 слов, которые описывают реальный сценарий выбора.
+
+Правила: русский язык, строчные буквы. Запросы должны точно подходить этому товару и не противоречить названию (не меняй объём, размер, цвет, материал, если они указаны). Без брендов (кроме указанных в названии), без цен и слов «купить», «дёшево», «лучший», «недорого». Не повторяй один и тот же запрос другими словами. Объём, размер и количество добавляй только в два-три запроса, а не в каждый: ядро должно состоять из разных слов. Не придумывай свойства, которых нет в названии (например «морозостойкое», «пищевое», «с крышкой»). Ядро не должно содержать взаимоисключающих вариантов (например «мягкая обложка» и «твёрдая обложка» вместе, разные цвета одного товара): выбирай то, что точно подходит товару или не противоречит названию. По одному запросу в строке, без нумерации, тире и точек.`;
+
+  const fullText = await callOpenRouter({
+    model: resolveSuggestNamesModel(),
+    messages: [
+      { role: "system", content: "Ты помощник по SEO для маркетплейсов. Отвечай только поисковыми запросами, по одному на строку." },
+      { role: "user", content: prompt },
+    ],
+    temperature: 0.35,
+    maxTokens: 300,
+    title: "KARTO - SEO Keywords",
+    timeoutMs: TEXT_TIMEOUT_MS,
+  });
+
+  const stem = (w: string) => (w.length > 6 ? w.slice(0, w.length - 2) : w.length > 4 ? w.slice(0, w.length - 1) : w);
+  const productStems = productName
+    .toLowerCase()
+    .split(/\s+/)
+    .map((w) => w.replace(/[^\p{L}\p{N}]/gu, ""))
+    .filter((w) => w.length >= 4)
+    .map(stem);
+
+  // Ключ вида «с ручкой», «без крышки» приписывает товару свойство: оставляем, только если продавец сам его назвал.
+  const facts = `${productName} ${context}`.toLowerCase();
+  const inventsProperty = (line: string) =>
+    [...line.matchAll(/(?:^|\s)(?:с|со|без)\s+(\p{L}{3,})/gu)].some((m) => !facts.includes(m[1]!.slice(0, Math.max(3, m[1]!.length - 2))));
+
+  const seenSets = new Set<string>();
+  const cleaned = fullText
+    .split(/\n+/)
+    .map((line) => line.replace(/^[\d.\-•*)\]\s«»"]+/, "").replace(/[«»".]+$/g, "").trim().toLowerCase())
+    .filter((line) => {
+      if (!line || line.length < 3 || line.length > 60) return false;
+      if (inventsProperty(line)) return false;
+      if (line.split(/\s+/).length > 6) return false;
+      if (/\b(купить|дешев|дёшев|недорого|лучший|топ)\b/i.test(line)) return false;
+      // Числа, единицы и предлоги не делают запрос новым: сравниваем только смысловые слова.
+      const words = line.split(/\s+/);
+      const meaningful = words.filter((w) => !/^(\d+([.,]\d+)?|л|литр\p{L}*|шт|штук\p{L}*|мм|см|м|кг|г|мл|для|на|с|в|и|из|по|под|к)$/u.test(w));
+      const sig = (meaningful.length ? meaningful : words).map(stem).sort().join("|");
+      if (seenSets.has(sig)) return false;
+      seenSets.add(sig);
+      return true;
+    });
+
+  // Релевантность: ключ должен быть про тот же товар (общая основа слова с названием). Если фильтр съедает почти всё, оставляем как есть.
+  const relevant = productStems.length > 0 ? cleaned.filter((k) => productStems.some((p) => k.includes(p.slice(0, Math.max(4, p.length - 1))))) : cleaned;
+  const picked = relevant.length >= 6 ? relevant : cleaned;
+  return picked.slice(0, 12);
+}
+
+/**
+ * Короткий текст для инфографической карточки: заголовок и 3–4 преимущества.
+ * Берёт факты только из названия и описания, ничего не выдумывает.
+ */
+export async function suggestCardTextOpenRouter(
+  productName: string,
+  description: string
+): Promise<{ title: string; bullets: string[] }> {
+  const prompt = `Ты дизайнер карточек для Wildberries и Ozon. Товар: "${productName}".
+${description.trim() ? `Описание товара:\n"""\n${description.trim().slice(0, 2500)}\n"""\n` : ""}
+Придумай короткий текст для картинки карточки:
+1. Заголовок: 2–5 слов, суть товара или главная выгода (не длиннее 40 символов).
+2. Три преимущества: каждое 2–4 слова (не длиннее 28 символов), конкретные факты из описания или названия (материал, размер, объём, назначение). Без общих слов вроде «высокое качество».
+
+Только факты из названия и описания, ничего не выдумывай. Русский язык.
+Формат ответа строго такой, без пояснений:
+ЗАГОЛОВОК: ...
+- ...
+- ...
+- ...`;
+
+  const fullText = await callOpenRouter({
+    model: resolveSuggestNamesModel(),
+    messages: [
+      { role: "system", content: "Ты помощник по оформлению карточек товара. Отвечай строго в заданном формате." },
+      { role: "user", content: prompt },
+    ],
+    temperature: 0.4,
+    maxTokens: 250,
+    title: "KARTO - Card Text",
+    timeoutMs: TEXT_TIMEOUT_MS,
+  });
+
+  const lines = fullText.split(/\n+/).map((l) => l.trim()).filter(Boolean);
+  const titleLine = lines.find((l) => /^заголовок\s*:/i.test(l));
+  const title = (titleLine ? titleLine.replace(/^заголовок\s*:/i, "") : "").replace(/[«»"]/g, "").trim().slice(0, 40);
+  const bullets = lines
+    .filter((l) => /^[-•*–—]\s*/.test(l))
+    .map((l) => l.replace(/^[-•*–—]\s*/, "").replace(/[«».]+$/g, "").trim().slice(0, 28))
+    .filter((l) => l.length >= 3)
+    .slice(0, 4);
+  return { title, bullets };
 }

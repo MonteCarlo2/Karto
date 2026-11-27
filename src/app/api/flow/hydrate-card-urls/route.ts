@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { apiUnauthorizedResponse, requireApiUser } from "@/lib/auth/require-api-user";
 import { ensureFlowCardDisplayUrl } from "@/lib/flow/cache-flow-card-image";
 
 export const maxDuration = 120;
@@ -8,6 +9,8 @@ export const maxDuration = 120;
  */
 export async function POST(request: NextRequest) {
   try {
+    const auth = await requireApiUser(request);
+    if (!auth.user) return apiUnauthorizedResponse(auth);
     const body = await request.json();
     const raw = body?.urls;
     if (!Array.isArray(raw)) {
@@ -15,10 +18,10 @@ export async function POST(request: NextRequest) {
     }
 
     const urls = await Promise.all(
-      raw.map(async (item: unknown) => {
+      raw.slice(0, 40).map(async (item: unknown) => {
         if (item === null || item === undefined) return null;
         if (typeof item !== "string" || !item.trim()) return null;
-        return ensureFlowCardDisplayUrl(item);
+        return ensureFlowCardDisplayUrl(item, { untrusted: true });
       })
     );
 

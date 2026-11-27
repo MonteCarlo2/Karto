@@ -129,7 +129,7 @@ function TelegramHelpButton() {
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: 4 }}
               transition={{ duration: 0.15 }}
-              className="fixed z-[300] rounded-xl border px-3.5 py-3 shadow-[0_14px_36px_-12px_rgba(10,10,10,0.22)]"
+              className="fixed z-[300] rounded-xl border px-3.5 py-3 shadow-[0_14px_36px_-12px_rgba(1,20,8,0.22)]"
               style={{
                 top: pos.top,
                 left: pos.left,
@@ -339,7 +339,7 @@ export function WorkspaceTelegramPanel({
         className="px-4 py-3.5 sm:px-5"
         style={{
           background:
-            "linear-gradient(135deg, rgba(36,161,222,0.09) 0%, rgba(243,241,234,0.42) 60%, rgba(36,161,222,0.05) 100%)",
+            "transparent",
         }}
       >
         <div className="flex items-start gap-3">
@@ -348,10 +348,10 @@ export function WorkspaceTelegramPanel({
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2">
               <p
-                className="shrink-0 text-[13px] font-bold uppercase leading-none tracking-[0.08em] whitespace-nowrap"
-                style={{ ...wsSans, color: "#1788C7" }}
+                className="shrink-0 whitespace-nowrap text-[15px] font-bold leading-none tracking-[-0.01em]"
+                style={{ ...wsSans, color: "#011408" }}
               >
-                Интеграция с Телеграммом
+                Отзывы в Telegram
               </p>
               <TelegramHelpButton />
               <StatusDot active={linked} loading={loading || (!statusKnown && Boolean(error))} />

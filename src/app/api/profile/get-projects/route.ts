@@ -161,6 +161,10 @@ export async function GET(request: NextRequest) {
           updatedAt: session.updated_at,
           productName: understanding?.product_name || "Без названия",
           photoUrl: understanding?.photo_url || null,
+          // Загруженные снимки в базу не кладутся: для списка берём первый готовый слайд потока.
+          previewUrl: Array.isArray(visual?.slides)
+            ? ((visual.slides as Array<{ imageUrl?: unknown }>).map((s) => s?.imageUrl).find((u): u is string => typeof u === "string" && /^(https?:\/\/|\/)/.test(u)) ?? null)
+            : null,
           method: understanding?.selected_method || null,
           description: description?.final_description || null,
           isCompleted: isCompleted,

@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { buildProductCardPrompt, CARD_STYLES } from "@/lib/services/nanobanana";
 import { classifyFlowImageError } from "@/lib/flow-image-errors";
 import { generateFlowImage, isFlowImageProviderConfigured } from "@/lib/services/flow-image-generation";
-import { KieAiContentFilteredError, kieErrorToClient } from "@/lib/services/kie-ai-errors";
+import { ContentFilteredError, generationErrorToClient } from "@/lib/services/generation-errors";
 import { isSupabaseNetworkError } from "@/lib/supabase/network-error";
 import { 
   downloadImage, 
@@ -621,7 +621,7 @@ ${finalTextPresentation}
       );
     } catch (error: unknown) {
       console.error("❌ Ошибка в generateFlowImage:", error);
-      if (error instanceof KieAiContentFilteredError) throw error;
+      if (error instanceof ContentFilteredError) throw error;
       const msg = error instanceof Error ? error.message : String(error);
       throw new Error(
         `Модель не смогла сгенерировать изображение. Ошибка: ${msg || "Неизвестная ошибка"}`
@@ -683,7 +683,7 @@ ${finalTextPresentation}
       );
     }
 
-    const payload = kieErrorToClient(error);
+    const payload = generationErrorToClient(error);
     const status = payload.code === "CONTENT_FILTER" ? 422 : 500;
     return NextResponse.json(
       { success: false, error: payload.message, ...(payload.code ? { code: payload.code } : {}) },

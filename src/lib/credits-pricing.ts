@@ -1,6 +1,6 @@
 /**
  * Единые «Кредиты» KARTO: фото + видео в Креативе и внутри Потока.
- * Якорь: 1 фото 4K = 100 кредитов (COGS ≈ $0.14).
+ * Якорь: 1 фото 4K = 100 кредитов (себестоимость на 26.11.2026 ≈ $0.09–0.13).
  */
 
 export const CREDIT_PHOTO_4K = 100;
@@ -66,7 +66,7 @@ export const LEGACY_VIDEO_TOKEN_TO_CREDITS = 0.7;
 
 export type VideoModeKey = "standard" | "pro" | "sync";
 
-/** Seedance «Стандарт»: кредиты без звука; со звуком ×2. */
+/** «Стандарт»: кредиты без звука; со звуком ×2. */
 const STANDARD_CREDITS: Record<
   "480p" | "720p" | "1080p",
   Record<4 | 8 | 12, number>
@@ -76,7 +76,7 @@ const STANDARD_CREDITS: Record<
   "1080p": { 4: 110, 8: 215, 12: 320 },
 };
 
-/** Kling «Про» 1080p без звука; со звуком ×2. */
+/** «Про» 1080p без звука; со звуком ×2. */
 const PRO_CREDITS: Record<5 | 10, number> = {
   5: 200,
   10: 400,
@@ -87,7 +87,7 @@ const SYNC_PER_SEC: Record<"720p" | "1080p", number> = {
   "1080p": 65,
 };
 
-/** Grok в Потоке: своё видео 3–10 с. */
+/** Видео по описанию в Потоке: своё видео 3–10 с. */
 const FLOW_GROK_CREDITS: Record<number, number> = {
   3: 35,
   4: 45,

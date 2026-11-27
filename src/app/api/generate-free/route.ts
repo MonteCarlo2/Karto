@@ -1,11 +1,20 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createServerClient } from "@/lib/supabase/server";
-import { generateWithKieAi } from "@/lib/services/kie-ai";
-import { kieErrorToClient } from "@/lib/services/kie-ai-errors";
+import { generationErrorToClient } from "@/lib/services/generation-errors";
 import { getFreeGenImageProvider } from "@/lib/services/free-gen-provider";
 import { generateWithEvolinkGemini } from "@/lib/services/evolink-images";
-import { generateWithWaveSpeedNanoBanana2 } from "@/lib/services/wavespeed-images";
+import { generateWaveSpeedImage } from "@/lib/services/wavespeed-images";
 import { CREDIT_PHOTO_4K } from "@/lib/credits-pricing";
+import { saveFreeImageToFeed } from "@/lib/services/free-feed";
+import { generateFlowImage, isFlowMockImagesEnabled } from "@/lib/services/flow-image-generation";
+
+/** Подсказки для разных вариантов одного запроса: чтобы 2–4 кадра не получались одинаковыми. */
+const VARIATION_HINTS = [
+  "Композиция по центру, прямой ракурс, мягкий ровный свет.",
+  "Другой ракурс: вид под углом три четверти, выразительные боковые тени.",
+  "Другая композиция: крупнее план, предмет смещён от центра, больше воздуха и глубины.",
+  "Другое настроение: иное освещение и цветовая гамма фона, атмосфера отличается от остальных вариантов.",
+];
 import { addCredits, consumeCredits, getCreditBalance, migrateLegacyCreativeToCredits } from "@/lib/credits";
 
 /**
@@ -15,43 +24,14 @@ export async function POST(request: NextRequest) {
   const tRequest = Date.now();
   const provider = getFreeGenImageProvider();
 
-  if (provider === "kie") {
-    if (!process.env.KIE_AI_API_KEY && !process.env.KIE_API_KEY) {
-      return NextResponse.json(
-        {
-          success: false,
-          error: "KIE_AI_API_KEY не настроен",
-          details: "Добавьте KIE_AI_API_KEY (или KIE_API_KEY) в файл .env.local",
-        },
-        { status: 500 }
-      );
-    }
-  } else if (provider === "wavespeed") {
+  if (provider === "wavespeed") {
     if (!process.env.WAVESPEED_API_KEY?.trim()) {
-      return NextResponse.json(
-        {
-          success: false,
-          error: "WAVESPEED_API_KEY не настроен",
-          details:
-            "WaveSpeed включён для свободного творчества: добавьте WAVESPEED_API_KEY (кабинет WaveSpeed). Вернуть KIE без ключа можно так: удалите WAVESPEED_API_KEY или задайте FREE_GEN_IMAGE_PROVIDER=kie.",
-        },
-        { status: 500 }
-      );
+      console.error("[generate-free] WAVESPEED_API_KEY не настроен");
+      return NextResponse.json({ success: false, error: "Генерация временно недоступна. Кредиты не списаны." }, { status: 500 });
     }
-  } else {
-    const evoKey =
-      process.env.EVOLINK_API_KEY?.trim() || process.env.WAVESPEED_API_KEY?.trim();
-    if (!evoKey) {
-      return NextResponse.json(
-        {
-          success: false,
-          error: "EVOLINK_API_KEY не настроен",
-          details:
-            "Для FREE_GEN_IMAGE_PROVIDER=evolink добавьте EVOLINK_API_KEY в .env.local (временно можно WAVESPEED_API_KEY, если так назван ключ EvoLink).",
-        },
-        { status: 500 }
-      );
-    }
+  } else if (!(process.env.EVOLINK_API_KEY?.trim() || process.env.WAVESPEED_API_KEY?.trim())) {
+    console.error("[generate-free] EVOLINK_API_KEY не настроен");
+    return NextResponse.json({ success: false, error: "Генерация временно недоступна. Кредиты не списаны." }, { status: 500 });
   }
 
   /** Возврат кредитов: один раз и только если они уже списаны. Любая ошибка после списания возвращает деньги клиенту. */
@@ -76,7 +56,15 @@ export async function POST(request: NextRequest) {
     }
 
     // Тело читаем ДО списания кредитов: битый или обрезанный запрос не должен стоить клиенту денег.
-    let body: { prompt?: string; aspectRatio?: string; referenceImages?: unknown };
+    let body: {
+      prompt?: string;
+      aspectRatio?: string;
+      referenceImages?: unknown;
+      variationIndex?: number;
+      variationTotal?: number;
+      saveToFeed?: boolean;
+      visiblePrompt?: string | null;
+    };
     try {
       body = await request.json();
     } catch {
@@ -85,12 +73,32 @@ export async function POST(request: NextRequest) {
         { status: 413 }
       );
     }
-    const { prompt, aspectRatio = "3:4", referenceImages } = body;
+    const { prompt, aspectRatio = "3:4", referenceImages, variationIndex = 0, variationTotal = 1, saveToFeed = false, visiblePrompt = null } = body;
     if (!prompt || !prompt.trim()) {
       return NextResponse.json(
         { success: false, error: "Требуется промпт для генерации" },
         { status: 400 }
       );
+    }
+
+    const total = Math.min(4, Math.max(1, Math.round(Number(variationTotal) || 1)));
+    const index = Math.min(total - 1, Math.max(0, Math.round(Number(variationIndex) || 0)));
+    const providerPrompt =
+      total > 1 ? `${prompt.trim()}\n\nЭто вариант ${index + 1} из ${total}, он должен заметно отличаться от остальных. ${VARIATION_HINTS[index]}` : prompt.trim();
+
+    // Локальный тестовый режим (только разработка): рисуем заглушку, кредиты не трогаем и в базу не пишем
+    if (isFlowMockImagesEnabled()) {
+      await new Promise((r) => setTimeout(r, 2500 + index * 900));
+      const mock = await generateFlowImage(providerPrompt, [], aspectRatio);
+      return NextResponse.json({
+        success: true,
+        mock: true,
+        imageUrl: mock.imageUrl,
+        referenceUsed: true,
+        saved: false,
+        creditsCharged: 0,
+        creditBalance: await getCreditBalance(supabase as any, user.id),
+      });
     }
 
     await migrateLegacyCreativeToCredits(supabase as any, user.id);
@@ -135,13 +143,7 @@ export async function POST(request: NextRequest) {
       await addCredits(supabase as any, user.id, CREDIT_PHOTO_4K);
     };
 
-    const providerLabel =
-      provider === "evolink"
-        ? "EvoLink"
-        : provider === "wavespeed"
-          ? "WaveSpeed (Nano Banana 2)"
-          : "KIE";
-    console.log(`🎨 [FREE GENERATION] Старт (провайдер: ${providerLabel})…`);
+    console.log(`🎨 [FREE GENERATION] Старт (провайдер: ${provider})…`);
     console.log("📝 Промпт:", prompt);
     console.log("📐 Соотношение сторон:", aspectRatio);
     console.log(
@@ -163,22 +165,18 @@ export async function POST(request: NextRequest) {
     try {
       if (provider === "evolink") {
         const out = await generateWithEvolinkGemini(
-          prompt.trim(),
-          imageInput as string[] | undefined,
-          aspectRatio
-        );
-        generatedImageUrl = out.imageUrl;
-        referenceUsed = out.referenceUsed;
-      } else if (provider === "wavespeed") {
-        const out = await generateWithWaveSpeedNanoBanana2(
-          prompt.trim(),
+          providerPrompt,
           imageInput as string[] | undefined,
           aspectRatio
         );
         generatedImageUrl = out.imageUrl;
         referenceUsed = out.referenceUsed;
       } else {
-        const out = await generateWithKieAi(prompt.trim(), imageInput, aspectRatio, "png", "4K");
+        const out = await generateWaveSpeedImage(
+          providerPrompt,
+          imageInput as string[] | undefined,
+          aspectRatio
+        );
         generatedImageUrl = out.imageUrl;
         referenceUsed = out.referenceUsed;
       }
@@ -189,11 +187,21 @@ export async function POST(request: NextRequest) {
     console.log("✅ [FREE GENERATION] Генерация завершена");
     console.log("🔗 URL:", generatedImageUrl);
 
+    const savedUrl = saveToFeed
+      ? await saveFreeImageToFeed(supabase as any, {
+          userId: user.id,
+          imageUrl: generatedImageUrl,
+          prompt: typeof visiblePrompt === "string" && visiblePrompt.trim() ? visiblePrompt.trim() : prompt.trim(),
+          aspectRatio,
+        })
+      : null;
+
     const newBalance = await getCreditBalance(supabase as any, user.id);
 
     return NextResponse.json({
       success: true,
-      imageUrl: generatedImageUrl,
+      saved: Boolean(savedUrl),
+      imageUrl: savedUrl ?? generatedImageUrl,
       referenceUsed: !!referenceUsed,
       creditsCharged: CREDIT_PHOTO_4K,
       creditBalance: newBalance,
@@ -206,18 +214,7 @@ export async function POST(request: NextRequest) {
     } catch (refundErr) {
       console.error("[generate-free] Не удалось вернуть кредиты:", refundErr);
     }
-    if (provider === "evolink" || provider === "wavespeed") {
-      const msg = error instanceof Error ? error.message : String(error);
-      const providerName = provider === "wavespeed" ? "WaveSpeed" : "EvoLink";
-      return NextResponse.json(
-        {
-          success: false,
-          error: msg || `Ошибка генерации (${providerName})`,
-        },
-        { status: 500 }
-      );
-    }
-    const { message, code } = kieErrorToClient(error);
+    const { message, code } = generationErrorToClient(error);
     const status = code === "CONTENT_FILTER" ? 422 : 500;
     return NextResponse.json(
       {

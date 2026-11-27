@@ -10,8 +10,8 @@ const WEEKDAYS = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"] as con
 
 const filterUi = {
   activeBg: "#1A1A1A",
-  activeFg: "#F7F5F0",
-  rangeBg: "rgba(10, 10, 10, 0.06)",
+  activeFg: "#FFFFFF",
+  rangeBg: "rgba(1,20,8, 0.06)",
 } as const;
 
 const MONTHS = [

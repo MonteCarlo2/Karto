@@ -1,10 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createServerClient } from "@/lib/supabase/server";
 import { createServerClientWithAuth } from "@/lib/supabase/server-auth";
-import {
-  getFlowSessionCredits,
-  mergeVisualStatePreservingCredits,
-} from "@/lib/flow/flow-session-credits";
+import { mergeFlowVisualState } from "@/lib/flow/flow-session-credits";
 import { guardFlowApiSession } from "@/lib/flow/guard-flow-api-session";
 
 /**
@@ -88,30 +85,13 @@ export async function POST(request: NextRequest) {
         updateData.slides = visual_slides;
       }
       
-      if (visual_state) {
-        const { data: existingVisualRow } = await supabase
-          .from("visual_data")
-          .select("visual_state")
-          .eq("session_id", session_id)
-          .maybeSingle();
-        const existing = (existingVisualRow?.visual_state || {}) as Record<string, unknown>;
-        const patch = visual_state as Record<string, unknown>;
-        const freshCredits = await getFlowSessionCredits(supabase, session_id);
-        updateData.visual_state = mergeVisualStatePreservingCredits(
-          existing,
-          patch,
-          freshCredits
-        );
+      let visualError: { message: string } | null = null;
+      if (updateData.slides) {
+        ({ error: visualError } = await supabase.from("visual_data").upsert(updateData, { onConflict: "session_id" }));
       }
-      
-      const { error: visualError } = await supabase
-        .from("visual_data")
-        .upsert(
-          updateData,
-          {
-            onConflict: "session_id",
-          }
-        );
+      if (visual_state && !visualError) {
+        ({ error: visualError } = await mergeFlowVisualState(supabase, session_id, visual_state as Record<string, unknown>));
+      }
 
       if (visualError) {
         console.error("❌ Ошибка сохранения визуальных данных:", visualError);

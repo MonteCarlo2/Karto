@@ -1,5 +1,6 @@
 "use client";
 
+import { HubVoiceButton } from "@/components/seller-hub/hub-voice-button";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
@@ -311,21 +312,24 @@ export function WorkspaceManualCompose({
           >
             <StarPicker value={starRating} onChange={setStarRating} />
             <div className="relative">
-              <textarea
-                ref={reviewRef}
-                value={reviewText}
-                onChange={(e) => setReviewText(e.target.value)}
-                placeholder="Вставьте текст отзыва любого объёма…"
-                rows={5}
-                className="min-h-[148px] w-full resize-y rounded-[1rem] border px-4 py-3.5 text-[16px] leading-[1.8] outline-none transition focus:ring-2 focus:ring-[rgba(46,90,67,0.12)] sm:min-h-[160px] sm:text-[17px]"
-                style={{
-                  ...wsComposeText,
-                  borderColor: glass.borderSoft,
-                  backgroundColor: "rgba(255,255,255,0.92)",
-                  color: panel.text,
-                  boxShadow: "inset 0 1px 0 rgba(255,255,255,0.8)",
-                }}
-              />
+              <div className="relative">
+                <textarea
+                  ref={reviewRef}
+                  value={reviewText}
+                  onChange={(e) => setReviewText(e.target.value)}
+                  placeholder="Вставьте текст отзыва любого объёма…"
+                  rows={5}
+                  className="pb-14 min-h-[148px] w-full resize-y rounded-[1rem] border px-4 py-3.5 text-[16px] leading-[1.8] outline-none transition focus:ring-2 focus:ring-[rgba(46,90,67,0.12)] sm:min-h-[160px] sm:text-[17px]"
+                  style={{
+                    ...wsComposeText,
+                    borderColor: glass.borderSoft,
+                    backgroundColor: "rgba(255,255,255,0.92)",
+                    color: panel.text,
+                    boxShadow: "inset 0 1px 0 rgba(255,255,255,0.8)",
+                  }}
+                />
+                <HubVoiceButton value={reviewText} onChange={setReviewText} size={40} className="absolute bottom-3 left-3" />
+              </div>
               {isEmptyReview ? (
                 <span
                   className="absolute bottom-3 right-3 rounded-full px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.08em]"
@@ -383,18 +387,21 @@ export function WorkspaceManualCompose({
               ) : reply ? (
                 <motion.div key="reply" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
                   {editMode ? (
-                    <textarea
-                      value={editDraft}
-                      onChange={(e) => setEditDraft(e.target.value)}
-                      rows={10}
-                      className={`${REPLY_VIEWPORT_CLASS} w-full resize-y rounded-[1rem] border px-4 py-3.5 text-[16px] leading-[1.82] outline-none focus:ring-2 focus:ring-[rgba(46,90,67,0.12)] sm:text-[17px]`}
-                      style={{
-                        ...wsComposeText,
-                        borderColor: glass.borderSoft,
-                        backgroundColor: "rgba(255,255,255,0.92)",
-                        color: panel.text,
-                      }}
-                    />
+                    <div className="relative">
+                      <textarea
+                        value={editDraft}
+                        onChange={(e) => setEditDraft(e.target.value)}
+                        rows={10}
+                        className={`pb-14 ${REPLY_VIEWPORT_CLASS} w-full resize-y rounded-[1rem] border px-4 py-3.5 text-[16px] leading-[1.82] outline-none focus:ring-2 focus:ring-[rgba(46,90,67,0.12)] sm:text-[17px]`}
+                        style={{
+                          ...wsComposeText,
+                          borderColor: glass.borderSoft,
+                          backgroundColor: "rgba(255,255,255,0.92)",
+                          color: panel.text,
+                        }}
+                      />
+                      <HubVoiceButton value={editDraft} onChange={setEditDraft} size={40} className="absolute bottom-2.5 right-2.5" />
+                    </div>
                   ) : (
                     <div
                       className={`relative ${REPLY_VIEWPORT_CLASS} whitespace-pre-wrap rounded-[1rem] border px-5 py-4 text-[16px] leading-[1.82] sm:text-[17px]`}
@@ -473,19 +480,22 @@ export function WorkspaceManualCompose({
                   </div>
 
                   {!editMode ? (
-                    <input
-                      type="text"
-                      value={revisionHint}
-                      onChange={(e) => setRevisionHint(e.target.value)}
-                      placeholder="Уточнение для перегенерации (необязательно)"
-                      className="mt-3 w-full shrink-0 rounded-[0.9rem] border px-3.5 py-2.5 text-[13px] outline-none focus:ring-2 focus:ring-[rgba(46,90,67,0.1)]"
-                      style={{
-                        ...wsSans,
-                        borderColor: glass.borderSoft,
-                        backgroundColor: panel.inputBg,
-                        color: panel.text,
-                      }}
-                    />
+                    <div className="relative mt-3 shrink-0">
+                      <input
+                        type="text"
+                        value={revisionHint}
+                        onChange={(e) => setRevisionHint(e.target.value)}
+                        placeholder="Уточнение для перегенерации (необязательно)"
+                        className="pr-12 mt-3 w-full shrink-0 rounded-[0.9rem] border px-3.5 py-2.5 text-[13px] outline-none focus:ring-2 focus:ring-[rgba(46,90,67,0.1)]"
+                        style={{
+                          ...wsSans,
+                          borderColor: glass.borderSoft,
+                          backgroundColor: panel.inputBg,
+                          color: panel.text,
+                        }}
+                      />
+                      <HubVoiceButton value={revisionHint} onChange={setRevisionHint} size={32} className="absolute right-1.5 top-1/2 -translate-y-1/2" />
+                    </div>
                   ) : null}
 
                   {source === "local" ? (
@@ -547,7 +557,7 @@ function ComposePanel({
 
   const shell = (
     <WsGlassPanel
-      className="overflow-hidden shadow-[0_24px_64px_-42px_rgba(10,10,10,0.28)]"
+      className="overflow-hidden shadow-[0_24px_64px_-42px_rgba(1,20,8,0.28)]"
       borderColor={panelBorder}
     >
       <div
@@ -559,7 +569,7 @@ function ComposePanel({
           className="pointer-events-none absolute right-4 top-2 text-[3.5rem] font-black leading-none tracking-[-0.06em] sm:text-[4rem]"
           style={{
             ...wsSans,
-            color: isOutput ? "rgba(46,90,67,0.055)" : "rgba(10,10,10,0.04)",
+            color: isOutput ? "rgba(46,90,67,0.055)" : "rgba(1,20,8,0.04)",
           }}
         >
           {step}
@@ -573,7 +583,7 @@ function ComposePanel({
               color: panel.greenDark,
               boxShadow: isOutput
                 ? "0 8px 24px -16px rgba(46,90,67,0.4)"
-                : "0 8px 24px -16px rgba(10,10,10,0.12)",
+                : "0 8px 24px -16px rgba(1,20,8,0.12)",
             }}
           >
             {icon}
@@ -661,7 +671,7 @@ function StarPicker({ value, onChange }: { value: StarKey; onChange: (star: Star
               <Star
                 className="h-7 w-7 sm:h-8 sm:w-8"
                 fill={filled ? "#F4B942" : "transparent"}
-                color={filled ? "#E5A319" : "rgba(10,10,10,0.16)"}
+                color={filled ? "#E5A319" : "rgba(1,20,8,0.16)"}
                 strokeWidth={1.5}
               />
             </button>

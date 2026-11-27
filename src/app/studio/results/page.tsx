@@ -1,25 +1,25 @@
 "use client";
 
+import { BackToWorkshop } from "@/components/workshop/back-to-workshop";
 import { useState, useEffect } from "react";
 import { motion } from "framer-motion";
-import { Check, Download, Copy, Loader2, Film } from "lucide-react";
+import { ArrowRight, Check, ChevronLeft, ChevronRight, Copy, Download, Film, Image as ImageIcon, Loader2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { triggerDownloadFromRemoteUrl } from "@/lib/client/media-download";
 import type { PriceAnalysis } from "@/lib/services/price-analyzer";
 import { formatForCopy } from "@/lib/utils/marketplace-formatter";
-import { ResultsProductDescription } from "@/components/studio/ProductDescriptionDisplay";
+import { FlowProductDescription } from "@/components/studio/ProductDescriptionDisplay";
 import { demoFlowCreditsLabelRu } from "@/lib/demo-flow";
 import { resolveFlowPhoto, resolveFlowProductName } from "@/lib/flow/flow-photo-cache";
 import { flowPriceCacheKey, flowVisualSlidesKey } from "@/lib/flow/flow-persistence-keys";
 import { GalleryProxiedImg } from "@/components/media/gallery-proxied-img";
-import {
-  GALLERY_GRID_PROXY_MAX_WIDTH,
-} from "@/lib/client/gallery-display-url";
+import { GALLERY_GRID_PROXY_MAX_WIDTH, GALLERY_REFERENCE_PROXY_MAX_WIDTH } from "@/lib/client/gallery-display-url";
 import { useToast } from "@/components/ui/toast";
 import { createBrowserClient } from "@/lib/supabase/client";
 import { clearFlowSessionClient } from "@/lib/flow/clear-flow-session-client";
 import { DemoFlowBadge } from "@/components/studio/DemoFlowBadge";
 import { useDemoFlowSession } from "@/lib/hooks/use-demo-flow-session";
+import { KartoLogoMark } from "@/components/ui/logo";
 
 interface VisualSlide {
   id: number;
@@ -35,6 +35,12 @@ interface VisualSlide {
 type ResultMediaItem =
   | { kind: "image"; url: string; posterUrl: string; slideId: number }
   | { kind: "video"; url: string; posterUrl: string | null; slideId: number };
+
+const MARKETS = {
+  WB: { logo: "/logos/marketplace-wildberries-app.png", name: "Wildberries" },
+  Ozon: { logo: "/logos/marketplace-ozon-app.png", name: "Ozon" },
+  "Yandex Market": { logo: "/logos/marketplace-yandex-market-app.png", name: "Яндекс Маркет" },
+} as const;
 
 function slideVideosNewestFirst(slide: VisualSlide): string[] {
   const seen = new Set<string>();
@@ -52,24 +58,17 @@ function slideVideosNewestFirst(slide: VisualSlide): string[] {
 function buildResultMediaItems(slides: VisualSlide[]): ResultMediaItem[] {
   const items: ResultMediaItem[] = [];
   for (const slide of slides) {
-    if (slide.imageUrl) {
-      items.push({
-        kind: "image",
-        url: slide.imageUrl,
-        posterUrl: slide.imageUrl,
-        slideId: slide.id,
-      });
-    }
+    if (slide.imageUrl) items.push({ kind: "image", url: slide.imageUrl, posterUrl: slide.imageUrl, slideId: slide.id });
     for (const videoUrl of slideVideosNewestFirst(slide)) {
-      items.push({
-        kind: "video",
-        url: videoUrl,
-        posterUrl: slide.imageUrl,
-        slideId: slide.id,
-      });
+      items.push({ kind: "video", url: videoUrl, posterUrl: slide.imageUrl, slideId: slide.id });
     }
   }
   return items;
+}
+
+function mediaLabel(item: ResultMediaItem): string {
+  if (item.kind === "video") return `Видео · ${item.slideId === 1 ? "главная" : `фото ${item.slideId}`}`;
+  return item.slideId === 1 ? "Главная карточка" : `Фото ${item.slideId}`;
 }
 
 function normalizeVisualSlides(raw: unknown): VisualSlide[] {
@@ -78,32 +77,63 @@ function normalizeVisualSlides(raw: unknown): VisualSlide[] {
     .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === "object"))
     .map((item, index) => {
       const aspect = item.aspectRatio;
-      const aspectRatio: VisualSlide["aspectRatio"] =
-        aspect === "3:4" || aspect === "4:3" || aspect === "9:16" || aspect === "1:1"
-          ? aspect
-          : "3:4";
+      const aspectRatio: VisualSlide["aspectRatio"] = aspect === "3:4" || aspect === "4:3" || aspect === "9:16" || aspect === "1:1" ? aspect : "3:4";
       return {
         id: typeof item.id === "number" ? item.id : index + 1,
         imageUrl: typeof item.imageUrl === "string" ? item.imageUrl : null,
-        variants: Array.isArray(item.variants)
-          ? item.variants.filter((v): v is string => typeof v === "string")
-          : [],
+        variants: Array.isArray(item.variants) ? item.variants.filter((v): v is string => typeof v === "string") : [],
         videoUrl: typeof item.videoUrl === "string" ? item.videoUrl : null,
-        videoVariants: Array.isArray(item.videoVariants)
-          ? item.videoVariants.filter((v): v is string => typeof v === "string")
-          : [],
+        videoVariants: Array.isArray(item.videoVariants) ? item.videoVariants.filter((v): v is string => typeof v === "string") : [],
         prompt: typeof item.prompt === "string" ? item.prompt : "",
         scenario: typeof item.scenario === "string" ? item.scenario : null,
         aspectRatio,
       };
     })
-    .filter(
-      (slide) =>
-        slide.imageUrl ||
-        slide.videoUrl ||
-        (slide.videoVariants?.length ?? 0) > 0
-    );
+    .filter((slide) => slide.imageUrl || slide.videoUrl || (slide.videoVariants?.length ?? 0) > 0);
 }
+
+function stripMarkdown(text: string): string {
+  return (text || "").replace(/\*\*([^*]+)\*\*/g, "$1").replace(/\*([^*]+)\*/g, "$1");
+}
+
+/** Краткая выжимка вердикта: первые предложения, не длиннее ~320 знаков. */
+function shortVerdict(text: string, max = 320): string {
+  const clean = stripMarkdown(text).replace(/\s+/g, " ").trim();
+  if (clean.length <= max) return clean;
+  const cut = clean.slice(0, max);
+  const lastDot = Math.max(cut.lastIndexOf(". "), cut.lastIndexOf("! "), cut.lastIndexOf("? "));
+  return lastDot > 120 ? cut.slice(0, lastDot + 1) : `${cut.replace(/\s+\S*$/, "")}…`;
+}
+
+async function writeClipboard(text: string): Promise<void> {
+  if (navigator.clipboard?.writeText) {
+    await navigator.clipboard.writeText(text);
+    return;
+  }
+  const ta = document.createElement("textarea");
+  ta.value = text;
+  ta.style.cssText = "position:fixed;left:-9999px;top:-9999px";
+  document.body.appendChild(ta);
+  ta.focus();
+  ta.select();
+  const ok = document.execCommand("copy");
+  document.body.removeChild(ta);
+  if (!ok) throw new Error("copy failed");
+}
+
+function SectionHead({ title, hint, action }: { title: string; hint?: string; action?: React.ReactNode }) {
+  return (
+    <div className="mb-5 flex items-end justify-between gap-4 border-b border-[var(--hub-border-card)] pb-3">
+      <div className="flex items-baseline gap-3">
+        <h2 className="text-[26px] font-semibold leading-none tracking-[-0.035em] text-[var(--hub-text)]">{title}</h2>
+        {hint ? <span className="text-[14px] text-[var(--hub-text-muted)]">{hint}</span> : null}
+      </div>
+      {action}
+    </div>
+  );
+}
+
+const ghostBtn = "flex h-10 items-center gap-2 rounded-full border border-[var(--hub-border-strong)] px-4 text-[14px] font-semibold text-[var(--hub-text)] outline-none transition-colors hover:border-[#070907] disabled:opacity-60";
 
 export default function ResultsPage() {
   const router = useRouter();
@@ -116,10 +146,12 @@ export default function ResultsPage() {
   const [visualSlides, setVisualSlides] = useState<VisualSlide[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [downloadBusyKey, setDownloadBusyKey] = useState<string | null>(null);
+  const [downloadingAll, setDownloadingAll] = useState(false);
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [finishing, setFinishing] = useState(false);
   const [sessionId, setSessionId] = useState<string | null>(null);
   const demoSession = useDemoFlowSession(sessionId);
 
-  // Скрываем navbar и footer на этой странице
   useEffect(() => {
     const navbar = document.querySelector("header");
     const footer = document.querySelector("footer");
@@ -137,37 +169,33 @@ export default function ResultsPage() {
       try {
         const savedSessionId = localStorage.getItem("karto_session_id");
         if (!savedSessionId) {
-          router.push("/studio/understanding");
+          router.push("/studio/workshop");
           return;
         }
         setSessionId(savedSessionId);
 
-        // 1. Загружаем данные понимания (название, фото)
-        const understandingResponse = await fetch("/api/supabase/get-understanding", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ session_id: savedSessionId }),
-        });
-        const understandingData = await understandingResponse.json();
-        if (understandingData.success && understandingData.data) {
+        const post = (url: string) =>
+          fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ session_id: savedSessionId }) }).then((r) => r.json());
+
+        // Понимание, описание и результаты грузим параллельно
+        const [understandingData, descriptionData, resultsData] = await Promise.all([
+          post("/api/supabase/get-understanding").catch(() => null),
+          post("/api/supabase/get-description").catch(() => null),
+          post("/api/supabase/get-results").catch(() => null),
+        ]);
+
+        if (understandingData?.success && understandingData.data) {
           setProductName(resolveFlowProductName(understandingData.data.product_name));
           setPhotoUrl(resolveFlowPhoto(savedSessionId, understandingData.data.photo_url));
+        } else {
+          setProductName(resolveFlowProductName(null));
+          setPhotoUrl(resolveFlowPhoto(savedSessionId, null));
         }
 
-        // 2. Загружаем описание
-        const descriptionResponse = await fetch("/api/supabase/get-description", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ session_id: savedSessionId }),
-        });
-        const descriptionData = await descriptionResponse.json();
-        if (descriptionData.success && descriptionData.data) {
-          const row = descriptionData.data as {
-            final_description?: string | null;
-            generated_descriptions?: unknown;
-          };
+        if (descriptionData?.success && descriptionData.data) {
+          const row = descriptionData.data as { final_description?: string | null; generated_descriptions?: unknown };
           let text = (row.final_description || "").trim();
-          if (!text && Array.isArray(row.generated_descriptions) && row.generated_descriptions.length > 0) {
+          if (!text && Array.isArray(row.generated_descriptions)) {
             for (const item of row.generated_descriptions) {
               if (item && typeof item === "object" && "description" in item) {
                 const d = String((item as { description?: string }).description || "").trim();
@@ -181,139 +209,55 @@ export default function ResultsPage() {
           setDescription(text);
         }
 
-        // 3. Загружаем результаты (визуал + цена) из Supabase
         let priceData: PriceAnalysis | null = null;
         let visualData: VisualSlide[] = [];
-        
-        try {
-          const resultsResponse = await fetch("/api/supabase/get-results", {
+
+        if (resultsData?.success) {
+          if (Array.isArray(resultsData.visual_slides)) visualData = normalizeVisualSlides(resultsData.visual_slides);
+          if (visualData.length === 0 && Array.isArray(resultsData.visual_state?.generatedCards)) {
+            visualData = resultsData.visual_state.generatedCards
+              .filter((url: unknown): url is string => typeof url === "string" && url.length > 0)
+              .map((url: string, index: number) => ({ id: index + 1, imageUrl: url, variants: [], prompt: "", scenario: null, aspectRatio: "3:4" as const }));
+          }
+          if (resultsData.price_analysis) priceData = resultsData.price_analysis as PriceAnalysis;
+        }
+
+        // Запасной вариант: локальный кэш
+        if (visualData.length === 0) {
+          try {
+            const raw = localStorage.getItem(flowVisualSlidesKey(savedSessionId));
+            if (raw) visualData = normalizeVisualSlides(JSON.parse(raw));
+          } catch {
+            /* ignore */
+          }
+        }
+        if (!priceData) {
+          try {
+            const raw = localStorage.getItem(flowPriceCacheKey(savedSessionId)) || localStorage.getItem(`karto_price_analysis_${savedSessionId}`);
+            if (raw) {
+              const cached = JSON.parse(raw);
+              if (cached?.analysis) priceData = cached.analysis as PriceAnalysis;
+            }
+          } catch {
+            /* ignore */
+          }
+        }
+
+        setVisualSlides(visualData);
+        setActiveImageIndex(0);
+        setPriceAnalysis(priceData);
+
+        // Фиксируем итоги в базе: так их можно открыть позже из «Мастерской → Потоки»
+        if (visualData.length > 0 || priceData) {
+          fetch("/api/supabase/save-results", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ session_id: savedSessionId }),
-          });
-          
-          const resultsData = await resultsResponse.json();
-          
-          if (resultsData.success) {
-            // Загружаем визуальные данные из Supabase
-            if (resultsData.visual_slides && Array.isArray(resultsData.visual_slides)) {
-              visualData = normalizeVisualSlides(resultsData.visual_slides);
-            }
-
-            if (
-              visualData.length === 0 &&
-              resultsData.visual_state?.generatedCards &&
-              Array.isArray(resultsData.visual_state.generatedCards)
-            ) {
-              visualData = resultsData.visual_state.generatedCards
-                .filter((url: unknown): url is string => typeof url === "string" && url.length > 0)
-                .map((url: string, index: number) => ({
-                  id: index + 1,
-                  imageUrl: url,
-                  variants: [],
-                  prompt: "",
-                  scenario: null,
-                  aspectRatio: "3:4" as const,
-                }));
-            }
-
-            if (visualData.length > 0) {
-              setVisualSlides(visualData);
-              setActiveImageIndex(0);
-              console.log("✅ Визуальные данные загружены из Supabase:", visualData.length, "слайдов");
-            }
-            
-            // Загружаем данные цены из Supabase
-            if (resultsData.price_analysis) {
-              priceData = resultsData.price_analysis as PriceAnalysis;
-              setPriceAnalysis(priceData);
-              console.log("✅ Данные цены загружены из Supabase");
-            }
-          }
-        } catch (error) {
-          console.error("Ошибка загрузки результатов из Supabase:", error);
+            body: JSON.stringify({ session_id: savedSessionId, visual_slides: visualData.length > 0 ? visualData : null, price_analysis: priceData || null }),
+          }).catch((error) => console.error("Ошибка сохранения результатов в БД:", error));
         }
-        
-        // Fallback: если в Supabase нет данных, пытаемся загрузить из localStorage
-        if (visualData.length === 0) {
-          const visualCacheKey = flowVisualSlidesKey(savedSessionId);
-          const visualCachedRaw = localStorage.getItem(visualCacheKey);
-          if (visualCachedRaw) {
-            try {
-              const visualCached = JSON.parse(visualCachedRaw);
-              if (Array.isArray(visualCached)) {
-                visualData = normalizeVisualSlides(visualCached);
-                setVisualSlides(visualData);
-                if (visualData.length > 0) {
-                  setActiveImageIndex(0);
-                }
-                console.log("✅ Визуальные данные загружены из localStorage (fallback):", visualData.length, "слайдов");
-              }
-            } catch (e) {
-              console.error("Ошибка парсинга кэша визуала:", e);
-            }
-          }
-        }
-        
-        if (!priceData) {
-          const cacheKey = flowPriceCacheKey(savedSessionId);
-          const cachedRaw = localStorage.getItem(cacheKey);
-          if (!cachedRaw) {
-            const legacyKey = `karto_price_analysis_${savedSessionId}`;
-            const legacyRaw = localStorage.getItem(legacyKey);
-            if (legacyRaw) {
-              try {
-                const cached = JSON.parse(legacyRaw);
-                if (cached?.analysis) {
-                  priceData = cached.analysis as PriceAnalysis;
-                  setPriceAnalysis(priceData);
-                }
-              } catch {
-                /* ignore */
-              }
-            }
-          }
-          if (!priceData && cachedRaw) {
-            try {
-              const cached = JSON.parse(cachedRaw);
-              if (cached?.analysis) {
-                priceData = cached.analysis as PriceAnalysis;
-                setPriceAnalysis(priceData);
-                console.log("✅ Данные цены загружены из localStorage (fallback)");
-              }
-            } catch (e) {
-              console.error("Ошибка парсинга кэша цены:", e);
-            }
-          }
-        }
-
-        // 5. Сохраняем результаты в БД сразу после загрузки
-        if (visualData.length > 0 || priceData) {
-          try {
-            const saveResponse = await fetch("/api/supabase/save-results", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                session_id: savedSessionId,
-                visual_slides: visualData.length > 0 ? visualData : null,
-                price_analysis: priceData || null,
-              }),
-            });
-
-            const saveData = await saveResponse.json();
-            if (saveData.success) {
-              console.log("✅ Результаты потока сохранены в БД");
-            } else {
-              console.error("❌ Ошибка сохранения результатов:", saveData.error);
-            }
-          } catch (error) {
-            console.error("Ошибка сохранения результатов в БД:", error);
-          }
-        }
-
-        setIsLoading(false);
       } catch (error) {
         console.error("Ошибка загрузки данных:", error);
+      } finally {
         setIsLoading(false);
       }
     };
@@ -321,150 +265,103 @@ export default function ResultsPage() {
     loadAllData();
   }, [router]);
 
-  // Все медиа: фото и видео из слайдов
   const allMedia = buildResultMediaItems(visualSlides);
-  const activeMedia = allMedia[activeImageIndex] || null;
-  const activePoster =
-    activeMedia?.kind === "video"
-      ? activeMedia.posterUrl || activeMedia.url
-      : activeMedia?.url || null;
+  const photoCount = allMedia.filter((m) => m.kind === "image").length;
+  const videoCount = allMedia.length - photoCount;
+  const activeMedia = allMedia[Math.min(activeImageIndex, Math.max(0, allMedia.length - 1))] || null;
+  const hasPrice = Boolean(priceAnalysis?.recommendedPrice && priceAnalysis.recommendedPrice > 0);
+  const rub = (n: number) => new Intl.NumberFormat("ru-RU").format(Math.round(n || 0));
 
-  // Скачивание фото или видео
-  const handleDownloadMedia = async (
-    item: ResultMediaItem,
-    index: number,
-    e?: React.MouseEvent
-  ) => {
-    if (e) e.stopPropagation();
+  const go = (d: number) => {
+    if (allMedia.length < 2) return;
+    setActiveImageIndex((i) => (i + d + allMedia.length) % allMedia.length);
+  };
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA") return;
+      if (e.key === "ArrowLeft") go(-1);
+      if (e.key === "ArrowRight") go(1);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [allMedia.length]);
+
+  const downloadOne = async (item: ResultMediaItem, index: number) => {
     const key = `${item.url}::${index}`;
     if (downloadBusyKey) return;
     setDownloadBusyKey(key);
-    showToast({
-      type: "info",
-      message: "Готовим файл к скачиванию…",
-      durationMs: 5000,
-    });
     try {
       await triggerDownloadFromRemoteUrl({
         url: item.url,
         mediaType: item.kind === "video" ? "video" : "image",
-        filenameBase:
-          item.kind === "video"
-            ? `karto-flow-video-${item.slideId}`
-            : `karto-visual-${index + 1}`,
-        onFinally: () => setDownloadBusyKey(null),
+        filenameBase: item.kind === "video" ? `karto-video-${item.slideId}-${index + 1}` : `karto-photo-${item.slideId}`,
       });
+      showToast({ type: "success", message: item.kind === "video" ? "Видео сохранено" : "Фото сохранено", durationMs: 2200 });
     } catch (error) {
-      console.warn("Ошибка скачивания:", error);
-      showToast({
-        type: "error",
-        message:
-          error instanceof Error ? error.message : "Ошибка при скачивании файла",
-      });
+      showToast({ type: "error", message: error instanceof Error ? error.message : "Не удалось скачать. Попробуйте ещё раз." });
+    } finally {
+      setDownloadBusyKey(null);
     }
   };
 
-  // Копирование описания
-  const handleCopyDescription = async () => {
-    if (!description) return;
+  const downloadAll = async () => {
+    if (downloadingAll || allMedia.length === 0) return;
+    setDownloadingAll(true);
     try {
-      const textToCopy = formatForCopy(description);
-      
-      // Пробуем современный Clipboard API
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        await navigator.clipboard.writeText(textToCopy);
-      } else {
-        // Fallback для старых браузеров
-        const textArea = document.createElement("textarea");
-        textArea.value = textToCopy;
-        textArea.style.position = "fixed";
-        textArea.style.left = "-999999px";
-        textArea.style.top = "-999999px";
-        document.body.appendChild(textArea);
-        textArea.focus();
-        textArea.select();
-        const successful = document.execCommand("copy");
-        document.body.removeChild(textArea);
-        
-        if (!successful) {
-          throw new Error("Не удалось скопировать через execCommand");
-        }
+      for (let i = 0; i < allMedia.length; i++) {
+        const item = allMedia[i];
+        await triggerDownloadFromRemoteUrl({
+          url: item.url,
+          mediaType: item.kind === "video" ? "video" : "image",
+          filenameBase: item.kind === "video" ? `karto-video-${item.slideId}-${i + 1}` : `karto-photo-${item.slideId}`,
+        });
+        await new Promise((r) => setTimeout(r, 400));
       }
-      
-      // Показываем уведомление без alert
-      const notification = document.createElement("div");
-      notification.textContent = "Описание скопировано!";
-      notification.style.cssText = "position: fixed; top: 20px; right: 20px; background: #1F4E3D; color: white; padding: 12px 20px; border-radius: 8px; z-index: 10000; font-weight: 500; box-shadow: 0 4px 12px rgba(0,0,0,0.15);";
-      document.body.appendChild(notification);
-      setTimeout(() => {
-        notification.remove();
-      }, 2000);
-    } catch (error) {
-      console.error("Ошибка копирования:", error);
-      alert("Ошибка при копировании описания. Попробуйте выделить текст вручную.");
+      showToast({ type: "success", message: `Сохранено файлов: ${allMedia.length}`, durationMs: 3000 });
+    } catch {
+      showToast({ type: "error", message: "Не все файлы удалось скачать. Скачайте оставшиеся по одному." });
+    } finally {
+      setDownloadingAll(false);
     }
   };
 
-  // Копирование анализа цены
-  const handleCopyPriceAnalysis = async () => {
-    if (!priceAnalysis) return;
+  const copy = async (key: string, text: string, okMessage: string) => {
     try {
-      let text = `РЕКОМЕНДОВАННАЯ ЦЕНА: ${priceAnalysis.recommendedPrice} ₽\n\n`;
-      text += `Маржинальность: ${priceAnalysis.marginLevel}\n\n`;
-      
-      if (priceAnalysis.nicheSummary) {
-        text += `АНАЛИЗ НИШИ:\n${priceAnalysis.nicheSummary}\n\n`;
-      }
-      
-      text += `СРАВНЕНИЕ С МАРКЕТПЛЕЙСАМИ:\n`;
-      priceAnalysis.competitors.forEach((comp) => {
-        text += `${comp.platform}: ~${comp.averagePrice} ₽\n`;
-      });
-      
-      text += `\n${priceAnalysis.verdict}`;
-      
-      if (priceAnalysis.priceExplanation) {
-        text += `\n\n${priceAnalysis.priceExplanation}`;
-      }
-
-      // Пробуем современный Clipboard API
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        await navigator.clipboard.writeText(text);
-      } else {
-        // Fallback для старых браузеров
-        const textArea = document.createElement("textarea");
-        textArea.value = text;
-        textArea.style.position = "fixed";
-        textArea.style.left = "-999999px";
-        textArea.style.top = "-999999px";
-        document.body.appendChild(textArea);
-        textArea.focus();
-        textArea.select();
-        const successful = document.execCommand("copy");
-        document.body.removeChild(textArea);
-        
-        if (!successful) {
-          throw new Error("Не удалось скопировать через execCommand");
-        }
-      }
-      
-      // Показываем уведомление без alert
-      const notification = document.createElement("div");
-      notification.textContent = "Анализ цены скопирован!";
-      notification.style.cssText = "position: fixed; top: 20px; right: 20px; background: #1F4E3D; color: white; padding: 12px 20px; border-radius: 8px; z-index: 10000; font-weight: 500; box-shadow: 0 4px 12px rgba(0,0,0,0.15);";
-      document.body.appendChild(notification);
-      setTimeout(() => {
-        notification.remove();
-      }, 2000);
-    } catch (error) {
-      console.error("Ошибка копирования:", error);
-      alert("Ошибка при копировании анализа. Попробуйте выделить текст вручную.");
+      await writeClipboard(text);
+      setCopiedKey(key);
+      showToast({ type: "success", message: okMessage, durationMs: 2200 });
+      setTimeout(() => setCopiedKey((k) => (k === key ? null : k)), 2200);
+    } catch {
+      showToast({ type: "error", message: "Не удалось скопировать. Выделите текст и скопируйте вручную." });
     }
   };
 
+  const priceText = () => {
+    if (!priceAnalysis) return "";
+    let t = `ЦЕНА\nРекомендуемая цена: ${hasPrice ? `${rub(priceAnalysis.recommendedPrice)} ₽` : "—"} (маржа: ${priceAnalysis.marginLevel || "не указана"})\nСпрос: ${priceAnalysis.demandLevel}\n`;
+    priceAnalysis.competitors.forEach((c) => {
+      const m = MARKETS[c.platform];
+      t += `• ${m?.name ?? c.platform}: ${c.averagePrice > 0 ? `ср. цена ${rub(c.averagePrice)} ₽` : "нет данных"}\n`;
+    });
+    const verdict = priceAnalysis.priceExplanation || priceAnalysis.verdict;
+    if (verdict) t += `\n${stripMarkdown(verdict)}\n`;
+    return t.trim();
+  };
 
-  // Завершение потока - переход на главный экран
+  const fullReport = () => {
+    const parts = [`ИТОГИ ПОТОКА: ${productName || "товар"}`];
+    parts.push(`ФОТО И ВИДЕО\nФото: ${photoCount}, видео: ${videoCount}`);
+    if (description) parts.push(`ОПИСАНИЕ\n${formatForCopy(description)}`);
+    if (priceAnalysis) parts.push(priceText());
+    return parts.join("\n\n");
+  };
+
+  // Завершение потока: итоги уже сохранены в БД, поток доступен в «Мастерской»
   const handleCompleteFlow = async () => {
+    if (finishing) return;
+    setFinishing(true);
     const sid = sessionId ?? localStorage.getItem("karto_session_id");
     if (sid) {
       try {
@@ -475,317 +372,297 @@ export default function ResultsPage() {
         if (session?.access_token) {
           await fetch("/api/flow/burn-credits", {
             method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              Authorization: `Bearer ${session.access_token}`,
-            },
+            headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.access_token}` },
             body: JSON.stringify({ sessionId: sid }),
           });
         }
       } catch {
-        /* fire-and-forget */
+        /* не критично */
       }
     }
     clearFlowSessionClient();
-    router.push("/");
-  };
-
-  // Адаптивный размер миниатюр в зависимости от количества
-  const getThumbnailSize = () => {
-    const count = allMedia.length;
-    if (count <= 4) return "w-32";
-    if (count <= 6) return "w-28";
-    if (count <= 8) return "w-24";
-    return "w-20";
+    showToast({ type: "success", message: "Поток завершён. Итоги сохранены в «Мастерская → Потоки».", durationMs: 4000 });
+    router.push("/studio/workshop");
   };
 
   if (isLoading) {
     return (
-      <div className="h-screen flex items-center justify-center bg-[#F2F2F2]">
-        <div className="text-gray-600">Загрузка результатов...</div>
+      <div className="flex h-screen items-center justify-center" style={{ backgroundColor: "var(--hub-canvas)" }}>
+        <div className="flex items-center gap-3 text-[16px] text-[var(--hub-text-muted)]">
+          <Loader2 className="h-5 w-5 animate-spin" />
+          Собираем итоги потока…
+        </div>
       </div>
     );
   }
 
+  const stats = [
+    { label: "Фото", value: String(photoCount) },
+    { label: "Видео", value: String(videoCount) },
+    { label: "Описание", value: description ? `${new Intl.NumberFormat("ru-RU").format(description.replace(/[⟦⟧]/g, "").length)} зн.` : "—" },
+    { label: "Цена", value: hasPrice ? `${rub(priceAnalysis!.recommendedPrice)} ₽` : "—" },
+  ];
+
   return (
-    <div
-      className="h-screen font-sans overflow-hidden relative"
-      style={{
-        backgroundColor: "#F2F2F2",
-        backgroundImage: "radial-gradient(#d1d5db 1px, transparent 1px)",
-        backgroundSize: "24px 24px",
-      }}
-    >
-      {/* Кнопка Завершить поток - в правом верхнем углу */}
-      <motion.button
-        initial={{ opacity: 0, y: -20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.5, delay: 0.4 }}
-        onClick={handleCompleteFlow}
-        className="absolute top-4 right-4 z-50 bg-black text-white rounded-full px-6 py-3 font-bold hover:scale-105 transition-transform flex items-center justify-center gap-2 text-sm shadow-xl"
-      >
-        <Check className="w-4 h-4" />
-        <span>Завершить поток</span>
-      </motion.button>
+    <div className="min-h-screen" style={{ backgroundColor: "var(--hub-canvas)", fontFamily: "Inter, system-ui, sans-serif" }}>
+      <div className="fixed inset-x-0 top-0 z-30 h-[72px]" style={{ backgroundColor: "var(--hub-canvas)" }} aria-hidden />
+      <header className="fixed inset-x-0 top-0 z-40 flex items-center justify-between gap-4 px-6 pt-4 sm:px-8">
+        <div className="flex items-center gap-4">
+          <button type="button" onClick={() => router.push("/")} aria-label="На главную KARTO" title="На главную KARTO" className="shrink-0 outline-none transition-opacity hover:opacity-80">
+            <KartoLogoMark size={44} />
+          </button>
+          <h1 className="text-[22px] font-semibold leading-7 tracking-[-0.04em] text-[var(--hub-text)] sm:text-[26px] sm:leading-8" style={{ fontFamily: "var(--font-sans), Inter, sans-serif" }}>
+            Итоги потока
+          </h1>
+          {demoSession.isDemo ? <DemoFlowBadge /> : null}
+        </div>
+        <BackToWorkshop />
+      </header>
 
-      {/* Контейнер страницы - на всю ширину */}
-      <div className="w-full h-full px-6 py-4 flex flex-col">
+      <main className="mx-auto w-full max-w-[1760px] px-6 pb-32 pt-[88px] sm:px-8">
         {demoSession.isDemo ? (
-          <div className="mb-3 flex items-center gap-2 shrink-0">
-            <DemoFlowBadge />
-            <span className="text-xs text-neutral-500">
-              Демо · {demoFlowCreditsLabelRu()}. В полном Потоке — 1 250 кред. и видео.
-            </span>
-          </div>
+          <p className="mb-4 text-[13px] text-[var(--hub-text-muted)]">Демо · {demoFlowCreditsLabelRu()}. В полном Потоке: 1 250 кред. и видео.</p>
         ) : null}
-        {/* Хедер - Массивный заголовок */}
-        <motion.h1
-          initial={{ opacity: 0, y: -20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.5 }}
-          className="text-[5vw] md:text-[4rem] leading-none font-black text-gray-900 uppercase mb-3 text-left"
-          style={{ letterSpacing: "-0.02em" }}
-        >
-          ИТОГИ ПОТОКА
-        </motion.h1>
 
-        {/* Основной контент - Grid с визуалом слева */}
-        <div className="grid grid-cols-12 gap-4 flex-1 min-h-0">
-          {/* ЛЕВАЯ ЧАСТЬ: ВИЗУАЛ (45% экрана) */}
-          <div className="col-span-12 md:col-span-5 flex flex-col">
-            <motion.div
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.5, delay: 0.1 }}
-              className="w-full h-full p-4 flex flex-col"
-            >
-              {allMedia.length > 0 ? (
-                <div className="flex gap-4 flex-1 min-h-0">
-                  {/* Слева: превью с атмосферным фоном */}
-                  <div className="flex-1 relative group rounded-lg overflow-hidden">
-                    <div className="absolute inset-0 overflow-visible">
-                      {activePoster ? (
-                        <GalleryProxiedImg
-                          remoteUrl={activePoster}
-                          previewMaxWidth={480}
-                          alt=""
-                          className="absolute inset-0 w-full h-full object-cover blur-3xl"
-                          style={{
-                            transform: "scale(2.2)",
-                            transformOrigin: "center",
-                            opacity: 0.6,
-                          }}
-                          aria-hidden
-                        />
-                      ) : null}
-                      <div
-                        className="absolute inset-0 pointer-events-none"
-                        style={{
-                          background:
-                            "radial-gradient(ellipse 200% 150% at 25% center, transparent 35%, rgba(242, 242, 242, 0.1) 50%, rgba(242, 242, 242, 0.3) 65%, rgba(242, 242, 242, 0.6) 80%, rgba(242, 242, 242, 0.85) 92%, rgba(242, 242, 242, 1) 100%)",
-                        }}
-                      />
-                    </div>
+        {/* Товар и краткая сводка */}
+        <motion.section initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} className="mb-10 flex flex-wrap items-center justify-between gap-x-10 gap-y-6">
+          <div className="flex min-w-0 items-center gap-5">
+            <div className="group/photo relative h-[96px] w-[96px] shrink-0">
+              {photoUrl ? (
+                <GalleryProxiedImg remoteUrl={photoUrl} alt={productName} previewMaxWidth={GALLERY_REFERENCE_PROXY_MAX_WIDTH} className="h-full w-full cursor-zoom-in bg-black/[0.04] object-contain" style={{ width: 96, height: 96, objectFit: "contain" }} />
+              ) : (
+                <div className="flex h-full w-full items-center justify-center bg-black/[0.04]">
+                  <ImageIcon className="h-7 w-7 text-[var(--hub-text-subtle)]" strokeWidth={1.5} />
+                </div>
+              )}
+              {photoUrl ? (
+                <div className="pointer-events-none invisible absolute left-full top-0 z-50 ml-4 w-[min(420px,40vw)] origin-top-left scale-95 border border-[var(--hub-border-card)] bg-white p-2 opacity-0 shadow-[0_30px_80px_-20px_rgba(0,0,0,0.35)] transition-all duration-200 group-hover/photo:visible group-hover/photo:scale-100 group-hover/photo:opacity-100">
+                  <GalleryProxiedImg remoteUrl={photoUrl} alt={productName} previewMaxWidth={GALLERY_REFERENCE_PROXY_MAX_WIDTH} style={{ width: "100%", maxHeight: "min(420px, 70vh)", objectFit: "contain", background: "#f6f6f3" }} />
+                </div>
+              ) : null}
+            </div>
+            <p className="min-w-0 text-[30px] font-semibold leading-tight tracking-[-0.04em] text-[var(--hub-text)] sm:text-[40px]">{productName || "Товар"}</p>
+          </div>
+          <dl className="grid w-full grid-cols-2 gap-x-6 gap-y-5 sm:flex sm:w-auto sm:flex-wrap sm:items-stretch sm:gap-0 sm:divide-x sm:divide-[var(--hub-border-card)]">
+            {stats.map((s) => (
+              <div key={s.label} className="sm:px-7 sm:first:pl-0 sm:last:pr-0">
+                <dt className="text-[13px] font-medium uppercase tracking-[0.14em] text-[var(--hub-text-subtle)]">{s.label}</dt>
+                <dd className="mt-1 text-[30px] font-semibold leading-none tracking-[-0.03em] text-[var(--hub-text)]">{s.value}</dd>
+              </div>
+            ))}
+          </dl>
+        </motion.section>
 
-                    <div className="relative z-10 h-full w-full flex items-center justify-center p-4">
-                      {activeMedia?.kind === "video" ? (
+        <div className="grid items-start gap-x-16 gap-y-14 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)]">
+          {/* Слева: визуал и цена */}
+          <div className="flex flex-col gap-14">
+            <motion.section initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.05 }}>
+              <SectionHead
+                title="Визуал"
+                hint={allMedia.length ? `${photoCount} фото${videoCount ? `, ${videoCount} видео` : ""}` : undefined}
+                action={
+                  allMedia.length > 1 ? (
+                    <button type="button" onClick={downloadAll} disabled={downloadingAll} className={ghostBtn}>
+                      {downloadingAll ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+                      Скачать всё
+                    </button>
+                  ) : null
+                }
+              />
+              {allMedia.length > 0 && activeMedia ? (
+                <>
+                  <div className="flex justify-center">
+                    <div className="relative inline-block max-w-full">
+                      {activeMedia.kind === "video" ? (
                         <video
                           key={activeMedia.url}
                           src={activeMedia.url}
                           poster={activeMedia.posterUrl || undefined}
-                          className="max-h-[90%] max-w-[90%] w-auto h-auto object-contain drop-shadow-2xl rounded-lg bg-black"
+                          className="block w-auto max-w-full rounded-[20px] bg-[#0a0a0a]"
+                          style={{ maxHeight: "min(64dvh, 660px)" }}
                           controls
                           playsInline
                           preload="metadata"
                         />
-                      ) : activeMedia?.kind === "image" ? (
+                      ) : (
                         <GalleryProxiedImg
                           remoteUrl={activeMedia.url}
                           previewMaxWidth={GALLERY_GRID_PROXY_MAX_WIDTH}
-                          alt={productName}
-                          className="max-h-[90%] max-w-[90%] w-auto h-auto object-contain drop-shadow-2xl"
+                          alt={mediaLabel(activeMedia)}
+                          className="block h-auto w-auto max-w-full rounded-[20px]"
+                          style={{ maxHeight: "min(64dvh, 660px)" }}
                         />
+                      )}
+                      <span className="pointer-events-none absolute left-3 top-3 rounded-full bg-white/95 px-3 py-1 text-[13px] font-semibold text-[var(--hub-text)] shadow-md">{mediaLabel(activeMedia)}</span>
+                      <button
+                        type="button"
+                        onClick={() => downloadOne(activeMedia, activeImageIndex)}
+                        disabled={downloadBusyKey !== null}
+                        className="absolute right-3 top-3 flex h-10 w-10 items-center justify-center rounded-full bg-white/95 text-[var(--hub-text)] shadow-md outline-none transition-transform hover:scale-105 disabled:opacity-70"
+                        title="Скачать"
+                        aria-label="Скачать"
+                      >
+                        {downloadBusyKey === `${activeMedia.url}::${activeImageIndex}` ? <Loader2 className="h-[18px] w-[18px] animate-spin" /> : <Download className="h-[18px] w-[18px]" />}
+                      </button>
+                      {allMedia.length > 1 ? (
+                        <>
+                          <button type="button" onClick={() => go(-1)} className="absolute left-3 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-white/95 shadow-md transition-transform hover:scale-105" aria-label="Предыдущее">
+                            <ChevronLeft className="h-5 w-5" />
+                          </button>
+                          <button type="button" onClick={() => go(1)} className="absolute right-3 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-white/95 shadow-md transition-transform hover:scale-105" aria-label="Следующее">
+                            <ChevronRight className="h-5 w-5" />
+                          </button>
+                        </>
                       ) : null}
                     </div>
-
-                    <div
-                      onClick={(e) => {
-                        if (activeMedia) handleDownloadMedia(activeMedia, activeImageIndex, e);
-                      }}
-                      className={`absolute top-3 right-3 w-10 h-10 bg-white/95 hover:bg-white rounded-full flex items-center justify-center shadow-lg transition-all opacity-0 group-hover:opacity-100 z-20 cursor-pointer ${downloadBusyKey ? "opacity-100 pointer-events-none" : ""}`}
-                    >
-                      {downloadBusyKey === `${activeMedia?.url}::${activeImageIndex}` ? (
-                        <Loader2 className="w-5 h-5 text-gray-900 animate-spin" />
-                      ) : (
-                        <Download className="w-5 h-5 text-gray-900" />
-                      )}
-                    </div>
                   </div>
 
-                  <div className={`flex flex-col gap-1.5 ${getThumbnailSize()} flex-shrink-0 overflow-y-auto custom-scrollbar`}>
-                    {allMedia.map((item, index) => (
-                      <div
-                        key={`thumb-${item.kind}-${item.url}-${index}`}
-                        onClick={() => setActiveImageIndex(index)}
-                        className={`relative w-full aspect-square overflow-hidden border-2 transition-all cursor-pointer group bg-white flex-shrink-0 ${
-                          index === activeImageIndex
-                            ? "border-[#1F4E3D] ring-2 ring-[#1F4E3D]/20 shadow-md"
-                            : "border-gray-200 hover:border-gray-300"
-                        }`}
-                        suppressHydrationWarning
-                      >
-                        {item.kind === "video" ? (
-                          <>
-                            {item.posterUrl ? (
-                              <GalleryProxiedImg
-                                remoteUrl={item.posterUrl}
-                                previewMaxWidth={320}
-                                alt={`Видео слайд ${item.slideId}`}
-                                className="w-full h-full object-cover"
-                              />
+                  {allMedia.length > 1 ? (
+                    <div className="mt-5 flex flex-wrap justify-center gap-3">
+                      {allMedia.map((item, index) => {
+                        const active = index === activeImageIndex;
+                        return (
+                          <button
+                            key={`thumb-${item.kind}-${item.url}-${index}`}
+                            type="button"
+                            onClick={() => setActiveImageIndex(index)}
+                            aria-label={mediaLabel(item)}
+                            aria-pressed={active}
+                            className={`relative h-[88px] w-[88px] shrink-0 overflow-hidden rounded-[14px] outline-none transition-all ${active ? "ring-[2.5px] ring-[#070907] ring-offset-2 ring-offset-[var(--hub-canvas)]" : "opacity-80 hover:opacity-100"}`}
+                          >
+                            {item.kind === "video" && !item.posterUrl ? (
+                              <span className="flex h-full w-full items-center justify-center bg-[#0a0a0a]">
+                                <Film className="h-6 w-6 text-white" />
+                              </span>
                             ) : (
-                              <div className="w-full h-full bg-[#0a0a0a] flex items-center justify-center">
-                                <Film className="w-6 h-6 text-[#4ADE80]" />
-                              </div>
+                              <GalleryProxiedImg remoteUrl={item.kind === "video" ? (item.posterUrl as string) : item.url} previewMaxWidth={240} alt={mediaLabel(item)} className="h-full w-full object-cover" />
                             )}
-                            <div className="absolute top-1 left-1 bg-black/85 text-white rounded px-1 py-0.5 flex items-center gap-0.5">
-                              <Film className="w-2.5 h-2.5 text-[#4ADE80]" />
-                              <span className="text-[8px] font-bold">Видео</span>
-                            </div>
-                          </>
-                        ) : (
-                          <GalleryProxiedImg
-                            remoteUrl={item.url}
-                            previewMaxWidth={320}
-                            alt={`${productName} ${index + 1}`}
-                            className="w-full h-full object-cover"
-                          />
-                        )}
-                        <div
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleDownloadMedia(item, index, e);
-                          }}
-                          className={`absolute top-1.5 right-1.5 w-7 h-7 bg-white/95 hover:bg-white rounded-full flex items-center justify-center shadow-md opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer z-10 ${downloadBusyKey ? "opacity-100" : ""}`}
-                        >
-                          {downloadBusyKey === `${item.url}::${index}` ? (
-                            <Loader2 className="w-3.5 h-3.5 text-gray-900 animate-spin" />
-                          ) : (
-                            <Download className="w-3.5 h-3.5 text-gray-900" />
-                          )}
-                        </div>
+                            {item.kind === "video" ? (
+                              <span className="absolute bottom-1 left-1 flex items-center gap-1 rounded-full bg-white/95 px-1.5 py-0.5 text-[10px] font-semibold text-[var(--hub-text)]">
+                                <Film className="h-3 w-3" />
+                                Видео
+                              </span>
+                            ) : null}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  ) : null}
+                </>
+              ) : (
+                <p className="rounded-[22px] border border-dashed border-[var(--hub-border-strong)] p-10 text-center text-[16px] text-[var(--hub-text-muted)]">Фото и видео в этом потоке не создавались.</p>
+              )}
+            </motion.section>
+
+            <motion.section initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }}>
+              <SectionHead
+                title="Цена"
+                action={
+                  priceAnalysis ? (
+                    <button type="button" onClick={() => copy("price", priceText(), "Сводка по цене скопирована")} className={ghostBtn}>
+                      {copiedKey === "price" ? <Check className="h-4 w-4" strokeWidth={3} /> : <Copy className="h-4 w-4" />}
+                      Скопировать
+                    </button>
+                  ) : null
+                }
+              />
+              {priceAnalysis ? (
+                <div>
+                  <div className="flex flex-wrap items-end justify-between gap-x-10 gap-y-5">
+                    <div>
+                      <p className="mb-2 text-[13px] font-medium uppercase tracking-[0.14em] text-[var(--hub-text-subtle)]">Рекомендуемая цена</p>
+                      <p className="text-[76px] font-semibold leading-none tracking-[-0.055em] text-[var(--hub-text)]">
+                        {hasPrice ? rub(priceAnalysis.recommendedPrice) : "—"}
+                        {hasPrice ? <span className="ml-2 text-[44px] font-medium text-[var(--hub-text-muted)]">₽</span> : null}
+                      </p>
+                    </div>
+                    <dl className="flex items-stretch divide-x divide-[var(--hub-border-card)] pb-1.5">
+                      <div className="pr-7">
+                        <dt className="text-[13px] text-[var(--hub-text-subtle)]">Маржа</dt>
+                        <dd className="mt-1 text-[20px] font-semibold capitalize text-[var(--hub-text)]">{priceAnalysis.marginLevel || "—"}</dd>
                       </div>
-                    ))}
+                      <div className="pl-7">
+                        <dt className="text-[13px] text-[var(--hub-text-subtle)]">Спрос</dt>
+                        <dd className="mt-1 text-[20px] font-semibold capitalize text-[var(--hub-text)]">{priceAnalysis.demandLevel}</dd>
+                      </div>
+                    </dl>
                   </div>
+
+                  <div className="mt-8 grid grid-cols-3 divide-x divide-[var(--hub-border-card)] border-y border-[var(--hub-border-card)]">
+                    {priceAnalysis.competitors.map((c) => {
+                      const m = MARKETS[c.platform];
+                      return (
+                        <div key={c.platform} className="flex items-center gap-3.5 px-5 py-4 first:pl-0">
+                          {m ? <img src={m.logo} alt={m.name} title={m.name} className="h-11 w-11 shrink-0 object-contain" /> : <span className="text-[14px] font-semibold">{c.platform}</span>}
+                          <div className="min-w-0">
+                            <p className="text-[24px] font-semibold leading-none tracking-[-0.03em] text-[var(--hub-text)]">{c.averagePrice > 0 ? `${rub(c.averagePrice)} ₽` : "—"}</p>
+                            <p className="mt-1.5 text-[13px] text-[var(--hub-text-muted)]">{c.averagePrice > 0 ? "средняя цена" : "нет данных"}</p>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {(priceAnalysis.priceExplanation || priceAnalysis.verdict) && (
+                    <p className="mt-7 text-[18px] leading-[1.7] text-[#141714]">{shortVerdict(priceAnalysis.priceExplanation || priceAnalysis.verdict)}</p>
+                  )}
+                  <button type="button" onClick={() => router.push("/studio/price")} className="mt-4 inline-flex items-center gap-1.5 text-[15px] font-semibold text-[var(--hub-text)] underline underline-offset-4">
+                    Полный анализ ниши и цены
+                    <ArrowRight className="h-4 w-4" />
+                  </button>
                 </div>
               ) : (
-                <div className="flex-1 flex items-center justify-center text-gray-400">
-                  Нет сгенерированных материалов
-                </div>
+                <p className="text-[16px] text-[var(--hub-text-muted)]">Анализ цены в этом потоке не проводился.</p>
               )}
-            </motion.div>
+            </motion.section>
           </div>
 
-          {/* ПРАВАЯ ЧАСТЬ: ДАННЫЕ (55% экрана) */}
-          <div className="col-span-12 md:col-span-7 flex flex-col gap-3 flex-1 min-h-0">
-            {/* А. Финансовая Карта (Сверху) */}
-            {priceAnalysis && (
-              <motion.div
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.5, delay: 0.2 }}
-                className="bg-[#1F4E3D] rounded-2xl p-5 shadow-xl text-white relative overflow-hidden flex flex-col flex-shrink-0"
-                style={{
-                  backgroundImage: `url("data:image/svg+xml,%3Csvg width='60' height='60' viewBox='0 0 60 60' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' fill-rule='evenodd'%3E%3Cg fill='%23ffffff' fill-opacity='0.03'%3E%3Cpath d='M36 34v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4zm0-30V0h-2v4h-4v2h4v4h2V6h4V4h-4zM6 34v-4H4v4H0v2h4v4h2v-4h4v-2H6zM6 4V0H4v4H0v2h4v4h2V6h4V4H6z'/%3E%3E%3C/g%3E%3C/g%3E%3C/svg%3E")`,
-                }}
-              >
-                {/* Кнопка копировать в углу */}
-                <button
-                  onClick={handleCopyPriceAnalysis}
-                  className="absolute top-3 right-3 w-8 h-8 bg-white/20 hover:bg-white/30 rounded-full flex items-center justify-center transition-all z-20"
-                  title="Скопировать отчёт"
-                >
-                  <Copy className="w-4 h-4 text-white" />
-                </button>
-
-                <div className="relative z-10 flex flex-col">
-                  <p className="opacity-80 text-xs uppercase tracking-wide mb-2">
-                    Рекомендованная цена
-                  </p>
-                  <div className="flex items-baseline gap-2 mb-4">
-                    <span className="text-4xl font-black tracking-tight leading-none">
-                      {priceAnalysis.recommendedPrice.toLocaleString("ru-RU")}
-                    </span>
-                    <span className="text-xl font-bold opacity-90">₽</span>
-                  </div>
-
-                  {/* Сравнение с конкурентами - Таблица */}
-                  <div className="space-y-2 mb-4">
-                    <p className="text-xs opacity-80 mb-2 uppercase tracking-wide">
-                      Сравнение с маркетплейсами
-                    </p>
-                    <div className="space-y-1.5">
-                      {priceAnalysis.competitors.map((comp, idx) => (
-                        <div
-                          key={idx}
-                          className="flex items-center justify-between pb-1.5 border-b border-white/10"
-                        >
-                          <span className="text-sm font-semibold">{comp.platform}</span>
-                          <span className="text-base font-bold">
-                            ~{comp.averagePrice.toLocaleString("ru-RU")} ₽
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-
-                  {/* Бейдж маржи */}
-                  <span className="inline-flex items-center px-3 py-1.5 rounded-full bg-emerald-500/20 backdrop-blur-sm text-xs font-bold uppercase border border-emerald-400/30 w-fit">
-                    {priceAnalysis.marginLevel} Маржа
-                  </span>
-                </div>
-              </motion.div>
+          {/* Справа: описание целиком */}
+          <motion.section initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.15 }}>
+            <SectionHead
+              title="Описание"
+              hint={description ? `${new Intl.NumberFormat("ru-RU").format(description.replace(/[⟦⟧]/g, "").length)} знаков` : undefined}
+              action={
+                description ? (
+                  <button type="button" onClick={() => copy("desc", formatForCopy(description), "Описание скопировано")} className={ghostBtn}>
+                    {copiedKey === "desc" ? <Check className="h-4 w-4" strokeWidth={3} /> : <Copy className="h-4 w-4" />}
+                    Скопировать
+                  </button>
+                ) : null
+              }
+            />
+            {description ? (
+              <article className="text-[17.5px] leading-[1.75] text-[#141714]">
+                <FlowProductDescription text={description} />
+              </article>
+            ) : (
+              <p className="text-[16px] text-[var(--hub-text-muted)]">Описание в этом потоке не создавалось.</p>
             )}
-
-            {/* Б. Описание (Снизу) - Премиальный Спецификационный Лист */}
-            {description && (
-              <motion.div
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.5, delay: 0.3 }}
-                className="bg-[#FFFEFA] border-l-[6px] border-[#D1F85A] rounded-[32px] p-8 shadow-xl flex flex-col overflow-hidden flex-1 min-h-0 relative"
-              >
-                {/* Кнопка копировать в углу */}
-                <button
-                  onClick={handleCopyDescription}
-                  className="absolute top-6 right-6 w-8 h-8 bg-gray-100 hover:bg-gray-200 rounded-full flex items-center justify-center transition-all z-20"
-                  title="Скопировать описание"
-                >
-                  <Copy className="w-4 h-4 text-gray-700" />
-                </button>
-
-                {/* Основное Описание */}
-                <div className="flex flex-col flex-1 min-h-0">
-                  <h2 className="text-lg font-bold mb-4 text-gray-900 font-sans">
-                    Продающее описание
-                  </h2>
-
-                  {/* Текст с скроллом - Serif шрифт */}
-                  <div
-                    className="text-gray-700 leading-relaxed text-[15px] flex-1 overflow-y-auto pr-2 custom-scrollbar"
-                    style={{
-                      scrollbarWidth: "thin",
-                      scrollbarColor: "#d1d5db transparent",
-                      fontFamily: 'Georgia, "Times New Roman", serif',
-                    }}
-                  >
-                    <ResultsProductDescription text={description} />
-                  </div>
-                </div>
-              </motion.div>
-            )}
-          </div>
+          </motion.section>
         </div>
+      </main>
+
+      {/* Итоговые действия: справа внизу */}
+      <div className="fixed bottom-5 right-6 z-30 flex items-center gap-3">
+        <button
+          type="button"
+          onClick={() => copy("all", fullReport(), "Весь отчёт скопирован")}
+          className="flex h-12 items-center gap-2 whitespace-nowrap rounded-full border border-[var(--hub-border-strong)] px-4 text-[14px] font-semibold text-[var(--hub-text)] outline-none transition-colors hover:border-[#070907] sm:px-6 sm:text-[15px]"
+          style={{ backgroundColor: "var(--hub-canvas)" }}
+        >
+          {copiedKey === "all" ? <Check className="h-[18px] w-[18px]" strokeWidth={3} /> : <Copy className="h-[18px] w-[18px]" />}
+          {copiedKey === "all" ? "Скопировано" : "Скопировать отчёт"}
+        </button>
+        <button
+          type="button"
+          onClick={handleCompleteFlow}
+          disabled={finishing}
+          className="flex h-12 items-center gap-2 whitespace-nowrap rounded-full bg-[var(--hub-lime)] px-5 text-[15px] font-semibold text-[var(--hub-on-lime)] outline-none transition-colors hover:bg-[var(--hub-lime-edge)] disabled:opacity-70 sm:px-8 sm:text-[16px]"
+        >
+          {finishing ? <Loader2 className="h-[18px] w-[18px] animate-spin" /> : null}
+          Завершить поток
+          {!finishing ? <ArrowRight className="h-[18px] w-[18px]" /> : null}
+        </button>
       </div>
     </div>
   );

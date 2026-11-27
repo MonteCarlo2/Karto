@@ -279,7 +279,7 @@ export function deriveConnectionDisplay(
     return {
       label: "Подключён",
       tone: "ok",
-      detail: "Ключ проверен. Отзывы подтягиваются из кабинета при открытии inbox.",
+      detail: "Ключ проверен. Отзывы подтягиваются из кабинета в разделе «Ответы».",
     };
   }
 

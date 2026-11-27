@@ -1,5 +1,7 @@
 "use client";
 
+import { createBrowserClient } from "@/lib/supabase/client";
+import { saveNameIdeas } from "@/lib/workshop/history";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import { Loader2, Sparkles } from "lucide-react";
@@ -134,6 +136,13 @@ export function BrandNameGeneration({
 
       setRu(nextRu);
       setEn(nextEn);
+      // Подобранные названия остаются в истории Мастерской.
+      void createBrowserClient()
+        .auth.getSession()
+        .then(({ data: { session } }) => {
+          if (session?.user?.id) saveNameIdeas(session.user.id, [...nextRu.slice(0, 5), ...nextEn.slice(0, 5)]);
+        })
+        .catch(() => {});
       setAnimCycle((c) => c + 1);
     } catch {
       setError("Сеть недоступна. Попробуйте ещё раз.");

@@ -272,7 +272,7 @@ export function InboxReviewPhotos({ urls }: { urls?: string[] }) {
           aria-label="Просмотр фото из отзыва"
           onClick={() => setPreviewUrl(null)}
         >
-          <div className="absolute inset-0 bg-[rgba(10,10,10,0.55)] backdrop-blur-[2px]" />
+          <div className="absolute inset-0 bg-[rgba(1,20,8,0.55)] backdrop-blur-[2px]" />
           <div
             className="relative max-h-[min(72vh,34rem)] max-w-[min(92vw,28rem)] overflow-hidden rounded-xl border shadow-[0_24px_64px_-24px_rgba(0,0,0,0.55)]"
             style={{ borderColor: glass.borderSoft, backgroundColor: "rgba(255,255,255,0.96)" }}
@@ -311,7 +311,7 @@ export function InboxStarRow({ value, size = "md" }: { value: number; size?: "sm
             key={i}
             className={cls}
             fill={filled ? "#F4B942" : "transparent"}
-            color={filled ? "#E5A319" : "rgba(10,10,10,0.14)"}
+            color={filled ? "#E5A319" : "rgba(1,20,8,0.14)"}
             strokeWidth={1.5}
           />
         );
@@ -413,7 +413,7 @@ export function InboxSectionPanel({
           <span
             aria-hidden
             className="pointer-events-none absolute right-3 top-1 text-[2.75rem] font-black leading-none tracking-[-0.06em] sm:text-[3.25rem]"
-            style={{ ...wsSans, color: tone === "reply" ? "rgba(46,90,67,0.055)" : "rgba(10,10,10,0.04)" }}
+            style={{ ...wsSans, color: tone === "reply" ? "rgba(46,90,67,0.055)" : "rgba(1,20,8,0.04)" }}
           >
             {step}
           </span>
@@ -429,7 +429,7 @@ export function InboxSectionPanel({
                 boxShadow:
                   tone === "reply"
                     ? "0 8px 24px -16px rgba(46,90,67,0.35)"
-                    : "0 8px 24px -16px rgba(10,10,10,0.1)",
+                    : "0 8px 24px -16px rgba(1,20,8,0.1)",
               }}
             >
               {icon}

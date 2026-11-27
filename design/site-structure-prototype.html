@@ -1,0 +1,171 @@
+<title>Структура KARTO</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* Layout: сверху три решения и путь человека, ниже переключатель «Показать как» и рамка-браузер с макетом, под ним пояснение к экрану.
+   Страница серая и нейтральная, сам макет окрашен в фирменные цвета и не зависит от темы. */
+:root{--bg:#F1F1EE;--panel:#FAFAF8;--fg:#151613;--muted:#62645E;--line:#DADBD5;--accent:#14412F;--chip:#E4E6DF}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--bg:#101110;--panel:#181A17;--fg:#ECEDE8;--muted:#9A9D95;--line:#2A2C28;--accent:#B9FF4B;--chip:#232621;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#101110;--panel:#181A17;--fg:#ECEDE8;--muted:#9A9D95;--line:#2A2C28;--accent:#B9FF4B;--chip:#232621;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding-block:28px 64px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1180px;margin:0 auto;display:grid;gap:24px}
+h1{font-size:clamp(26px,5vw,36px);line-height:1.1;margin:0 0 8px;text-wrap:balance}
+h2{font-size:18px;margin:0 0 6px}
+.lead{color:var(--muted);margin:0;max-width:70ch}
+.cards{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px 16px;min-width:0}
+.card b{display:block;margin-bottom:4px}
+.card p{margin:0;color:var(--muted);font-size:14px}
+.path{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:14px}
+.path span{background:var(--chip);border-radius:999px;padding:5px 12px}
+.path i{font-style:normal;color:var(--muted)}
+.switch{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.switch>span{color:var(--muted);font-size:13px;margin-right:4px}
+.switch button{font:inherit;font-size:14px;border:1px solid var(--line);background:var(--panel);color:var(--fg);border-radius:999px;padding:7px 14px;cursor:pointer}
+.switch button[aria-pressed="true"]{background:var(--fg);color:var(--bg);border-color:var(--fg)}
+.switch button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.scroller{overflow-x:auto;border-radius:14px}
+.browser{min-width:980px;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:#fff}
+.bar{display:flex;gap:10px;align-items:center;padding:9px 14px;background:#E9EAE5;border-bottom:1px solid #D3D5CD}
+.bar .d{display:flex;gap:6px}.bar .d i{width:10px;height:10px;border-radius:50%;background:#C9CBC3;display:block}
+.url{flex:1;background:#fff;border-radius:999px;padding:4px 14px;font-size:13px;color:#4A4D46;font-family:ui-monospace,Consolas,monospace}
+.screen{min-height:560px;color:#0B1F14;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.note{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px 18px}
+.note h2{margin-bottom:8px}.note ul{margin:0;padding-left:20px;color:var(--muted)}.note li{margin:4px 0}
+.note strong{color:var(--fg);font-weight:600}
+/* ----- макет: сайт ----- */
+.site{background:#FBF4E6;min-height:560px}
+.sh{display:flex;align-items:center;gap:22px;padding:14px 32px}
+.sh img.lg{height:38px;display:block}
+.sh nav{display:flex;gap:22px;margin-left:24px;font-size:14px;font-weight:600}
+.sh nav span{cursor:default}
+.sh .sp{flex:1}
+.btn{font:inherit;font-size:14px;font-weight:600;border-radius:10px;padding:9px 16px;border:1.5px solid #0B1F14;background:transparent;color:#0B1F14;cursor:pointer}
+.btn.pri{background:#14412F;border-color:#14412F;color:#fff}
+.btn.lime{background:#B9FF4B;border-color:#A5E83A;color:#0B1F14}
+.btn:focus-visible{outline:2px solid #14412F;outline-offset:2px}
+.hero{display:grid;grid-template-columns:1.05fr 1fr;gap:32px;padding:34px 32px 28px;align-items:center}
+.hero h3{font-size:44px;line-height:1.05;margin:0 0 14px;font-weight:600;letter-spacing:-.01em}
+.hero h3 em{font-style:italic;font-weight:800;color:#6BBE1A}
+.hero p{margin:0 0 20px;font-size:16px;max-width:46ch;color:#3A4A40}
+.hero .row{display:flex;gap:10px;flex-wrap:wrap}
+.prev{background:#FAFAF7;border:1px solid #DFE2D8;border-radius:16px;padding:14px;box-shadow:0 18px 40px -26px rgba(7,20,8,.35)}
+.prev .t{font-size:12px;color:#6B7168;margin-bottom:8px}
+.kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.kpi{border-radius:10px;padding:8px 10px;background:#EEF3E4}.kpi small{display:block;font-size:11px;color:#5A6A5E}.kpi b{font-size:18px}
+.kpi.a{background:#14412F;color:#fff}.kpi.a small{color:#BFD3C6}
+.trow{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid #E6E8DF;font-size:13px}
+.tag{font-size:11px;background:#FFF1CC;color:#7A5300;border-radius:999px;padding:2px 8px;white-space:nowrap}
+.feats{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;padding:6px 32px 28px}
+.feat{background:#fff;border:1px solid #E7E3D5;border-radius:14px;padding:14px 16px;font-size:13px;color:#3A4A40}.feat b{display:block;font-size:15px;color:#0B1F14;margin-bottom:4px}
+/* ----- макет: кабинет ----- */
+.app{display:grid;grid-template-columns:232px 1fr;min-height:560px;background:#FAFAF7}
+.rail{background:#FAFAF7;border-right:1px solid #E4E6DD;display:flex;flex-direction:column;padding:14px 12px;gap:2px}
+.rail .top{padding:2px 6px 12px}.rail .top img{height:34px;display:block}
+.ri{display:flex;align-items:center;gap:10px;height:36px;border-radius:9px;padding:0 10px;font-size:13.5px;color:#52584F;border:0;background:transparent;font-family:inherit;text-align:left;width:100%;cursor:default}
+.ri i{width:16px;height:16px;border-radius:5px;background:#D9DDD0;display:block;flex:none}
+.ri.on{background:#B9FF4B;color:#0B1F14;font-weight:600}.ri.on i{background:#0B1F14}
+.ri.go{cursor:pointer}.ri.go:hover{background:#EEF0E6}.ri.on.go:hover{background:#B9FF4B}
+.ri:focus-visible{outline:2px solid #14412F;outline-offset:1px}
+.rail .gap{flex:1}
+.rail .sep{height:1px;background:#E4E6DD;margin:8px 4px}
+.who{display:flex;align-items:center;gap:10px;padding:8px;border-radius:10px;border:1px solid #E4E6DD;background:#fff;text-align:left;font-family:inherit;cursor:pointer;width:100%}
+.who.on{border-color:#14412F;box-shadow:inset 0 0 0 1px #14412F}
+.who .av{width:30px;height:30px;border-radius:50%;background:#14412F;color:#B9FF4B;display:grid;place-items:center;font-weight:700;font-size:13px;flex:none}
+.who small{display:block;color:#6B7168;font-size:11.5px}.who b{font-size:13px;color:#0B1F14}
+.main{padding:22px 30px 30px;min-width:0}
+.main h3{font-size:26px;margin:0 0 4px;font-weight:600}
+.main .sub{color:#5A6A5E;margin:0 0 16px;font-size:14px}
+.tabs{display:flex;gap:6px;margin:0 0 16px;border-bottom:1px solid #E4E6DD}
+.tabs button{font:inherit;font-size:14px;background:transparent;border:0;border-bottom:2px solid transparent;padding:8px 12px;margin-bottom:-1px;color:#52584F;cursor:pointer}
+.tabs button[aria-selected="true"]{color:#0B1F14;font-weight:600;border-bottom-color:#14412F}
+.tabs button:focus-visible{outline:2px solid #14412F}
+.grid2{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px}
+.tile{background:#fff;border:1px solid #E4E6DD;border-radius:14px;padding:14px}.tile b{display:block;font-size:15px;margin-bottom:3px}.tile p{margin:0 0 10px;color:#5A6A5E;font-size:13px}
+.tile.link{border-color:#14412F}
+.field{margin:0 0 12px}.field label{display:block;font-size:12.5px;color:#52584F;margin-bottom:4px}
+.field .in{border:1px solid #D3D7CB;background:#fff;border-radius:10px;padding:9px 12px;font-size:14px;color:#0B1F14}
+.field .in.ro{background:#F2F3EC;color:#6B7168}
+.rowx{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid #E9EBE2;font-size:14px}
+.ok{color:#2F7D3E;font-size:12.5px}
+.back{display:inline-flex;gap:6px;align-items:center;font-size:13px;color:#14412F;font-weight:600;border:0;background:transparent;cursor:pointer;padding:0 0 10px;font-family:inherit}
+.flow{background:#EEF3E4;border-radius:12px;padding:10px 14px;font-size:13px;color:#2E4A3A;margin:0 0 14px}
+@media (prefers-reduced-motion: reduce){*{transition:none!important}}
+</style>
+<div class="wrap">
+  <header>
+    <h1>Как будет выглядеть KARTO</h1>
+    <p class="lead">Кликабельный макет структуры сайта. Переключайте экраны сверху и нажимайте кнопки внутри, как в настоящем сайте. Данные в макете примерные.</p>
+  </header>
+  <section class="cards" aria-label="Решения">
+    <div class="card"><b>1. Один сайт, два места</b><p>Витрина для всех и рабочий кабинет Seller Hub. Из витрины в кабинет ведут «Войти» и кнопка в шапке.</p></div>
+    <div class="card"><b>2. Профиль внутри кабинета</b><p>Имя, почта, пароль, способы входа, тариф и оплата живут в разделе «Аккаунт» панели Seller Hub. Отдельной страницы профиля нет.</p></div>
+    <div class="card"><b>3. Мастерская помогает кабинету</b><p>Инструменты, «Мои потоки» и «Создать бренд» собраны в Мастерской. Открывается ссылкой из панели Seller Hub.</p></div>
+  </section>
+  <div class="path" aria-label="Путь человека"><span>Реклама или поиск</span><i>→</i><span>Витрина: главная, цена, вопросы</span><i>→</i><span>Войти</span><i>→</i><span>Сразу Seller Hub</span><i>→</i><span>Аккаунт и Мастерская по ссылкам из панели</span></div>
+  <div class="switch" id="switch" role="group" aria-label="Показать как"><span>Показать как:</span>
+    <button type="button" data-go="guest" aria-pressed="true">1. Гость на сайте</button>
+    <button type="button" data-go="hub" aria-pressed="false">2. Seller Hub</button>
+    <button type="button" data-go="account" aria-pressed="false">3. Аккаунт</button>
+    <button type="button" data-go="shop" aria-pressed="false">4. Мастерская</button>
+  </div>
+  <div class="scroller"><div class="browser"><div class="bar"><span class="d"><i></i><i></i><i></i></span><span class="url" id="url">karto.pro</span></div><div class="screen" id="screen"></div></div></div>
+  <section class="note" id="note"></section>
+</div>
+<script>
+var LOGO="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjkzIDE4NyAxNDU0IDQzMSIgd2lkdGg9IjE0NTQiIGhlaWdodD0iNDMxIj48cGF0aCBkPSJNMjExIDIzMEgzODlDNDI5IDIzMCA0NzMgMjIxIDUwMyAyMDZDNDk5IDIzNiA0OTkgMjYwIDQ5OSAyOTJWNTAwQzQ5OSA1NTguOCA0NTkuOCA1OTggNDAxIDU5OEgyMTFDMTUyLjIgNTk4IDExMyA1NTguOCAxMTMgNTAwVjMyOEMxMTMgMjY5LjIgMTUyLjIgMjMwIDIxMSAyMzBaTTIxMSAyNTlINDAwQzQzNCAyNTkgNDYwIDI1NCA0NzMgMjQ3QzQ3MCAyNjcgNDcwIDI4NyA0NzAgMzEzVjUwMEM0NzAgNTQxLjQgNDQyLjQgNTY5IDQwMSA1NjlIMjExQzE2OS42IDU2OSAxNDIgNTQxLjQgMTQyIDUwMFYzMjhDMTQyIDI4Ni42IDE2OS42IDI1OSAyMTEgMjU5WiIgZmlsbD0iIzAzNDUyQSIgZmlsbC1ydWxlPSJldmVub2RkIi8+PHBhdGggZD0iTTQwNy45IDMyMi4wTDQ0OS4zIDMyMS44TDQ1MC45IDMyMi4yTDQ1MS4yIDMyMi43TDQ1MS4wIDMyMy41TDQyNS45IDM1OC44TDM2Ny4wIDQ0My4yTDM0NC4zIDQ3NC4xTDMzNS44IDQ4My4zTDMyOC4xIDQ4OS42TDMyMi40IDQ5My4zTDMxMy44IDQ5Ny4zTDMwNy4zIDQ5OS41TDI5OC4xIDUwMS4yTDI5MS43IDUwMS42TDI4My40IDUwMS41TDI3Mi4zIDQ5OS42TDI2NS42IDQ5Ny42TDI1OS43IDQ5NS4xTDI1Mi43IDQ5MS40TDI0Ni4yIDQ4Ny4wTDIzOS4wIDQ4MC41TDIxMC43IDQ1MC40TDE4MS4xIDQyMC40TDE3NS41IDQxNi4xTDE2OC4yIDQxMi4wTDE2Ny4yIDQxMS4xTDE2Ny41IDQxMC4wTDE2OS41IDQwOC40TDE4MS4xIDQwMC4zTDE4OC42IDM5Ni4xTDE5Ny4zIDM5Mi4xTDIwMi44IDM5MC4wTDIxMC40IDM4Ny45TDIyMC40IDM4Ni41TDIyOC4zIDM4Ni42TDIzOS4wIDM4OC4xTDI0OS41IDM5Mi4wTDI1NC44IDM5NC43TDI2My4wIDQwMC4xTDI2OC43IDQwNC41TDI4OC4yIDQyMy42TDI4OS4yIDQyNC4zTDI5MC4xIDQyNC4zTDI5MS4xIDQyMy42TDI5NC40IDQxOS4zTDM0NC40IDM1NC41TDM1MS45IDM0NS43TDM1Ny42IDM0MC4xTDM2My4xIDMzNi4wTDM2OS4yIDMzMi4wTDM3NS41IDMyOS4wTDM4Mi4yIDMyNi40TDM4Ny4zIDMyNC44TDM5Ny4zIDMyMi44TDQwNy45IDMyMi4wWiIgZmlsbD0iIzk2RDgwNyIgZmlsbC1ydWxlPSJldmVub2RkIi8+PHBhdGggZD0iTTIyMS45IDM4Ni4zTDIyNi41IDM4Ni4zTDIzOC45IDM4OC4wTDI0NS4wIDM5MC4yTDI1My45IDM5NC4yTDI2Mi45IDQwMC4wTDI3MC42IDQwNi4yTDI4Ni41IDQyMi40TDI4OC4wIDQyNC45TDI4OC4yIDQyNy4xTDI4Ni44IDQzMC4wTDI4NC4zIDQzMi44TDI3OS41IDQzOS4zTDI3MC4yIDQ1MC40TDI2NS40IDQ1NC45TDI1OS4xIDQ1OS42TDI1MS4zIDQ2My40TDI0NS42IDQ2NS4yTDIzOC4zIDQ2NS44TDIzMS40IDQ2NS4xTDIyNC4wIDQ2Mi44TDIyMC44IDQ2MC43TDIxNy4wIDQ1Ni45TDE5MS4wIDQzMC4yTDE4MC45IDQyMC4zTDE3NS4yIDQxNi4wTDE2OS4wIDQxMi41TDE2Ny41IDQxMS4xTDE2Ny42IDQxMC4xTDE2OC40IDQwOS4yTDE3NS41IDQwNC4wTDE4NC42IDM5OC4xTDE5Mi42IDM5NC4xTDIwMS43IDM5MC4yTDIwOC43IDM4OC4yTDIyMS45IDM4Ni4zWiIgZmlsbD0iIzBCOUI0NyIgZmlsbC1ydWxlPSJldmVub2RkIi8+PHBhdGggZD0iTTEzOTkuMiAyOTkuMEwxNDEwLjAgMjk4LjhMMTQxOS4wIDI5OS44TDE0MzMuNyAzMDIuOEwxNDQyLjcgMzA2LjBMMTQ0Mi43IDMwNi45TDE0NDAuOCAzMDkuMEwxNDM2LjkgMzE1LjBMMTQzNC43IDMyMC45TDE0MzQuMiAzMjcuM0wxNDM0LjQgMzMxLjVMMTQzNS43IDMzNy4xTDE0MzcuNSAzNDEuOUwxNDM2LjUgMzQyLjJMMTQyOS43IDMzOS44TDE0MjAuNiAzMzcuNkwxNDE1LjUgMzM2LjdMMTQxMC43IDMzNi40TDEzOTkuOSAzMzYuN0wxMzkxLjkgMzM4LjRMMTM4Mi45IDM0MS4xTDEzNzguMCAzNDMuMkwxMzcyLjIgMzQ2LjRMMTM2Ni40IDM1MC4yTDEzNjAuMCAzNTUuMkwxMzUzLjUgMzYyLjBMMTM1MC4wIDM2Ni4xTDEzNDMuMCAzNzcuMkwxMzM5LjkgMzgzLjhMMTMzOC44IDM4Ny4zTDEzMzYuNyAzOTUuOUwxMzM1LjcgNDAyLjFMMTMzNS4zIDQxMi41TDEzMzcuMSA0MjUuNUwxMzQwLjkgNDM3LjNMMTM0NS43IDQ0Ni44TDEzNTMuMiA0NTcuN0wxMzU2LjQgNDYxLjRMMTM2My4wIDQ2Ny4yTDEzNzMuNyA0NzQuNUwxMzgxLjggNDc4LjNMMTM4Ny41IDQ4MC4zTDEzOTcuOSA0ODIuOUwxNDA0LjMgNDgzLjZMMTQxMS42IDQ4My43TDE0MTYuNiA0ODMuNEwxNDIyLjEgNDgyLjZMMTQzNC4yIDQ3OS40TDE0NDEuMiA0NzYuNEwxNDQ4LjQgNDcyLjZMMTQ1OC42IDQ2NS4xTDE0NjguMCA0NTUuNUwxNDc1LjIgNDQ1LjRMMTQ4MS4yIDQzMy4wTDE0ODMuNSA0MjUuNkwxNDg1LjAgNDE2LjVMMTQ4NS4zIDQxMS42TDE0ODUuMyA0MDIuOUwxNDg0LjUgMzk2LjdMMTQ4Mi41IDM4Ny43TDE0NzguMyAzNzcuNkwxNDc0LjUgMzcxLjBMMTQ3MS4yIDM2Ni42TDE0NzEuMSAzNjUuNkwxNDcxLjcgMzY1LjFMMTQ3OC40IDM2NC42TDE0ODIuMCAzNjMuNkwxNDg3LjMgMzYxLjVMMTQ5MC43IDM1OS41TDE0OTguOSAzNTIuN0wxNTAxLjYgMzQ5LjFMMTUwNS4xIDM0My4zTDE1MDUuOCAzNDMuN0wxNTA4LjYgMzQ3LjVMMTUxMy43IDM1Ni40TDE1MTcuMiAzNjMuM0wxNTIwLjMgMzcwLjlMMTUyNC4zIDM4NC45TDE1MjYuNCAzOTguNEwxNTI2LjYgNDEyLjdMMTUyNi4zIDQxOC44TDE1MjQuMyA0MzEuMkwxNTIxLjIgNDQyLjdMMTUxNy4zIDQ1Mi45TDE1MTIuMSA0NjMuOUwxNTA0LjUgNDc2LjBMMTQ5Ny45IDQ4NC40TDE0OTAuNSA0OTIuM0wxNDg0LjEgNDk3LjlMMTQ3Mi4xIDUwNi42TDE0NjMuOSA1MTEuNEwxNDUwLjkgNTE3LjRMMTQzNS41IDUyMi4zTDE0MjQuOSA1MjQuNEwxNDE0LjYgNTI1LjRMMTQwNC4wIDUyNS40TDEzOTMuMiA1MjQuM0wxMzgyLjEgNTIyLjFMMTM3NC4yIDUxOS45TDEzNTguOSA1MTMuM0wxMzUxLjYgNTA5LjJMMTM0Mi43IDUwMy41TDEzMzMuMSA0OTUuOEwxMzI1LjQgNDg4LjRMMTMxNy4wIDQ3OC4yTDEzMTAuOCA0NjguN0wxMzA2LjIgNDYwLjNMMTMwMi4yIDQ1MS4zTDEyOTcuOSA0MzguNkwxMjk1LjAgNDI0LjJMMTI5NC4zIDQxNS4yTDEyOTQuMyA0MDUuOEwxMjk1LjAgMzk1LjhMMTI5Ny4xIDM4NC41TDEzMDEuMSAzNzEuNkwxMzA3LjIgMzU4LjNMMTMxMS4yIDM1MS4zTDEzMTUuNiAzNDQuNUwxMzIzLjIgMzM1LjBMMTMzMC42IDMyNy43TDEzNDEuMSAzMTkuM0wxMzQ5LjggMzEzLjlMMTM1OS4yIDMwOS4wTDEzNjYuNSAzMDYuMEwxMzgwLjMgMzAxLjhMMTM5MC40IDI5OS45TDEzOTkuMiAyOTkuMFpNODQ5LjggMzA0LjdMODU1LjQgMzA0LjhMODU5LjMgMzA1LjlMODYyLjIgMzA3LjNMODY1LjMgMzA5LjJMODY4LjAgMzExLjVMODczLjAgMzE3LjhMODg2LjAgMzQxLjFMODk4LjUgMzYyLjBMOTE2LjggMzk0LjRMOTQ2LjIgNDQ0LjZMOTc5LjcgNTA0LjhMOTgwLjggNTA1LjhMOTgxLjIgNTA1LjZMOTgxLjUgNTA0LjZMOTgxLjYgNDE2LjRMOTgzLjAgNDEwLjhMOTg0LjMgNDA4LjFMOTg2LjggNDA0LjNMOTkwLjAgNDAxLjJMOTkzLjggMzk5LjBMOTk4LjQgMzk3LjJMMTAwMi40IDM5Ni42TDEwNjUuMCAzOTYuNEwxMDcwLjYgMzk1LjRMMTA3Ny4xIDM5My42TDEwODEuMyAzOTEuMkwxMDg1LjggMzg3LjZMMTA5MC43IDM4MS41TDEwOTIuMyAzNzguMUwxMDkzLjcgMzczLjJMMTA5My45IDM2OS4wTDEwOTMuNCAzNjQuOEwxMDkxLjQgMzU4LjFMMTA4OS42IDM1NC45TDEwODguMSAzNTMuMEwxMDg0LjYgMzQ5LjZMMTA3OS43IDM0Ni4xTDEwNzUuNSAzNDQuMEwxMDcyLjIgMzQzLjBMMTA2Ni45IDM0Mi4wTDEwNjQuMCAzNDEuOEw5OTYuNyAzNDIuMEw5ODcuNyAzNDAuNUw5NzkuNCAzMzcuOEw5NzQuOCAzMzUuN0w5NzAuNiAzMzMuMkw5NTkuNiAzMjQuNkw5NTAuNyAzMTQuNEw5NDQuOCAzMDYuOEw5NDQuNiAzMDUuNkw5NDUuNCAzMDUuM0w5NTQuMCAzMDUuMUwxMDY2LjMgMzA1LjFMMTA3Ni43IDMwNi44TDEwODcuNiAzMDkuOUwxMDk2LjUgMzE0LjBMMTEwNS41IDMxOS4wTDExMTIuNyAzMjQuOEwxMTE4LjQgMzMwLjRMMTEyNC4zIDMzOC45TDExMjguMSAzNDYuMEwxMTMxLjUgMzU1LjdMMTEzMi40IDM2MC43TDExMzMuMCAzNjguMEwxMTMyLjQgMzgwLjZMMTEzMC4zIDM4OC41TDExMjcuOSAzOTUuMUwxMTIzLjMgNDAzLjRMMTExNi41IDQxMi4wTDExMTMuMyA0MTUuMUwxMTA5LjAgNDE4LjVMMTEwMS44IDQyMy4zTDEwOTMuMyA0MjcuNEwxMDg2LjQgNDI5LjZMMTA4NS44IDQzMC4yTDEwODUuOCA0MzAuOEwxMDk0LjUgNDQxLjBMMTEzNi42IDQ4Ny4zTDExNTcuOCA1MTEuNEwxMTU4LjEgNTEyLjdMMTE1Ni42IDUxMy4xTDExMTguMiA1MTMuMEwxMTExLjEgNTExLjdMMTEwNi4yIDUwOS4zTDExMDMuNSA1MDcuM0wxMTAwLjIgNTAzLjlMMTA3NC43IDQ3My41TDEwNTQuMCA0NDkuOUwxMDQwLjYgNDM1LjNMMTAzOC4yIDQzMy4zTDEwMzUuNSA0MzEuN0wxMDMyLjggNDMwLjdMMTAzMC4wIDQzMC41TDEwMjcuMSA0MzAuOUwxMDIzLjYgNDMzLjFMMTAyMS44IDQzNS4zTDEwMjAuOCA0MzguNEwxMDIwLjggNTExLjBMMTAyMC4yIDUxMi43TDEwMTguNyA1MTMuMUw5NDkuMyA1MTMuMEw5NDYuOCA1MTIuN0w5NDQuNCA1MTEuOEw5NDEuMiA1MDkuN0w5MzkuNiA1MDcuOUw5MzEuOCA0OTMuN0w5MDcuNSA0NTEuM0w5MDMuMyA0NDQuNUw4OTYuNSA0MzIuMEw4NTMuNyAzNTkuMUw4NTIuNyAzNTguNUw4NTEuNyAzNTkuM0w4MzkuOCAzODAuM0w3OTguNyA0NTQuNUw3OTUuNyA0NjAuNUw3OTAuOSA0NjguNEw3NjguMCA1MTEuOUw3NjYuNiA1MTIuN0w3NjMuMCA1MTMuMUw3MTYuNyA1MTIuOEw3MTAuNyA1MTEuOEw3MDYuNSA1MDkuN0w3MDMuNiA1MDcuM0w3MDAuNiA1MDMuOUw2ODAuNyA0NzguOEw2NTcuNSA0NTAuNkw2MzIuOCA0MjIuMUw2MjguNSA0MTcuN0w2MjguMSA0MTYuOUw2MjguMyA0MTYuMUw2MzQuNyA0MTEuMkw2NDEuNyA0MDcuMkw2NDYuOSA0MDUuMUw2NTEuNiA0MDQuMUw2NTcuNyA0MDMuN0w2NjIuOCA0MDQuNEw2NjcuMyA0MDUuNkw2NzIuNyA0MDguMUw2NzcuNCA0MTIuMUw3MjMuMiA0NjguMEw3MzguOSA0ODcuOUw3NDAuMSA0ODguNUw3NjYuOCA0MzcuNkw3NzEuOSA0MjguOEw3NzUuMiA0MjIuM0w4MTYuMSAzNDcuOUw4MjguNiAzMjUuOEw4MzMuNyAzMTUuNkw4MzYuOCAzMTEuNkw4NDEuMSAzMDcuOUw4NDUuMSAzMDUuOUw4NDkuOCAzMDQuN1pNNTgzLjggMzA1LjBMNTk0LjYgMzA1LjJMNTk3LjUgMzA2LjBMNjAxLjIgMzA4LjBMNjA0LjUgMzEwLjdMNjA3LjIgMzE0LjNMNjA4LjggMzE4LjFMNjA5LjUgMzI0LjNMNjA5LjUgNDA1LjNMNjA5LjcgNDA2LjdMNjEwLjMgNDA3LjFMNjExLjMgNDA2LjVMNjM0LjQgMzgyLjJMNjg5LjcgMzIyLjZMNjk3LjIgMzE1LjBMNjk5LjggMzEyLjlMNzAzLjIgMzEwLjdMNzA4LjYgMzA3LjhMNzE0LjEgMzA2LjBMNzE4LjkgMzA1LjFMNzUxLjcgMzA0LjlMNzU5LjMgMzA1LjFMNzU5LjcgMzA1LjRMNzUzLjAgMzExLjVMNzMzLjQgMzI2LjlMNzA1LjQgMzQ5LjlMNjk0LjggMzU4LjBMNjQzLjcgMzk5LjVMNjEwLjEgNDI4LjNMNjA5LjcgNDI5LjRMNjA5LjYgNDMzLjNMNjA5LjcgNTExLjRMNjA5LjMgNTEyLjVMNjA4LjMgNTEzLjFMNTY4LjMgNTEzLjBMNTY3LjIgNTEyLjZMNTY2LjggNTExLjZMNTY2LjkgMzM4LjNMNTY2LjMgMzMxLjVMNTYzLjQgMzE4LjdMNTYwLjcgMzEzLjJMNTU1LjkgMzA1LjlMNTU2LjEgMzA1LjRMNTU3LjAgMzA1LjFMNTgzLjggMzA1LjBaTTExMzIuNSAzMDUuMEwxMzA1LjcgMzA1LjBMMTMyNC41IDMwNS4xTDEzMjUuMSAzMDUuNEwxMzI1LjEgMzA2LjNMMTMyMC4yIDMxNC40TDEzMTEuOCAzMjYuM0wxMzA4LjYgMzI5LjdMMTMwMy42IDMzNC4xTDEyOTkuMiAzMzcuMUwxMjk0LjcgMzM5LjZMMTI5MC4wIDM0MS41TDEyODIuOSAzNDMuNEwxMjc3LjIgMzQ0LjNMMTI0NS4zIDM0NC41TDEyNDMuOSAzNDQuN0wxMjQzLjEgMzQ1LjRMMTI0Mi44IDM1Ny43TDEyNDIuOSA1MTEuN0wxMjQyLjMgNTEyLjlMMTI0MS4wIDUxMy4xTDEyMDEuMSA1MTMuMEwxMjAwLjAgNTEyLjdMMTE5OS40IDUxMS44TDExOTkuNCAzNTMuMEwxMTk5LjIgMzQ1LjNMMTE5OC41IDM0NC43TDExOTcuMCAzNDQuNUwxMTU5LjIgMzQ0LjNMMTE1MC45IDM0Mi4zTDExNDYuNSAzNDAuM0wxMTQyLjkgMzM4LjJMMTEzOS43IDMzNi4xTDExMzUuMyAzMzIuNUwxMTI4LjggMzI1LjRMMTExNy4yIDMwNi4xTDExMTcuMyAzMDUuNkwxMTE4LjAgMzA1LjNMMTEzMi41IDMwNS4wWiIgZmlsbD0iIzAzNDUyQSIgZmlsbC1ydWxlPSJldmVub2RkIi8+PHBhdGggZD0iTTE0NjcuNSAzMDQuM0wxNDczLjUgMzA0LjNMMTQ3OS4zIDMwNS45TDE0ODQuMCAzMDguMUwxNDg2LjggMzEwLjBMMTQ5MC45IDMxNC4zTDE0OTMuMiAzMTcuNkwxNDk1LjIgMzIxLjZMMTQ5Ni4wIDMyNS4yTDE0OTYuMiAzMzMuMEwxNDk1LjUgMzM3LjZMMTQ5My4yIDM0Mi4zTDE0OTEuMSAzNDUuNkwxNDg4LjYgMzQ4LjRMMTQ4NC45IDM1MS40TDE0ODAuOSAzNTMuNEwxNDc1LjkgMzU1LjFMMTQ3My40IDM1NS42TDE0NjkuNSAzNTUuNkwxNDY0LjMgMzU1LjJMMTQ1OC44IDM1My4wTDE0NTYuMCAzNTEuNUwxNDUzLjggMzQ5LjdMMTQ1MC40IDM0Ni40TDE0NDcuOSAzNDIuOUwxNDQ1LjkgMzM4LjNMMTQ0NC43IDMzMS44TDE0NDUuMCAzMjcuMUwxNDQ2LjEgMzIxLjZMMTQ1MC4yIDMxNC4wTDE0NTQuMiAzMTAuMUwxNDU5LjggMzA2LjNMMTQ2Ny41IDMwNC4zWk04ODMuOCA0NTMuNEw4ODYuMyA0NTMuOUw4ODYuNiA0NTQuNkw4ODYuMyA0NTUuNUw4NzAuMSA0ODAuNkw4NjkuMCA0ODIuOEw4NTUuMiA1MDQuNEw4NTMuMiA1MDcuMEw4NTAuOCA1MDkuM0w4NDYuOSA1MTEuNEw4NDAuMyA1MTMuMEw4MDAuMCA1MTIuOUw3OTcuNCA1MTIuN0w3OTYuNCA1MTIuMUw3OTYuMSA1MTEuMEw3OTYuNSA1MTAuMEw4MDAuMyA1MDQuMUw4MDcuMiA0OTQuN0w4MjguMyA0NjIuNEw4MzAuNSA0NTkuN0w4MzQuNyA0NTYuMkw4MzguOSA0NTQuMUw4NDEuNyA0NTMuNUw4ODMuOCA0NTMuNFoiIGZpbGw9IiM5NkQ4MDciIGZpbGwtcnVsZT0iZXZlbm9kZCIvPjwvc3ZnPg==",MARK="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjkzIDE4NyA0MzAgNDMxIiB3aWR0aD0iNDMwIiBoZWlnaHQ9IjQzMSI+PHBhdGggZD0iTTIxMSAyMzBIMzg5QzQyOSAyMzAgNDczIDIyMSA1MDMgMjA2QzQ5OSAyMzYgNDk5IDI2MCA0OTkgMjkyVjUwMEM0OTkgNTU4LjggNDU5LjggNTk4IDQwMSA1OThIMjExQzE1Mi4yIDU5OCAxMTMgNTU4LjggMTEzIDUwMFYzMjhDMTEzIDI2OS4yIDE1Mi4yIDIzMCAyMTEgMjMwWk0yMTEgMjU5SDQwMEM0MzQgMjU5IDQ2MCAyNTQgNDczIDI0N0M0NzAgMjY3IDQ3MCAyODcgNDcwIDMxM1Y1MDBDNDcwIDU0MS40IDQ0Mi40IDU2OSA0MDEgNTY5SDIxMUMxNjkuNiA1NjkgMTQyIDU0MS40IDE0MiA1MDBWMzI4QzE0MiAyODYuNiAxNjkuNiAyNTkgMjExIDI1OVoiIGZpbGw9IiMwMzQ1MkEiIGZpbGwtcnVsZT0iZXZlbm9kZCIvPjxwYXRoIGQ9Ik00MDcuOSAzMjIuMEw0NDkuMyAzMjEuOEw0NTAuOSAzMjIuMkw0NTEuMiAzMjIuN0w0NTEuMCAzMjMuNUw0MjUuOSAzNTguOEwzNjcuMCA0NDMuMkwzNDQuMyA0NzQuMUwzMzUuOCA0ODMuM0wzMjguMSA0ODkuNkwzMjIuNCA0OTMuM0wzMTMuOCA0OTcuM0wzMDcuMyA0OTkuNUwyOTguMSA1MDEuMkwyOTEuNyA1MDEuNkwyODMuNCA1MDEuNUwyNzIuMyA0OTkuNkwyNjUuNiA0OTcuNkwyNTkuNyA0OTUuMUwyNTIuNyA0OTEuNEwyNDYuMiA0ODcuMEwyMzkuMCA0ODAuNUwyMTAuNyA0NTAuNEwxODEuMSA0MjAuNEwxNzUuNSA0MTYuMUwxNjguMiA0MTIuMEwxNjcuMiA0MTEuMUwxNjcuNSA0MTAuMEwxNjkuNSA0MDguNEwxODEuMSA0MDAuM0wxODguNiAzOTYuMUwxOTcuMyAzOTIuMUwyMDIuOCAzOTAuMEwyMTAuNCAzODcuOUwyMjAuNCAzODYuNUwyMjguMyAzODYuNkwyMzkuMCAzODguMUwyNDkuNSAzOTIuMEwyNTQuOCAzOTQuN0wyNjMuMCA0MDAuMUwyNjguNyA0MDQuNUwyODguMiA0MjMuNkwyODkuMiA0MjQuM0wyOTAuMSA0MjQuM0wyOTEuMSA0MjMuNkwyOTQuNCA0MTkuM0wzNDQuNCAzNTQuNUwzNTEuOSAzNDUuN0wzNTcuNiAzNDAuMUwzNjMuMSAzMzYuMEwzNjkuMiAzMzIuMEwzNzUuNSAzMjkuMEwzODIuMiAzMjYuNEwzODcuMyAzMjQuOEwzOTcuMyAzMjIuOEw0MDcuOSAzMjIuMFoiIGZpbGw9IiM5NkQ4MDciIGZpbGwtcnVsZT0iZXZlbm9kZCIvPjxwYXRoIGQ9Ik0yMjEuOSAzODYuM0wyMjYuNSAzODYuM0wyMzguOSAzODguMEwyNDUuMCAzOTAuMkwyNTMuOSAzOTQuMkwyNjIuOSA0MDAuMEwyNzAuNiA0MDYuMkwyODYuNSA0MjIuNEwyODguMCA0MjQuOUwyODguMiA0MjcuMUwyODYuOCA0MzAuMEwyODQuMyA0MzIuOEwyNzkuNSA0MzkuM0wyNzAuMiA0NTAuNEwyNjUuNCA0NTQuOUwyNTkuMSA0NTkuNkwyNTEuMyA0NjMuNEwyNDUuNiA0NjUuMkwyMzguMyA0NjUuOEwyMzEuNCA0NjUuMUwyMjQuMCA0NjIuOEwyMjAuOCA0NjAuN0wyMTcuMCA0NTYuOUwxOTEuMCA0MzAuMkwxODAuOSA0MjAuM0wxNzUuMiA0MTYuMEwxNjkuMCA0MTIuNUwxNjcuNSA0MTEuMUwxNjcuNiA0MTAuMUwxNjguNCA0MDkuMkwxNzUuNSA0MDQuMEwxODQuNiAzOTguMUwxOTIuNiAzOTQuMUwyMDEuNyAzOTAuMkwyMDguNyAzODguMkwyMjEuOSAzODYuM1oiIGZpbGw9IiMwQjlCNDciIGZpbGwtcnVsZT0iZXZlbm9kZCIvPjwvc3ZnPg==";
+var S={view:"guest",acc:"profile",shop:"tools"};
+var URLS={guest:"karto.pro",hub:"karto.pro/studio/seller-hub",account:"karto.pro/studio/seller-hub  (раздел «Аккаунт»)",shop:"karto.pro/studio  (Мастерская)"};
+var NOTES={
+ guest:["Гость на сайте",["<strong>Что видит человек:</strong> витрину. Главная с описанием продукта и картинкой кабинета, цена, вопросы, как это работает. Именно сюда ведёт реклама, потому что человек вас ещё не знает.","<strong>Кнопки:</strong> «Войти» и «Начать бесплатно». Кнопки «Мастерская» здесь нет: у гостя в шапке ссылка «Бесплатные инструменты», это приманка из Мастерской (бесплатные SEO-описания и другое).","<strong>Как у JVO:</strong> на сайте ничего лишнего, «Войти» переключает в кабинет."]],
+ hub:["После входа: Seller Hub",["<strong>Что видит человек:</strong> сразу рабочее место, а не главную. Слева панель разделов, справа обзор магазина и задачи.","<strong>Внизу панели</strong> два тихих входа: «Мастерская» (дополнительные инструменты) и «Аккаунт» (профиль и оплата), плюс «Написать нам». Это обычное место для настроек у кабинетов с левой панелью.","<strong>Возврат на сайт:</strong> логотип ведёт в Обзор, а на витрину можно выйти отдельной ссылкой. Главную не навязываем."]],
+ account:["Аккаунт: профиль и оплата внутри Seller Hub",["<strong>Что внутри:</strong> четыре вкладки. Профиль (имя, почта), Вход и безопасность (пароль, способы входа), Тариф и оплата, Подключения.","<strong>Профиль и кабинет WB разные:</strong> «Аккаунт» про человека, а «Кабинет WB и API» остаётся отдельным разделом панели и про магазин (токен, подключение).","<strong>Адрес оплаты:</strong> ссылки после оплаты и письма ведут на старый адрес /profile, его оставим рабочим и перенаправим сюда."]],
+ shop:["Мастерская: дополнительные инструменты",["<strong>Что внутри:</strong> три вкладки. Инструменты (пять прежних), Мои потоки (их убрали из профиля, ничего не удаляем), Создать бренд.","<strong>Зачем нужна кабинету:</strong> Seller Hub сам ведёт сюда, когда задаче нужен инструмент. Слабое описание карточки → SEO-описания. Прибыль не сходится → Юнит-экономика. Отзывы → Автоответы.","<strong>Для гостей</strong> часть инструментов видна на витрине как «Бесплатные инструменты»."]]
+};
+function rail(active){
+ var items=["Обзор","Задачи","События","Товары","Аналитика","Заказы и логистика","Продвижение","Финансы","База знаний","Кабинет WB и API"];
+ var h='<aside class="rail"><div class="top"><img src="'+MARK+'" alt="KARTO"></div>';
+ items.forEach(function(t,i){h+='<button class="ri'+(active==="hub"&&i===0?' on go':'')+(active==="hub"&&i===0?'':'')+'" '+(active==="hub"&&i===0?'data-go="hub"':'data-go="hub"')+' type="button"><i></i>'+t+'</button>';});
+ h+='<div class="gap"></div><div class="sep"></div>';
+ h+='<button class="ri go'+(active==="shop"?' on':'')+'" data-go="shop" type="button"><i></i>Мастерская</button>';
+ h+='<button class="ri go" data-go="guest" type="button"><i></i>На сайт KARTO</button>';
+ h+='<button class="who go'+(active==="account"?' on':'')+'" data-go="account" type="button"><span class="av">E</span><span><b>Аккаунт</b><small>name@mail.ru</small></span></button>';
+ return h+'</aside>';
+}
+function viewGuest(){return '<div class="site"><div class="sh"><img class="lg" src="'+LOGO+'" alt="KARTO"><nav><span>Как это работает</span><span>Цена</span><span>Вопросы</span><span>Бесплатные инструменты</span></nav><span class="sp"></span><button class="btn go" data-go="hub" type="button">Войти</button><button class="btn pri" data-go="hub" type="button">Начать бесплатно</button></div>'
++'<div class="hero"><div><h3>Второй пилот вашего бизнеса на <em>маркетплейсах.</em></h3><p>Агент KARTO следит за кабинетом Wildberries, находит, где вы теряете деньги, и выполняет задачи за вас. Вы только подтверждаете.</p><div class="row"><button class="btn pri" data-go="hub" type="button">Начать бесплатно</button><button class="btn" type="button">Как это работает</button></div></div>'
++'<div class="prev"><div class="t">Так выглядит Seller Hub (пример)</div><div class="kpis"><div class="kpi a"><small>Оборот за 7 дней</small><b>51 208 ₽</b></div><div class="kpi"><small>Заказы</small><b>27</b></div><div class="kpi"><small>Выкуп</small><b>75,8%</b></div></div>'
++'<div class="trow"><span>Остаток закончится через 4 дня</span><span class="tag">Важно</span></div><div class="trow"><span>Цена ниже маржи на 2 товарах</span><span class="tag">Важно</span></div><div class="trow"><span>Отзыв на 2 звезды без ответа</span><span class="tag">Можно ответить</span></div></div></div>'
++'<div class="feats"><div class="feat"><b>Задачи на каждый день</b>Что требует внимания в магазине, по важности.</div><div class="feat"><b>Агент выполняет</b>Меняет цену, отвечает на отзыв, готовит поставку. Вы подтверждаете.</div><div class="feat"><b>Деньги и аналитика</b>Маржа, выкуп и удержания по настоящим данным WB.</div></div></div>';}
+function viewHub(){return '<div class="app">'+rail("hub")+'<div class="main"><h3>Обзор магазина</h3><p class="sub">Что важно сегодня. Данные примерные.</p><div class="kpis" style="max-width:640px"><div class="kpi a"><small>Оборот</small><b>51 208 ₽</b></div><div class="kpi"><small>Заказы</small><b>27 шт</b></div><div class="kpi"><small>Выкуп</small><b>75,8%</b></div></div><p class="sub" style="margin-top:18px">Что важно сейчас</p><div style="max-width:640px"><div class="trow"><span>Остаток закончится через 4 дня</span><span class="tag">Важно</span></div><div class="trow"><span>Цена ниже маржи на 2 товарах</span><span class="tag">Важно</span></div><div class="trow"><span>Слабое описание карточки «Набор для кашпо»</span><button class="btn lime go" data-go="shop" type="button">Открыть SEO-описания</button></div></div><p class="sub" style="margin-top:14px">Последняя строка показывает, как Seller Hub сам ведёт в Мастерскую, когда задаче нужен инструмент.</p></div></div>';}
+function viewAccount(){
+ var t=[["profile","Профиль"],["security","Вход и безопасность"],["billing","Тариф и оплата"],["links","Подключения"]];
+ var tabs='<div class="tabs" role="tablist">'+t.map(function(x){return '<button role="tab" data-acc="'+x[0]+'" aria-selected="'+(S.acc===x[0])+'" type="button">'+x[1]+'</button>';}).join('')+'</div>';
+ var c='';
+ if(S.acc==="profile")c='<div class="field"><label>Полное имя</label><div class="in">Имя Фамилия</div></div><div class="field"><label>Электронная почта</label><div class="in ro">name@mail.ru</div></div><button class="btn pri" type="button">Сохранить</button>';
+ if(S.acc==="security")c='<div class="rowx"><span>Пароль</span><button class="btn" type="button">Сменить пароль</button></div><div class="rowx"><span>Способы входа</span><span class="ok">Почта и пароль подключены</span></div><div class="rowx"><span>Яндекс ID</span><button class="btn" type="button">Подключить</button></div><div class="rowx"><span>Выйти из аккаунта</span><button class="btn" type="button">Выйти</button></div>';
+ if(S.acc==="billing")c='<div class="tile" style="max-width:520px"><b>Текущий тариф: Старт</b><p>Кредиты: 300. Следующее списание: нет. Здесь же выбор тарифа и история платежей (будет в пункте 3.3 плана).</p><button class="btn pri" type="button">Выбрать тариф</button></div>';
+ if(S.acc==="links")c='<div class="rowx"><span>Telegram-бот</span><span class="ok">Подключён</span></div><div class="rowx"><span>Кабинет Wildberries и токен</span><button class="btn go" data-go="hub" type="button">Раздел «Кабинет WB и API»</button></div><p class="sub" style="margin-top:12px">Подключения магазина остаются в своём разделе панели: это про магазин, а не про человека.</p>';
+ return '<div class="app">'+rail("account")+'<div class="main"><h3>Аккаунт</h3><p class="sub">Всё про вас и оплату. Настройки магазина в разделе «Кабинет WB и API».</p>'+tabs+c+'</div></div>';}
+function viewShop(){
+ var t=[["tools","Инструменты"],["flows","Мои потоки"],["brand","Создать бренд"]];
+ var tabs='<div class="tabs" role="tablist">'+t.map(function(x){return '<button role="tab" data-shop="'+x[0]+'" aria-selected="'+(S.shop===x[0])+'" type="button">'+x[1]+'</button>';}).join('')+'</div>';
+ var c='';
+ if(S.shop==="tools")c='<div class="flow">Задача в Seller Hub «слабое описание карточки» → Мастерская → SEO-описания</div><div class="grid2"><div class="tile"><b>Поток</b><p>Карточка товара целиком</p><button class="btn" type="button">Открыть</button></div><div class="tile"><b>Креатив</b><p>Отдельные картинки и видео</p><button class="btn" type="button">Открыть</button></div><div class="tile"><b>Автоответы</b><p>Ответы на отзывы с ИИ</p><button class="btn" type="button">Открыть</button></div><div class="tile"><b>Юнит-экономика</b><p>Маржа, комиссии, прибыль</p><button class="btn" type="button">Открыть</button></div><div class="tile link"><b>SEO-описания</b><p>Тексты для карточки</p><button class="btn lime" type="button">Открыть</button></div></div>';
+ if(S.shop==="flows")c='<div class="rowx"><span>Набор для кашпо <small style="color:#6B7168">· завершён</small></span><button class="btn" type="button">Результаты</button></div><div class="rowx"><span>Гель для душа <small style="color:#6B7168">· этап 2</small></span><button class="btn" type="button">Продолжить</button></div><p class="sub" style="margin-top:12px">Эти потоки раньше лежали в профиле. Их никто не удалял, они просто переехали.</p>';
+ if(S.shop==="brand")c='<div class="tile" style="max-width:560px"><b>Создать бренд</b><p>Название, логотип, палитра и описание. Это инструмент Мастерской, а не часть профиля.</p><button class="btn pri" type="button">Начать</button></div>';
+ return '<div class="app">'+rail("shop")+'<div class="main"><button class="back go" data-go="hub" type="button">← Вернуться в Seller Hub</button><h3>Мастерская</h3><p class="sub">Дополнительные инструменты. Создают контент и считают, когда это нужно кабинету.</p>'+tabs+c+'</div></div>';}
+function render(){
+ var v=S.view,h=v==="guest"?viewGuest():v==="hub"?viewHub():v==="account"?viewAccount():viewShop();
+ document.getElementById("screen").innerHTML=h;
+ document.getElementById("url").textContent=URLS[v];
+ document.querySelectorAll("#switch button").forEach(function(b){b.setAttribute("aria-pressed",String(b.dataset.go===v));});
+ var n=NOTES[v];document.getElementById("note").innerHTML="<h2>"+n[0]+"</h2><ul>"+n[1].map(function(x){return "<li>"+x+"</li>";}).join("")+"</ul>";
+}
+document.addEventListener("click",function(e){
+ var g=e.target.closest("[data-go]");if(g){S.view=g.dataset.go;render();return;}
+ var a=e.target.closest("[data-acc]");if(a){S.acc=a.dataset.acc;render();return;}
+ var s=e.target.closest("[data-shop]");if(s){S.shop=s.dataset.shop;render();}
+});
+render();
+</script>

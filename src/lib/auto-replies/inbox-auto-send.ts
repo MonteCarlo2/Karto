@@ -76,6 +76,18 @@ function failedAutoSend(item: InboxReviewItem, message: string): InboxReviewItem
   return { ...item, autoSendError: message, autoSendAttempts: (item.autoSendAttempts ?? 0) + 1, autoSendFailedAt: new Date().toISOString() };
 }
 
+/** Отзывы, которые прямо сейчас отправляются или только что отправлены этим сервером. */
+const sendClaims = new Map<string, number>();
+const CLAIM_MS = 15 * 60_000;
+
+function claimSend(key: string): boolean {
+  const now = Date.now();
+  for (const [k, until] of sendClaims) if (until <= now) sendClaims.delete(k);
+  if (sendClaims.has(key)) return false;
+  sendClaims.set(key, now + CLAIM_MS);
+  return true;
+}
+
 export async function processAutoRepliesInbox(params: {
 
   items: InboxReviewItem[];
@@ -263,11 +275,17 @@ export async function processAutoRepliesInbox(params: {
 
 
 
+    const claimKey = `${params.userId ?? ""}:${item.marketplaceId}:${item.id}`;
+
+    if (!claimSend(claimKey)) continue;
+
     try {
 
       await params.sendReply(item, replyText);
 
     } catch (e) {
+
+      sendClaims.delete(claimKey);
 
       const message = e instanceof Error ? e.message : "Не удалось отправить автоответ";
 

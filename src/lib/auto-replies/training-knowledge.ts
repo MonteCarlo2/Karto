@@ -10,6 +10,7 @@ export const TRAINING_KNOWLEDGE_LIMITS = {
   maxDocBytes: 5 * 1024 * 1024,
   maxImageBytes: 4 * 1024 * 1024,
   maxExtractedChars: 30_000,
+  maxImageChars: 1_500,
 } as const;
 
 export const TRAINING_DOC_FORMATS: {
@@ -25,7 +26,7 @@ export const TRAINING_DOC_FORMATS: {
   {
     kind: "pdf",
     label: "PDF",
-    hint: "Текст извлекается автоматически при загрузке.",
+    hint: "ИИ читает текст, сканы и картинки внутри документа.",
   },
 ];
 
@@ -52,10 +53,13 @@ export function createTrainingAssetId(): string {
   return `tk-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
 }
 
+export const TRAINING_PROMPT_CHARS = 18_000;
+
 export function buildTrainingKnowledgeSnippet(training: {
   aboutShop: string;
   rulesAndFaq: string;
   documents: TrainingDocument[];
+  referenceImages?: { name: string; description?: string }[];
 }): string | null {
   const parts: string[] = [];
 
@@ -68,6 +72,11 @@ export function buildTrainingKnowledgeSnippet(training: {
     );
   }
 
+  // Фото идут перед документами: описания короткие и не должны вытесняться длинными файлами.
+  for (const img of training.referenceImages ?? []) {
+    if (img.description?.trim()) parts.push(`[Фото «${img.name}»]\n${img.description.trim()}`);
+  }
+
   for (const doc of training.documents) {
     if (doc.status === "ready" && doc.extractedText.trim()) {
       parts.push(`[${doc.name}]\n${doc.extractedText.trim()}`);
@@ -75,7 +84,7 @@ export function buildTrainingKnowledgeSnippet(training: {
   }
 
   if (!parts.length) return null;
-  return parts.join("\n\n").slice(0, 12_000);
+  return parts.join("\n\n").slice(0, TRAINING_PROMPT_CHARS);
 }
 
 export function countReadyDocuments(documents: TrainingDocument[]): number {

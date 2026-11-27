@@ -1788,3 +1788,7 @@ svg.driver-overlay {
 .hub-word-soft { display: inline-block; opacity: 0; animation: hub-word-soft-in 0.7s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
 @keyframes hub-word-soft-in { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: translateY(0); } }
 @media (prefers-reduced-motion: reduce) { .hub-word-soft { opacity: 1; animation: none; } }
+
+/* Автоответы, аналитика: без цветной подложки и обрезки, чтобы не было видно границ; тени блоков остаются. */
+.hub-glass-scope.ar-flat { overflow: visible; }
+.hub-glass-scope.ar-flat::before { display: none; }

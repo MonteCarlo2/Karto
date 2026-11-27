@@ -1,5 +1,6 @@
 "use client";
 
+import { HubVoiceButton } from "@/components/seller-hub/hub-voice-button";
 import { useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Check, ChevronDown, ChevronUp, PenLine, Plus, Settings2, Star, Trash2, X } from "lucide-react";
@@ -81,7 +82,7 @@ function DeleteConfirmModal({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={onClose}
-            className="fixed inset-0 z-[82] cursor-default border-0 bg-[#0A0A0A]/50 backdrop-blur-[2px]"
+            className="fixed inset-0 z-[82] cursor-default border-0 bg-[#011408]/50 backdrop-blur-[2px]"
           />
           <motion.div
             role="alertdialog"
@@ -90,7 +91,7 @@ function DeleteConfirmModal({
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 8, scale: 0.98 }}
             transition={{ type: "spring", stiffness: 420, damping: 34 }}
-            className="fixed left-1/2 top-1/2 z-[83] w-[min(420px,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-[1.25rem] border px-6 py-6 shadow-[0_24px_70px_-20px_rgba(10,10,10,0.45)]"
+            className="fixed left-1/2 top-1/2 z-[83] w-[min(420px,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-[1.25rem] border px-6 py-6 shadow-[0_24px_70px_-20px_rgba(1,20,8,0.45)]"
             style={{ borderColor: panel.borderStrong, backgroundColor: panel.canvas }}
           >
             <h3 className="text-[18px] font-semibold tracking-[-0.02em]" style={{ ...wsSans, color: panel.text }}>
@@ -103,7 +104,7 @@ function DeleteConfirmModal({
               <button
                 type="button"
                 onClick={onClose}
-                className="rounded-xl border px-5 py-2.5 text-[14px] font-semibold transition hover:bg-[#0a0a0a]/[0.03]"
+                className="rounded-xl border px-5 py-2.5 text-[14px] font-semibold transition hover:bg-[#011408]/[0.03]"
                 style={{ ...wsSans, borderColor: panel.borderStrong, color: panel.text }}
               >
                 Отмена
@@ -165,7 +166,7 @@ function SignatureEditorModal({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={onClose}
-            className="fixed inset-0 z-[80] cursor-default border-0 bg-[#0A0A0A]/45 backdrop-blur-[4px]"
+            className="fixed inset-0 z-[80] cursor-default border-0 bg-[#011408]/45 backdrop-blur-[4px]"
           />
           <motion.div
             role="dialog"
@@ -175,7 +176,7 @@ function SignatureEditorModal({
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 14, scale: 0.98 }}
             transition={{ type: "spring", stiffness: 400, damping: 32 }}
-            className="fixed left-1/2 top-1/2 z-[81] w-[min(640px,calc(100vw-1.5rem))] -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-[1.45rem] border shadow-[0_32px_90px_-28px_rgba(10,10,10,0.5)]"
+            className="fixed left-1/2 top-1/2 z-[81] w-[min(640px,calc(100vw-1.5rem))] -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-[1.45rem] border shadow-[0_32px_90px_-28px_rgba(1,20,8,0.5)]"
             style={{
               borderColor: panel.borderStrong,
               backgroundColor: panel.surface,
@@ -202,7 +203,7 @@ function SignatureEditorModal({
               <button
                 type="button"
                 onClick={onClose}
-                className="rounded-xl p-2.5 transition hover:bg-[#0a0a0a]/[0.05]"
+                className="rounded-xl p-2.5 transition hover:bg-[#011408]/[0.05]"
                 aria-label="Закрыть окно"
               >
                 <X className="h-5 w-5" style={{ color: panel.textMuted }} strokeWidth={2} />
@@ -227,7 +228,7 @@ function SignatureEditorModal({
                         text: brandSignatureTemplate(brandName),
                       })
                     }
-                    className="inline-flex items-center gap-2 rounded-xl border px-3.5 py-2 text-[13px] font-semibold transition hover:bg-[#0a0a0a]/[0.02]"
+                    className="inline-flex items-center gap-2 rounded-xl border px-3.5 py-2 text-[13px] font-semibold transition hover:bg-[#011408]/[0.02]"
                     style={{
                       ...wsSans,
                       borderColor: "rgba(46,90,67,0.22)",
@@ -239,26 +240,29 @@ function SignatureEditorModal({
                     Из бренда
                   </button>
                 </div>
-                <textarea
-                  id="signature-text"
-                  value={draft.text}
-                  onChange={(e) =>
-                    onChange({
-                      ...draft,
-                      text: e.target.value.slice(0, SIGNATURE_MAX_LENGTH),
-                    })
-                  }
-                  rows={5}
-                  placeholder="С уважением, команда «{бренд}»"
-                  className="mt-4 w-full resize-y rounded-[1.1rem] border px-5 py-4 text-[16px] leading-[1.65] focus:outline-none focus:ring-2 focus:ring-[#2E5A43]/25"
-                  style={{
-                    ...wsSans,
-                    borderColor: overLimit ? "#B45309" : panel.border,
-                    backgroundColor: panel.inputBg,
-                    color: panel.text,
-                    minHeight: "140px",
-                  }}
-                />
+                <div className="relative">
+                  <textarea
+                    id="signature-text"
+                    value={draft.text}
+                    onChange={(e) =>
+                      onChange({
+                        ...draft,
+                        text: e.target.value.slice(0, SIGNATURE_MAX_LENGTH),
+                      })
+                    }
+                    rows={5}
+                    placeholder="С уважением, команда «{бренд}»"
+                    className="pb-14 mt-4 w-full resize-y rounded-[1.1rem] border px-5 py-4 text-[16px] leading-[1.65] focus:outline-none focus:ring-2 focus:ring-[#2E5A43]/25"
+                    style={{
+                      ...wsSans,
+                      borderColor: overLimit ? "#B45309" : panel.border,
+                      backgroundColor: panel.inputBg,
+                      color: panel.text,
+                      minHeight: "140px",
+                    }}
+                  />
+                  <HubVoiceButton value={draft.text} onChange={(text) => onChange({ ...draft, text: text.slice(0, SIGNATURE_MAX_LENGTH) })} maxLength={SIGNATURE_MAX_LENGTH} size={40} className="absolute bottom-2.5 right-2.5" />
+                </div>
                 <div className="mt-2.5 flex items-center justify-end">
                   <span
                     className="text-[13px] font-semibold tabular-nums"
@@ -302,7 +306,7 @@ function SignatureEditorModal({
                         <Star
                           className="h-5 w-5"
                           fill={active ? "#F4B942" : "transparent"}
-                          color={active ? "#E5A319" : "rgba(10,10,10,0.18)"}
+                          color={active ? "#E5A319" : "rgba(1,20,8,0.18)"}
                           strokeWidth={1.6}
                         />
                         <span
@@ -325,7 +329,7 @@ function SignatureEditorModal({
               <button
                 type="button"
                 onClick={onClose}
-                className="rounded-xl border px-6 py-3 text-[15px] font-semibold transition hover:bg-[#0a0a0a]/[0.03]"
+                className="rounded-xl border px-6 py-3 text-[15px] font-semibold transition hover:bg-[#011408]/[0.03]"
                 style={{ ...wsSans, borderColor: panel.borderStrong, color: panel.text }}
               >
                 Отмена
@@ -337,7 +341,7 @@ function SignatureEditorModal({
                 className="inline-flex items-center gap-2.5 rounded-xl px-7 py-3 text-[15px] font-semibold transition disabled:cursor-not-allowed disabled:opacity-50"
                 style={{
                   ...wsSans,
-                  backgroundColor: canSave ? panel.green : "#C5BFB4",
+                  backgroundColor: canSave ? panel.green : "#CDD5CF",
                   color: panel.saladSoft,
                   boxShadow: canSave ? "0 12px 32px -16px rgba(46,90,67,0.6)" : "none",
                 }}
@@ -418,22 +422,12 @@ function SignatureCard({
         e.preventDefault();
         onDrop();
       }}
-      className={`rounded-[1.3rem] border px-6 py-6 transition sm:px-8 sm:py-7 ${
+      className={`border-b px-1 py-5 transition-colors last:border-b-0 sm:px-3 ${
         showReorder ? "cursor-grab active:cursor-grabbing" : ""
       }`}
       style={{
-        borderColor: dragOver
-          ? "rgba(46,90,67,0.45)"
-          : active
-            ? panel.borderStrong
-            : panel.borderLight,
-        backgroundColor: dragOver
-          ? "rgba(185,255,75,0.12)"
-          : active
-            ? panel.surface
-            : "rgba(255,255,255,0.55)",
-        boxShadow: active ? "0 16px 48px -36px rgba(10,10,10,0.22)" : "none",
-        opacity: active ? 1 : 0.72,
+        borderColor: "rgba(1,20,8,0.1)",
+        backgroundColor: dragOver ? "rgba(185,255,75,0.18)" : "transparent",
       }}
     >
       <div className="flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
@@ -464,16 +458,13 @@ function SignatureCard({
           ) : null}
           <div className="min-w-0 flex-1">
             <p
-              className="text-[18px] font-medium leading-[1.6] tracking-[-0.015em] sm:text-[19px]"
+              className="whitespace-pre-line break-words text-[16.5px] font-medium leading-relaxed"
               style={{ ...wsSans, color: active ? panel.text : panel.textMuted }}
             >
               {preview}
             </p>
-            <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2">
-              <span
-                className="text-[12px] font-semibold uppercase tracking-[0.1em]"
-                style={{ ...wsSans, color: panel.green }}
-              >
+            <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-2">
+              <span className="rounded-full bg-[#FFF5DF] px-3 py-1 text-[12.5px] font-semibold text-[#8A5A00]">
                 {formatSignatureStars(signature.starRatings)}
               </span>
               {signature.createdAt ? (
@@ -496,8 +487,7 @@ function SignatureCard({
             type="button"
             onClick={onEdit}
             aria-label="Редактировать подпись"
-            className="rounded-xl border p-3 transition hover:bg-[#0a0a0a]/[0.03]"
-            style={{ borderColor: panel.borderStrong, color: panel.text }}
+            className="flex h-10 w-10 items-center justify-center rounded-full text-[#011408] transition-colors hover:bg-black/[0.06]"
           >
             <Settings2 className="h-5 w-5" strokeWidth={2.1} />
           </button>
@@ -505,8 +495,7 @@ function SignatureCard({
             type="button"
             onClick={onDelete}
             aria-label="Удалить подпись"
-            className="rounded-xl border p-3 transition hover:bg-[#0a0a0a]/[0.03]"
-            style={{ borderColor: panel.borderStrong, color: panel.textMuted }}
+            className="flex h-10 w-10 items-center justify-center rounded-full text-[#5B6B62] transition-colors hover:bg-[#FDEDEB] hover:text-[#B3372D]"
           >
             <Trash2 className="h-5 w-5" strokeWidth={2.1} />
           </button>
@@ -604,7 +593,7 @@ export function WorkspaceSignaturesPanel({
   const showReorder = isSequential && templates.signatures.length > 1;
 
   return (
-    <div className="w-full space-y-8 pb-4">
+    <div className="w-full max-w-[1320px] space-y-6 pb-4">
       <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-3">
@@ -631,25 +620,25 @@ export function WorkspaceSignaturesPanel({
         <button
           type="button"
           onClick={openCreate}
-          className="inline-flex shrink-0 items-center justify-center gap-3 self-end rounded-[1.25rem] px-8 py-4 text-[16px] font-semibold tracking-[-0.01em] transition hover:brightness-105 lg:self-auto"
-          style={{
-            ...wsSans,
-            backgroundColor: panel.text,
-            color: panel.salad,
-            boxShadow: "0 16px 40px -18px rgba(10,10,10,0.45), inset 0 0 0 1px rgba(185,255,75,0.12)",
-          }}
+          className="group inline-flex h-12 shrink-0 items-center gap-3 self-start rounded-full bg-[#B9FF4B] pl-2 pr-6 text-[15px] font-bold text-[#011408] outline-none transition-colors hover:bg-[#A8F032] focus-visible:shadow-[0_0_0_2px_#fff,0_0_0_4px_#579400] lg:self-center"
+          style={wsSans}
         >
-          <Plus className="h-5 w-5" strokeWidth={2.5} />
+          <span className="flex h-8 w-8 items-center justify-center rounded-full bg-white text-[#011408] transition-transform group-hover:rotate-90">
+            <Plus className="h-[18px] w-[18px]" strokeWidth={2.6} />
+          </span>
           Добавить подпись
         </button>
       </div>
 
       {templates.signatures.length === 0 ? (
-        <p className="py-2 text-[15px]" style={{ ...wsSans, color: panel.textSubtle }}>
-          Подписей пока нет.
-        </p>
+        <div className="rounded-[24px] border border-dashed border-[rgba(1,20,8,0.18)] px-6 py-12 text-center">
+          <p className="text-[17px] font-bold text-[#011408]">Подписей пока нет</p>
+          <p className="mx-auto mt-1.5 max-w-sm text-[14px] leading-relaxed text-[#5B6B62]">
+            Добавьте строку, которой будет заканчиваться каждый ответ, например название вашего магазина.
+          </p>
+        </div>
       ) : (
-        <div className="space-y-5">
+        <div className="overflow-hidden rounded-[26px] border border-[rgba(1,20,8,0.24)] px-3 sm:px-4">
           {templates.signatures.map((sig) => (
             <SignatureCard
               key={sig.id}

@@ -121,6 +121,8 @@ export type FinalizeReplyContext = {
   buyerName?: string | null;
   starRating?: StarKey;
   brandName?: string | null;
+  /** Подпись, выбранная при генерации. Если задана, повторно не выбираем. */
+  signatureLine?: string | null;
 };
 
 export function finalizeReplyText(
@@ -139,10 +141,12 @@ export function finalizeReplyText(
   out = applyMinusWords(out, shop);
   out = applySignaturePolicy(out, shop);
 
-  const { text: signatureRaw } =
-    context?.starRating != null
-      ? pickSignatureForStar(shop.templates, context.starRating, context.brandName)
-      : { text: null as string | null };
+  const signatureRaw =
+    context?.signatureLine !== undefined
+      ? context.signatureLine
+      : context?.starRating != null
+        ? pickSignatureForStar(shop.templates, context.starRating, context.brandName).text
+        : null;
   out = enforceReplySignature(out, signatureRaw, shop.templates.signaturesEnabled);
 
   out = beautifyReplyLayout(out);

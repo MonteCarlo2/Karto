@@ -13,7 +13,7 @@ export async function POST(request: NextRequest) {
     }
 
     const words = text.trim().split(/\s+/).filter((w) => w.length > 0);
-    if (words.length === 0 || words.length > 4) {
+    if (words.length === 0 || words.length > 7) {
       return NextResponse.json({ suggestions: [] });
     }
 

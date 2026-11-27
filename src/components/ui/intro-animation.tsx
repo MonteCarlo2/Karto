@@ -1,11 +1,10 @@
 "use client";
 
-import { useEffect, useState, useRef, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { motion } from "framer-motion";
-import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, ArrowRight, Loader2 } from "lucide-react";
 import { StudioLoginCta } from "@/components/auth/studio-login-cta";
 import { KartoServicesExplainer } from "@/components/ui/karto-services-explainer";
 import { useStudioAuth } from "@/hooks/use-studio-auth";
@@ -15,79 +14,6 @@ import { clearFlowSessionClient } from "@/lib/flow/clear-flow-session-client";
 
 interface IntroAnimationProps {
   onComplete: () => void;
-}
-
-// Статичный эффект рельефной бумаги (без анимации)
-function CanvasTexture({ patternAlpha = 15 }: { patternAlpha?: number }) {
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
-
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-
-    const ctx = canvas.getContext("2d", { alpha: true });
-    if (!ctx) return;
-
-    const canvasSize = 512; // Высокое разрешение для качества
-
-    const resize = () => {
-      if (!canvas) return;
-      canvas.width = canvasSize;
-      canvas.height = canvasSize;
-      canvas.style.width = "100vw";
-      canvas.style.height = "100vh";
-    };
-
-    // Генерируем статичный шум один раз (как рельефная бумага)
-    const drawTexture = () => {
-      const imageData = ctx.createImageData(canvasSize, canvasSize);
-      const data = imageData.data;
-      
-      // Создаём более органичный, бумажный шум
-      for (let y = 0; y < canvasSize; y++) {
-        for (let x = 0; x < canvasSize; x++) {
-          const index = (y * canvasSize + x) * 4;
-          
-          // Более мягкий, бумажный шум с небольшими вариациями
-          const noise = Math.random() * 0.4 + 0.6; // 0.6 - 1.0 (более контрастный)
-          const value = Math.floor(noise * 255);
-          
-          data[index] = value;
-          data[index + 1] = value;
-          data[index + 2] = value;
-          data[index + 3] = patternAlpha;
-        }
-      }
-      
-      ctx.putImageData(imageData, 0, 0);
-    };
-
-    resize();
-    drawTexture(); // Генерируем один раз, без анимации
-
-    const handleResize = () => {
-      resize();
-      drawTexture(); // Перерисовываем при изменении размера
-    };
-
-    window.addEventListener("resize", handleResize);
-
-    return () => {
-      window.removeEventListener("resize", handleResize);
-    };
-  }, [patternAlpha]);
-
-  return (
-    <canvas
-      ref={canvasRef}
-      className="pointer-events-none absolute inset-0"
-      style={{ 
-        imageRendering: "crisp-edges",
-        mixBlendMode: "overlay",
-        opacity: 1
-      }}
-    />
-  );
 }
 
 export function IntroAnimation({ onComplete }: IntroAnimationProps) {
@@ -102,6 +28,13 @@ export function IntroAnimation({ onComplete }: IntroAnimationProps) {
     setFlowError(null);
     setChecking(true);
     try {
+      // Только локальная разработка: тестовый режим без проверки пакета (NEXT_PUBLIC_FLOW_DEV_BYPASS=1 в .env.development.local).
+      // В боевой сборке NODE_ENV = production, эта ветка не выполняется.
+      if (process.env.NODE_ENV === "development" && process.env.NEXT_PUBLIC_FLOW_DEV_BYPASS === "1") {
+        clearFlowSessionClient();
+        router.push("/studio/understanding");
+        return;
+      }
       const supabase = createBrowserClient();
       const { data: { session } } = await supabase.auth.getSession();
       if (!session?.access_token) {
@@ -115,7 +48,7 @@ export function IntroAnimation({ onComplete }: IntroAnimationProps) {
         setFlowError(
           <>
             Поток — отдельная услуга: его нужно приобрести. Откройте{" "}
-            <Link href="/#pricing" className="font-semibold underline underline-offset-2 hover:text-white">
+            <Link href="/#pricing" className="font-semibold underline underline-offset-2 hover:text-[#070907]">
               раздел с ценами
             </Link>
             .
@@ -137,7 +70,7 @@ export function IntroAnimation({ onComplete }: IntroAnimationProps) {
           setFlowError(
             <>
               Пакет «Поток» истёк (30 дней). Оформите новый пакет в{" "}
-              <Link href="/#pricing" className="font-semibold underline underline-offset-2 hover:text-white">
+              <Link href="/#pricing" className="font-semibold underline underline-offset-2 hover:text-[#070907]">
                 разделе «Цена»
               </Link>
               .
@@ -149,7 +82,7 @@ export function IntroAnimation({ onComplete }: IntroAnimationProps) {
           setFlowError(
             <>
               Демо-поток истёк или уже использован. Оформите полный «Поток» в{" "}
-              <Link href="/#pricing" className="font-semibold underline underline-offset-2 hover:text-white">
+              <Link href="/#pricing" className="font-semibold underline underline-offset-2 hover:text-[#070907]">
                 разделе «Цена»
               </Link>
               .
@@ -160,7 +93,7 @@ export function IntroAnimation({ onComplete }: IntroAnimationProps) {
         setFlowError(
           <>
             Нет доступных потоков. Оформите пакет в{" "}
-            <Link href="/#pricing" className="font-semibold underline underline-offset-2 hover:text-white">
+            <Link href="/#pricing" className="font-semibold underline underline-offset-2 hover:text-[#070907]">
               разделе «Цена»
             </Link>
             .
@@ -227,207 +160,96 @@ export function IntroAnimation({ onComplete }: IntroAnimationProps) {
     };
   }, []);
 
+  const STEPS = [
+    ["Понимание", "Определим товар по фото и подберём точное название."],
+    ["Описание", "Соберём продающий текст с запросами, которые ищут покупатели."],
+    ["Визуал", "Нарисуем карточки, доработаем лучшую и добавим серию фото и видео."],
+    ["Цена", "Сравним площадки и назовём цену, которая даст продажи и маржу."],
+  ] as const;
+
   return (
     <motion.div
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      className="fixed inset-0 z-[9999] flex items-center overflow-hidden"
-      style={{ 
-        backgroundColor: "#2E5A43",
-        width: "100vw",
-        height: "100vh",
-        top: 0,
-        left: 0,
-        right: 0,
-        bottom: 0,
-      }}
+      className="fixed inset-0 z-[9999] flex flex-col overflow-y-auto"
+      style={{ backgroundColor: "var(--hub-canvas)", fontFamily: "Inter, system-ui, sans-serif" }}
     >
-      {/* Статичный эффект рельефной бумаги (без анимации) */}
-      <CanvasTexture patternAlpha={12} />
-      
-      {/* Кнопка "Назад" - стеклянная, в левом верхнем углу */}
-      <motion.button
-        initial={{ opacity: 0, x: -20 }}
-        animate={showContent ? { opacity: 1, x: 0 } : { opacity: 0, x: -20 }}
-        transition={{ duration: 0.6, delay: 0.2 }}
-        onClick={() => router.push("/")}
-        className="absolute top-8 left-8 lg:top-12 lg:left-12 z-10 p-3 transition-all duration-300 hover:scale-105 active:scale-95"
-        style={{
-          background: "rgba(255, 255, 255, 0.12)",
-          backdropFilter: "blur(30px)",
-          WebkitBackdropFilter: "blur(30px)",
-          border: "1px solid rgba(255, 255, 255, 0.25)",
-          borderRadius: "12px",
-          boxShadow: `
-            0 4px 16px rgba(0, 0, 0, 0.2),
-            0 0 0 1px rgba(255, 255, 255, 0.1) inset,
-            0 1px 0 rgba(255, 255, 255, 0.3) inset
-          `,
-        }}
-        aria-label="Назад"
-      >
-        <ArrowLeft className="w-6 h-6" style={{ color: "rgba(255, 255, 255, 0.95)" }} />
-      </motion.button>
-      
-      <div className="w-full h-full flex items-center relative" style={{ zIndex: 1 }}>
-        {/* Левая часть - Текст */}
-        <div className="flex-1 flex items-center pl-8 lg:pl-16 xl:pl-24">
-          <motion.div
-            initial={{ opacity: 0, x: -30 }}
-            animate={showContent ? { opacity: 1, x: 0 } : { opacity: 0, x: -30 }}
-            transition={{ duration: 0.8, delay: 0.2, ease: [0.16, 1, 0.3, 1] }}
-            className="space-y-6"
-          >
-            {/* Заголовок - белый текст */}
-            <h1
-              className="text-5xl md:text-6xl lg:text-7xl font-bold leading-tight"
-              style={{ 
-                fontFamily: "var(--font-serif), Georgia, serif",
-                color: "#ffffff",
-                textShadow: "0 2px 8px rgba(0, 0, 0, 0.3)",
-              }}
-            >
-              Добро пожаловать
-              <br />
-              <span className="block mt-2">в Мастерскую</span>
-            </h1>
-
-            {/* Подзаголовок - серый */}
-            <motion.div
-              initial={{ opacity: 0, y: 10 }}
-              animate={showContent ? { opacity: 1, y: 0 } : { opacity: 0, y: 10 }}
-              transition={{ duration: 0.8, delay: 0.3, ease: [0.16, 1, 0.3, 1] }}
-              className="mt-6"
-            >
-              <p
-                className="text-xl md:text-2xl"
-                style={{
-                  fontFamily: "var(--font-sans), Inter, sans-serif",
-                  color: "rgba(255, 255, 255, 0.7)",
-                  fontWeight: 400,
-                }}
-              >
-                Запустим Поток: от идеи до готовой карточки.
-              </p>
-            </motion.div>
-
-            {/* Список этапов - растянутые буквы, серый */}
-            <motion.div
-              initial={{ opacity: 0, y: 10 }}
-              animate={showContent ? { opacity: 1, y: 0 } : { opacity: 0, y: 10 }}
-              transition={{ duration: 0.8, delay: 0.4, ease: [0.16, 1, 0.3, 1] }}
-              className="mt-4"
-            >
-              <p
-                className="text-lg md:text-xl"
-                style={{
-                  fontFamily: "var(--font-sans), Inter, sans-serif",
-                  color: "rgba(255, 255, 255, 0.65)",
-                  fontWeight: 400,
-                  letterSpacing: "0.15em",
-                }}
-              >
-                • Понимание • Описание • Визуал • Цена
-              </p>
-            </motion.div>
-          </motion.div>
-        </div>
-
-        {/* Правая часть - Символ (увеличен в 2 раза, выше) */}
-        <div className="flex-1 flex items-start justify-end pr-8 lg:pr-16 xl:pr-24 pt-8 lg:pt-12">
-          <motion.div
-            initial={{ scale: 0.8, opacity: 0, y: -30 }}
-            animate={showContent ? { scale: 1, opacity: 1, y: 0 } : { scale: 0.8, opacity: 0, y: -30 }}
-            transition={{ duration: 0.8, delay: 0.1, ease: [0.16, 1, 0.3, 1] }}
-          >
-            <Image
-              src="/intro-symbol.png"
-              alt="Символ"
-              width={1000}
-              height={1000}
-              className="object-contain"
-              priority
-              unoptimized
-              style={{ maxWidth: "1200px", maxHeight: "1200px", filter: "drop-shadow(0 8px 16px rgba(255,255,255,0.2))" }}
-            />
-          </motion.div>
-        </div>
-
-        {/* Кнопка - стеклянная капсула (как на скриншоте) */}
-        <motion.div
-          initial={{ y: 50, opacity: 0 }}
-          animate={showContent ? { y: 0, opacity: 1 } : { y: 50, opacity: 0 }}
-          transition={{ duration: 0.8, delay: 0.4, ease: [0.16, 1, 0.3, 1] }}
-          className="absolute bottom-8 right-8 lg:bottom-12 lg:right-12 flex flex-col items-end gap-3"
+      <header className="flex items-center gap-4 px-6 pt-4 sm:px-8">
+        <button
+          type="button"
+          onClick={() => router.push("/studio/workshop")}
+          className="flex h-10 items-center gap-2 rounded-full border border-[var(--hub-border-strong)] px-4 text-[14px] font-semibold text-[var(--hub-text)] outline-none transition-colors hover:border-[#070907]"
+          aria-label="Вернуться в мастерскую"
         >
-          {flowError && (
-            <div
-              className="text-sm text-white/90 bg-black/20 px-4 py-2 rounded-lg max-w-md text-right"
-              role="alert"
-            >
-              {flowError}
-            </div>
-          )}
-          {!authLoading && !isLoggedIn ? (
-            <StudioLoginCta href={loginHref} variant="glass" />
-          ) : (
-            <button
-              onClick={handleOpenFlow}
-              disabled={checking || authLoading}
-              className="px-10 py-5 text-xl md:text-2xl font-semibold transition-all duration-300 hover:scale-105 active:scale-95 flex items-center gap-3 relative overflow-hidden disabled:opacity-70 disabled:pointer-events-none"
-              style={{
-                background: "rgba(255, 255, 255, 0.12)",
-                backdropFilter: "blur(30px)",
-                WebkitBackdropFilter: "blur(30px)",
-                border: "1px solid rgba(255, 255, 255, 0.25)",
-                color: "rgba(255, 255, 255, 0.95)",
-                borderRadius: "9999px",
-                boxShadow: `
-                0 4px 16px rgba(0, 0, 0, 0.2),
-                0 0 0 1px rgba(255, 255, 255, 0.1) inset,
-                0 1px 0 rgba(255, 255, 255, 0.3) inset
-              `,
-              }}
-            >
-              <div
-                style={{
-                  position: "absolute",
-                  top: "-20%",
-                  left: "10%",
-                  width: "60%",
-                  height: "40%",
-                  background: "linear-gradient(135deg, rgba(255, 255, 255, 0.4) 0%, transparent 100%)",
-                  borderRadius: "50%",
-                  filter: "blur(15px)",
-                  pointerEvents: "none",
-                }}
-              />
-              <span>{ctaIsDemo ? "Запустить демо-поток" : "Запустить Поток"}</span>
-              <svg
-                width="20"
-                height="20"
-                viewBox="0 0 20 20"
-                fill="none"
-                xmlns="http://www.w3.org/2000/svg"
-                style={{ flexShrink: 0 }}
+          <ArrowLeft className="h-4 w-4" />
+          Вернуться в мастерскую
+        </button>
+      </header>
+
+      <div className="flex flex-1 flex-col justify-center px-6 pb-32 pt-10 sm:px-12 lg:px-20">
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          animate={showContent ? { opacity: 1, y: 0 } : { opacity: 0, y: 20 }}
+          transition={{ duration: 0.7, ease: [0.16, 1, 0.3, 1] }}
+          className="mx-auto w-full max-w-[1280px]"
+        >
+          <p className="mb-5 text-[14px] font-medium uppercase tracking-[0.16em] text-[var(--hub-text-subtle)]">Мастерская</p>
+          <h1
+            className="font-semibold leading-[0.98] tracking-[-0.055em] text-[var(--hub-text)]"
+            style={{ fontSize: "clamp(48px, 7.5vw, 112px)", fontFamily: "var(--font-sans), Inter, sans-serif" }}
+          >
+            Запустим Поток
+          </h1>
+          <p className="mt-6 max-w-[640px] text-[clamp(18px,1.6vw,24px)] leading-snug text-[var(--hub-text-muted)]">От идеи до готовой карточки товара: за четыре шага и без лишних настроек.</p>
+
+          <ol className="mt-14 grid gap-x-8 gap-y-8 border-t border-[var(--hub-border-card)] pt-8 sm:grid-cols-2 lg:grid-cols-4">
+            {STEPS.map(([title, text], i) => (
+              <motion.li
+                key={title}
+                initial={{ opacity: 0, y: 14 }}
+                animate={showContent ? { opacity: 1, y: 0 } : { opacity: 0, y: 14 }}
+                transition={{ duration: 0.6, delay: 0.25 + i * 0.08, ease: [0.16, 1, 0.3, 1] }}
               >
-                <path
-                  d="M7.5 15L12.5 10L7.5 5"
-                  stroke="rgba(255, 255, 255, 0.95)"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              </svg>
-            </button>
-          )}
-          <KartoServicesExplainer
-            variant="link"
-            className="text-white/75 hover:text-white text-[11px] sm:text-xs !font-medium !text-white/75 hover:!text-white"
-          />
+                <span className="text-[14px] font-semibold tabular-nums text-[var(--hub-text-subtle)]">0{i + 1}</span>
+                <p className="mt-2 text-[24px] font-semibold tracking-[-0.035em] text-[var(--hub-text)]">{title}</p>
+                <p className="mt-2 text-[15.5px] leading-snug text-[var(--hub-text-muted)]">{text}</p>
+              </motion.li>
+            ))}
+          </ol>
         </motion.div>
       </div>
+
+      <motion.div
+        initial={{ y: 30, opacity: 0 }}
+        animate={showContent ? { y: 0, opacity: 1 } : { y: 30, opacity: 0 }}
+        transition={{ duration: 0.7, delay: 0.4, ease: [0.16, 1, 0.3, 1] }}
+        className="fixed bottom-6 right-6 flex max-w-[calc(100vw-48px)] flex-col items-end gap-3 sm:bottom-8 sm:right-10"
+      >
+        {flowError && (
+          <div className="max-w-md rounded-[18px] border border-[var(--hub-border-strong)] px-4 py-3 text-right text-[14px] leading-snug text-[var(--hub-text)]" style={{ backgroundColor: "var(--hub-canvas)" }} role="alert">
+            {flowError}
+          </div>
+        )}
+        {!authLoading && !isLoggedIn ? (
+          <Link href={loginHref} className="flex h-14 items-center gap-3 rounded-full bg-[var(--hub-lime)] px-9 text-[18px] font-semibold text-[var(--hub-on-lime)] outline-none transition-colors hover:bg-[var(--hub-lime-edge)]">
+            Войти, чтобы начать
+            <ArrowRight className="h-5 w-5" />
+          </Link>
+        ) : (
+          <button
+            type="button"
+            onClick={handleOpenFlow}
+            disabled={checking || authLoading}
+            className="flex h-14 items-center gap-3 rounded-full bg-[var(--hub-lime)] px-9 text-[18px] font-semibold text-[var(--hub-on-lime)] outline-none transition-colors hover:bg-[var(--hub-lime-edge)] disabled:pointer-events-none disabled:opacity-70"
+          >
+            {checking ? <Loader2 className="h-5 w-5 animate-spin" /> : null}
+            <span>{ctaIsDemo ? "Запустить демо-поток" : "Запустить Поток"}</span>
+            {!checking ? <ArrowRight className="h-5 w-5" /> : null}
+          </button>
+        )}
+        <KartoServicesExplainer variant="link" className="text-[12.5px] !font-medium !text-[var(--hub-text-muted)] hover:!text-[var(--hub-text)]" />
+      </motion.div>
     </motion.div>
   );
 }

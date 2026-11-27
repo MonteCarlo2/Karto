@@ -2,22 +2,23 @@ import { NextRequest, NextResponse } from "next/server";
 import { createServerClient } from "@/lib/supabase/server";
 import {
   createFreeVideoTask,
-  createKlingProVideoTask,
-  createKlingMotionControlVideoTask,
-} from "@/lib/services/kie-ai-video";
+  createProVideoTask,
+  createMotionControlVideoTask,
+} from "@/lib/services/wavespeed-video";
 import { computeFreeVideoTokenCost } from "@/lib/video-token-pricing";
 import { consumeVideoTokens, addVideoTokens } from "@/lib/video-tokens";
+import { recordVideoCharge } from "@/lib/services/video-charges";
 import { getCreditBalance } from "@/lib/credits";
 
 /**
  * Создание задачи генерации видео для режима «Свободная генерация».
- * Использует модель bytedance/seedance-1.5-pro.
+ * Модели WaveSpeed по режимам — в lib/services/wavespeed-video.ts.
  * Возвращает taskId немедленно — фронтенд сам опрашивает /api/video-status/[taskId].
  */
 export async function POST(request: NextRequest) {
-  if (!process.env.KIE_AI_API_KEY && !process.env.KIE_API_KEY) {
+  if (!process.env.WAVESPEED_API_KEY?.trim()) {
     return NextResponse.json(
-      { success: false, error: "KIE_AI_API_KEY не настроен" },
+      { success: false, error: "Видео временно недоступно. Кредиты не списаны." },
       { status: 500 }
     );
   }
@@ -198,11 +199,11 @@ export async function POST(request: NextRequest) {
     console.log("📝 Промпт:", prompt.trim().slice(0, 120));
     console.log("🔧 Параметры:", { aspectRatio, resolution, duration, fixedLens, generateAudio, refs: referenceImageDataUrls.length });
 
-    // ── Создаём задачу KIE (при ошибке возвращаем токены) ─────────────────────
+    // ── Создаём задачу (при ошибке возвращаем токены) ─────────────────────
     let taskId: string;
     try {
     if (videoMode === "pro") {
-      taskId = await createKlingProVideoTask({
+      taskId = await createProVideoTask({
         prompt: prompt.trim(),
         aspectRatio: aspectRatio as "1:1" | "4:3" | "3:4" | "16:9" | "9:16" | "21:9",
         resolution: resolution as "480p" | "720p" | "1080p",
@@ -211,7 +212,6 @@ export async function POST(request: NextRequest) {
         referenceImageDataUrls: Array.isArray(referenceImageDataUrls)
           ? referenceImageDataUrls.slice(0, 1)
           : [],
-        userId: user.id,
       });
     } else if (videoMode === "standard") {
       taskId = await createFreeVideoTask({
@@ -227,15 +227,13 @@ export async function POST(request: NextRequest) {
         userId: user.id,
       });
     } else if (videoMode === "sync") {
-      taskId = await createKlingMotionControlVideoTask({
+      taskId = await createMotionControlVideoTask({
         prompt: prompt.trim(),
-        aspectRatio: aspectRatio as "1:1" | "4:3" | "3:4" | "16:9" | "9:16" | "21:9",
         resolution: resolution as "720p" | "1080p",
         generateAudio: Boolean(generateAudio),
         characterOrientation: characterOrientation as "image" | "video",
         inputImageDataUrl: referenceImageDataUrls[0],
         referenceVideoDataUrl: String(referenceVideoDataUrl),
-        userId: user.id,
       });
     } else {
       await addVideoTokens(supabase as never, user.id, tokenCost);
@@ -250,6 +248,7 @@ export async function POST(request: NextRequest) {
     }
 
     console.log("✅ [generate-video-free] Задача создана:", taskId, "credits:", tokenCost);
+    await recordVideoCharge({ taskId, userId: user.id, amount: tokenCost, kind: "balance" });
 
     const creditBalance = await getCreditBalance(supabase as never, user.id);
 

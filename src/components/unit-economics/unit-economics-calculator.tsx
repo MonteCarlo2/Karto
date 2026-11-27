@@ -1,5 +1,6 @@
 "use client";
 
+import { UnitEconomicsSummary } from "@/components/unit-economics/unit-economics-summary";
 import { useEffect, useRef, useState } from "react";
 import { ArrowRight, Download } from "lucide-react";
 import { StudioLoginCta } from "@/components/auth/studio-login-cta";
@@ -810,8 +811,7 @@ export function UnitEconomicsCalculator() {
                 <button
                   type="button"
                   disabled
-                  className="inline-flex h-[54px] min-w-[176px] shrink-0 items-center justify-center rounded-[10px] border-2 border-[#070907]/30 px-8 text-[17px] font-semibold text-[#070907]/40"
-                  style={{ backgroundColor: "#E8E7E1" }}
+                  className="inline-flex h-[54px] min-w-[190px] shrink-0 items-center justify-center rounded-full bg-[#F0F3EC] px-8 text-[16px] font-semibold text-[#011408]/40"
                 >
                   Проверяем вход…
                 </button>
@@ -829,7 +829,7 @@ export function UnitEconomicsCalculator() {
             <MonolithPanel variant="results">
               <div className="mb-5 flex items-start justify-between gap-4">
                 <div className="min-w-0">
-                  <h2 className="text-base font-semibold" style={{ color: UE.text }}>
+                  <h2 className="text-[20px] font-semibold tracking-tight" style={{ color: UE.text }}>
                     Расчёт прибыли и затрат
                   </h2>
                   <p className="mt-1.5 text-lg font-semibold tabular-nums" style={{ color: UE.text }}>
@@ -852,7 +852,7 @@ export function UnitEconomicsCalculator() {
                   type="button"
                   onClick={() => downloadResultsCsv(comparisonResults, productSummary)}
                   disabled={!comparisonResults.length}
-                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] border border-black/10 bg-white text-black/70 shadow-[0_6px_18px_-12px_rgba(0,0,0,0.35)] transition hover:border-black/20 hover:bg-black/[0.03] hover:text-black disabled:pointer-events-none disabled:opacity-35 active:scale-[0.96]"
+                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[rgba(1,20,8,0.16)] bg-white text-black/70 transition hover:border-[#011408] hover:text-black disabled:pointer-events-none disabled:opacity-35 active:scale-[0.96]"
                   aria-label="Скачать таблицу"
                   title="Скачать таблицу"
                 >
@@ -862,14 +862,14 @@ export function UnitEconomicsCalculator() {
 
               {!authReady ? (
                 <p
-                  className="rounded-[12px] border border-dashed border-black/10 bg-white/50 px-4 py-8 text-center text-sm leading-relaxed"
+                  className="rounded-[18px] border border-dashed border-[rgba(1,20,8,0.2)] bg-white px-4 py-8 text-center text-sm leading-relaxed"
                   style={{ color: UE.textMuted }}
                 >
                   Проверяем вход…
                 </p>
               ) : !isLoggedIn ? (
                 <div
-                  className="rounded-[12px] border border-dashed border-black/10 bg-white/50 px-4 py-8 text-center"
+                  className="rounded-[18px] border border-dashed border-[rgba(1,20,8,0.2)] bg-white px-4 py-8 text-center"
                   style={{ color: UE.textMuted }}
                 >
                   <p className="mb-4 text-sm leading-relaxed">
@@ -880,13 +880,16 @@ export function UnitEconomicsCalculator() {
                   </div>
                 </div>
               ) : calculation?.results.length ? (
+                <>
+                <UnitEconomicsSummary results={comparisonResults} />
                 <UnitEconomicsComparisonTable
                   results={comparisonResults}
                   marketplace={input.marketplace}
                 />
+                </>
               ) : (
                 <p
-                  className="rounded-[12px] border border-dashed border-black/10 bg-white/50 px-4 py-8 text-center text-sm leading-relaxed"
+                  className="rounded-[18px] border border-dashed border-[rgba(1,20,8,0.2)] bg-white px-4 py-8 text-center text-sm leading-relaxed"
                   style={{ color: UE.textMuted }}
                 >
                   {calcLoading

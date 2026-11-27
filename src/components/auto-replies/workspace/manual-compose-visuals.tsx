@@ -141,7 +141,7 @@ export function ToolbarActionButton({
         color: panel.text,
         boxShadow: isHistory
           ? "0 12px 32px -18px rgba(46,90,67,0.35), inset 0 1px 0 rgba(255,255,255,0.85)"
-          : "0 10px 28px -20px rgba(10,10,10,0.35), inset 0 1px 0 rgba(255,255,255,0.8)",
+          : "0 10px 28px -20px rgba(1,20,8,0.35), inset 0 1px 0 rgba(255,255,255,0.8)",
       }}
     >
       <span

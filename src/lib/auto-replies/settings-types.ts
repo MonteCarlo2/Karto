@@ -74,6 +74,8 @@ export type TrainingReferenceImage = {
   name: string;
   sizeBytes: number;
   uploadedAt: string;
+  /** Что ИИ прочитал и увидел на фото. */
+  description?: string;
 };
 
 export type AutoRepliesAdvancedSettings = {

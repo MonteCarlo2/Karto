@@ -1,19 +1,20 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createServerClient } from "@/lib/supabase/server";
-import { createVideoProductTask } from "@/lib/services/kie-ai-video";
+import { createVideoProductTask } from "@/lib/services/wavespeed-video";
 import { computeProductVideoTokenCost } from "@/lib/video-token-pricing";
 import { consumeVideoTokens, addVideoTokens } from "@/lib/video-tokens";
+import { recordVideoCharge } from "@/lib/services/video-charges";
 import { getCreditBalance } from "@/lib/credits";
 
 /**
  * Создание задачи генерации видео для режима «Для товара».
- * Загружает фото товара на KIE и запускает модель bytedance/v1-pro-fast-image-to-video.
+ * Модель WaveSpeed — в lib/services/wavespeed-video.ts.
  * Возвращает taskId немедленно — фронтенд сам опрашивает /api/video-status/[taskId].
  */
 export async function POST(request: NextRequest) {
-  if (!process.env.KIE_AI_API_KEY && !process.env.KIE_API_KEY) {
+  if (!process.env.WAVESPEED_API_KEY?.trim()) {
     return NextResponse.json(
-      { success: false, error: "KIE_AI_API_KEY не настроен" },
+      { success: false, error: "Видео временно недоступно. Кредиты не списаны." },
       { status: 500 }
     );
   }
@@ -138,7 +139,6 @@ export async function POST(request: NextRequest) {
         productImageDataUrl,
         resolution: resolution as "720p" | "1080p",
         duration: duration as 5 | 10,
-        userId: user.id,
       });
     } catch (e) {
       await addVideoTokens(supabase as never, user.id, tokenCost);
@@ -146,6 +146,7 @@ export async function POST(request: NextRequest) {
     }
 
     console.log("✅ [generate-video-product] Задача создана:", taskId, "credits:", tokenCost);
+    await recordVideoCharge({ taskId, userId: user.id, amount: tokenCost, kind: "balance" });
 
     const creditBalance = await getCreditBalance(supabase as never, user.id);
 

@@ -1,9 +1,9 @@
 "use client";
 
+import { HubVoiceButton } from "@/components/seller-hub/hub-voice-button";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { FileText, ImageIcon, Trash2, Upload } from "lucide-react";
-import { KartoVoiceTextarea } from "@/components/shared/karto-voice-textarea";
-import { AiNeuralDecor } from "./ai-neural-decor";
+import { FileText, ImageIcon, Trash2 } from "lucide-react";
+import { Card, chartColors, StatBlock, StatStrip } from "@/components/seller-hub/hub-analytics-ui";
 import type {
   AutoRepliesShopSettings,
   TrainingDocument,
@@ -26,6 +26,7 @@ import {
   saveTrainingImage,
 } from "@/lib/auto-replies/training-image-store";
 import { panel, wsSans } from "./settings-ui";
+import { autoRepliesAuthorizedFetch } from "@/lib/auto-replies/auto-replies-fetch";
 
 type WorkspaceTrainingPanelProps = {
   shopId: string;
@@ -34,34 +35,12 @@ type WorkspaceTrainingPanelProps = {
   onPatchTraining: (patch: Partial<AutoRepliesShopSettings["training"]>) => void;
 };
 
-const surface = {
-  ring: "linear-gradient(135deg, rgba(185,255,75,0.45) 0%, rgba(46,90,67,0.18) 50%, rgba(185,255,75,0.28) 100%)",
-  fill: "rgba(255,255,255,0.82)",
-  line: "rgba(46,90,67,0.1)",
-} as const;
-
-function AiKnowledgeFrame({ children }: { children: ReactNode }) {
-  return (
-    <div className="w-full rounded-[1.35rem] p-[1px]" style={{ background: surface.ring }}>
-      <div
-        className="relative overflow-hidden rounded-[1.32rem]"
-        style={{
-          backgroundColor: panel.canvas,
-          boxShadow: "0 20px 56px -36px rgba(46,90,67,0.28)",
-        }}
-      >
-        <div
-          aria-hidden
-          className="pointer-events-none absolute -right-20 top-0 h-56 w-56 rounded-full blur-3xl"
-          style={{ backgroundColor: "rgba(185,255,75,0.16)" }}
-        />
-        {children}
-      </div>
-    </div>
-  );
-}
+/** Заготовки строк: вставляют только название темы, факты продавец дописывает сам. */
+const SHOP_STARTERS = ["Что продаём: ", "Наши покупатели: ", "Чем отличаемся: "];
+const RULE_STARTERS = ["Возврат: ", "Доставка: ", "Гарантия: ", "Брак: ", "Не обещать в ответах: "];
 
 function TrainingField({
+  id,
   label,
   hint,
   value,
@@ -69,9 +48,10 @@ function TrainingField({
   placeholder,
   action,
   limit,
-  minHeight = "min-h-[220px]",
-  ariaLabel,
+  starters,
+  tall = "min-h-[260px]",
 }: {
+  id: string;
   label: string;
   hint: string;
   value: string;
@@ -79,44 +59,49 @@ function TrainingField({
   placeholder: string;
   action?: ReactNode;
   limit: number;
-  minHeight?: string;
-  ariaLabel: string;
+  starters: string[];
+  /** Высота поля. */
+  tall?: string;
 }) {
+  const add = (line: string) => {
+    const base = value.trimEnd();
+    onChange(`${base}${base ? "\n" : ""}${line}`.slice(0, limit));
+  };
   return (
-    <section className="space-y-3">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h3
-            className="text-[17px] font-semibold tracking-[-0.02em] sm:text-[18px]"
-            style={{ ...wsSans, color: panel.text }}
-          >
-            {label}
-          </h3>
-          <p className="mt-1 text-[14px] leading-[1.65] sm:text-[15px]" style={{ ...wsSans, color: panel.textMuted }}>
-            {hint}
-          </p>
+    <div id={id} className="flex min-w-0 scroll-mt-6">
+      <Card title={label} hint={hint} action={action} className="w-full">
+        <div className="relative">
+          <textarea
+            value={value}
+            onChange={(e) => onChange(e.target.value.slice(0, limit))}
+            placeholder={placeholder}
+            aria-label={label}
+            maxLength={limit}
+            className={`block w-full resize-y rounded-[18px] border border-[rgba(1,20,8,0.16)] bg-white px-5 pb-16 pt-4 text-[16px] leading-[1.75] text-[#011408] outline-none transition-shadow focus:ring-2 focus:ring-[#8FD02A] ${tall}`}
+          />
+          <HubVoiceButton value={value} onChange={onChange} maxLength={limit} size={44} className="absolute bottom-3 right-3" />
+          <span className="pointer-events-none absolute bottom-4 left-5 text-[12.5px] tabular-nums text-[#8B988F]">
+            {value.length.toLocaleString("ru-RU")} из {limit.toLocaleString("ru-RU")}
+          </span>
         </div>
-        {action}
-      </div>
-      <KartoVoiceTextarea
-        value={value}
-        onChange={onChange}
-        placeholder={placeholder}
-        ariaLabel={ariaLabel}
-        maxLength={limit}
-        minHeightClass={minHeight}
-        micSize="lg"
-        textareaClassName="focus:outline-none"
-        textareaStyle={{
-          ...wsSans,
-          borderColor: surface.line,
-          backgroundColor: surface.fill,
-          color: panel.text,
-        }}
-        hintClassName="text-[13px] font-medium sm:text-[14px]"
-        hintStyle={{ ...wsSans, color: panel.textMuted }}
-      />
-    </section>
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <span className="mr-1 text-[12.5px] font-medium" style={{ color: panel.textSubtle }}>
+            Добавить тему
+          </span>
+          {starters.map((line) => (
+            <button
+              key={line}
+              type="button"
+              disabled={value.includes(line.trim()) || value.length >= limit}
+              onClick={() => add(line)}
+              className="rounded-full border border-[rgba(1,20,8,0.16)] px-3 py-1.5 text-[12.5px] font-semibold text-[#011408] transition-colors hover:border-[#579400] hover:bg-[#F3FBE4] disabled:pointer-events-none disabled:opacity-35"
+            >
+              {line.replace(/:\s*$/, "")}
+            </button>
+          ))}
+        </div>
+      </Card>
+    </div>
   );
 }
 
@@ -126,14 +111,16 @@ function DropZone({
   accept,
   busy,
   onFiles,
-  formats,
+  color,
+  icon,
 }: {
   title: string;
   hint: string;
   accept: string;
   busy?: boolean;
   onFiles: (files: FileList | File[]) => void;
-  formats?: ReactNode;
+  color: string;
+  icon: ReactNode;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [drag, setDrag] = useState(false);
@@ -143,7 +130,10 @@ function DropZone({
       role="button"
       tabIndex={0}
       onKeyDown={(e) => {
-        if (e.key === "Enter" || e.key === " ") inputRef.current?.click();
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          inputRef.current?.click();
+        }
       }}
       onClick={() => inputRef.current?.click()}
       onDragOver={(e) => {
@@ -156,11 +146,8 @@ function DropZone({
         setDrag(false);
         if (e.dataTransfer.files?.length) onFiles(e.dataTransfer.files);
       }}
-      className="cursor-pointer rounded-[1.05rem] border border-dashed px-5 py-8 text-center transition sm:py-10"
-      style={{
-        borderColor: drag ? panel.green : surface.line,
-        backgroundColor: drag ? "rgba(185,255,75,0.1)" : "rgba(255,255,255,0.45)",
-      }}
+      className="group flex cursor-pointer items-center gap-4 rounded-[20px] border-[1.5px] border-dashed p-5 outline-none transition-colors focus-visible:ring-2 focus-visible:ring-[#579400]"
+      style={{ borderColor: drag ? color : `${color}66`, backgroundColor: drag ? `${color}1F` : `${color}0D` }}
     >
       <input
         ref={inputRef}
@@ -173,19 +160,20 @@ function DropZone({
           e.target.value = "";
         }}
       />
-      <div
-        className="mx-auto flex h-12 w-12 items-center justify-center rounded-[1rem]"
-        style={{ backgroundColor: "rgba(185,255,75,0.2)" }}
+      <span
+        className="flex h-14 w-14 shrink-0 items-center justify-center rounded-[16px] text-white transition-transform group-hover:-translate-y-0.5"
+        style={{ backgroundColor: color, boxShadow: `0 12px 22px -12px ${color}` }}
       >
-        <Upload className="h-5 w-5" style={{ color: panel.green }} strokeWidth={2} />
-      </div>
-      <p className="mt-3 text-[15px] font-semibold sm:text-[16px]" style={{ ...wsSans, color: panel.text }}>
-        {busy ? "Обработка…" : title}
-      </p>
-      <p className="mt-1.5 text-[13px] sm:text-[14px]" style={{ ...wsSans, color: panel.textMuted }}>
-        {hint}
-      </p>
-      {formats ? <div className="mt-3">{formats}</div> : null}
+        {icon}
+      </span>
+      <span className="min-w-0">
+        <span className="block text-[15.5px] font-bold" style={{ color: panel.text }}>
+          {busy ? "Обрабатываю…" : title}
+        </span>
+        <span className="mt-1 block text-[13px] leading-snug" style={{ color: panel.textMuted }}>
+          {hint}
+        </span>
+      </span>
     </div>
   );
 }
@@ -194,7 +182,7 @@ function DocRow({ doc, onRemove }: { doc: TrainingDocument; onRemove: () => void
   return (
     <div
       className="flex items-start gap-3 rounded-[0.95rem] border px-4 py-3"
-      style={{ borderColor: surface.line, backgroundColor: surface.fill }}
+      style={{ borderColor: "rgba(1,20,8,0.14)", backgroundColor: "#fff" }}
     >
       <FileText className="mt-0.5 h-4 w-4 shrink-0" style={{ color: panel.green }} strokeWidth={2} />
       <div className="min-w-0 flex-1">
@@ -217,11 +205,26 @@ function DocRow({ doc, onRemove }: { doc: TrainingDocument; onRemove: () => void
   );
 }
 
+async function readImageWithAi(blob: Blob, name: string): Promise<string> {
+  const form = new FormData();
+  form.append("file", new File([blob], name, { type: blob.type || "image/jpeg" }));
+  const res = await autoRepliesAuthorizedFetch("/api/auto-replies/ingest-training-doc", { method: "POST", body: form, timeoutMs: 120_000 });
+  const data = (await res.json()) as { description?: string; error?: string };
+  if (!res.ok || !data.description) throw new Error(data.error ?? "Не удалось прочитать фото");
+  return data.description;
+}
+
 function ImageTile({
   image,
   previewUrl,
   onRemove,
+  reading,
+  failed,
+  onRetry,
 }: {
+  reading: boolean;
+  failed: boolean;
+  onRetry: () => void;
   image: TrainingReferenceImage;
   previewUrl: string | null;
   onRemove: () => void;
@@ -229,9 +232,9 @@ function ImageTile({
   return (
     <div
       className="group relative overflow-hidden rounded-[0.95rem] border"
-      style={{ borderColor: surface.line, backgroundColor: surface.fill }}
+      style={{ borderColor: "rgba(1,20,8,0.14)", backgroundColor: "#fff" }}
     >
-      <div className="aspect-[5/4] w-full bg-[#F3F1EA]">
+      <div className="aspect-[5/4] w-full bg-[#FFFFFF]">
         {previewUrl ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img src={previewUrl} alt={image.name} className="h-full w-full object-cover" />
@@ -245,12 +248,24 @@ function ImageTile({
         <p className="truncate text-[13px] font-medium" style={{ ...wsSans, color: panel.text }}>
           {image.name}
         </p>
+        {reading ? (
+          <p className="mt-1 animate-pulse text-[12px] font-semibold text-[#8A5A00]">ИИ читает фото…</p>
+        ) : image.description ? (
+          <details className="mt-1 text-[12px]">
+            <summary className="cursor-pointer font-semibold text-[#1F7A4D]">Прочитано. Что увидел ИИ</summary>
+            <p className="mt-1 max-h-40 overflow-y-auto whitespace-pre-wrap leading-snug text-[#45564C]">{image.description}</p>
+          </details>
+        ) : failed ? (
+          <button type="button" onClick={onRetry} className="mt-1 text-[12px] font-semibold text-[#B3372D] underline">
+            Не прочиталось. Повторить
+          </button>
+        ) : null}
       </div>
       <button
         type="button"
         aria-label="Удалить"
         onClick={onRemove}
-        className="absolute right-2 top-2 rounded-lg bg-white/90 p-1.5 opacity-0 shadow transition group-hover:opacity-100"
+        className="absolute right-2 top-2 rounded-lg bg-white/90 p-1.5 shadow transition focus-visible:opacity-100 sm:opacity-0 sm:group-hover:opacity-100"
       >
         <Trash2 className="h-3.5 w-3.5" style={{ color: panel.textSubtle }} />
       </button>
@@ -269,6 +284,44 @@ export function WorkspaceTrainingPanel({
   const [imgBusy, setImgBusy] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [previews, setPreviews] = useState<Record<string, string>>({});
+  const [reading, setReading] = useState<Record<string, "busy" | "failed">>({});
+  // Свежий список фото для асинхронного чтения: пока ИИ отвечает, продавец может добавить или удалить файлы.
+  const imagesRef = useRef(training.referenceImages);
+  imagesRef.current = training.referenceImages;
+  const queued = useRef(new Set<string>());
+
+  const readImage = useCallback(
+    async (image: TrainingReferenceImage) => {
+      queued.current.add(image.id);
+      setReading((p) => ({ ...p, [image.id]: "busy" }));
+      try {
+        const blob = await loadTrainingImage(shopId, image.id);
+        if (!blob) throw new Error("Файл не найден на этом устройстве");
+        const description = await readImageWithAi(blob, image.name);
+        const next = imagesRef.current.map((i) => (i.id === image.id ? { ...i, description } : i));
+        imagesRef.current = next;
+        onPatchTraining({ referenceImages: next });
+        setReading((p) => {
+          const rest = { ...p };
+          delete rest[image.id];
+          return rest;
+        });
+      } catch {
+        setReading((p) => ({ ...p, [image.id]: "failed" }));
+      }
+    },
+    [onPatchTraining, shopId]
+  );
+
+  // Ранее загруженные фото, которые ИИ ещё не читал, читаем при открытии вкладки по очереди.
+  useEffect(() => {
+    const todo = training.referenceImages.filter((i) => !i.description && !queued.current.has(i.id));
+    if (!todo.length) return;
+    todo.forEach((i) => queued.current.add(i.id));
+    void (async () => {
+      for (const image of todo) await readImage(image);
+    })();
+  }, [training.referenceImages, readImage]);
 
   useEffect(() => {
     let cancelled = false;
@@ -325,9 +378,10 @@ export function WorkspaceTrainingPanel({
         try {
           const form = new FormData();
           form.append("file", file);
-          const res = await fetch("/api/auto-replies/ingest-training-doc", {
+          const res = await autoRepliesAuthorizedFetch("/api/auto-replies/ingest-training-doc", {
             method: "POST",
             body: form,
+            timeoutMs: 150_000,
           });
           const data = (await res.json()) as {
             extractedText?: string;
@@ -391,7 +445,7 @@ export function WorkspaceTrainingPanel({
           continue;
         }
         try {
-          const blob = await compressTrainingImage(file);
+          const blob = await compressTrainingImage(file, 1800);
           const id = createTrainingAssetId();
           await saveTrainingImage(shopId, id, blob);
           added.push({
@@ -426,79 +480,84 @@ export function WorkspaceTrainingPanel({
     });
   };
 
+  const go = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+  const readyDocs = training.documents.filter((d) => d.status === "ready").length;
+  const tiles = [
+    { id: "ar-about", label: "О магазине", color: chartColors.blue, n: training.aboutShop.trim().length, max: TRAINING_LIMITS.aboutShop, unit: "знаков" },
+    { id: "ar-rules", label: "Правила и FAQ", color: chartColors.violet, n: training.rulesAndFaq.trim().length, max: TRAINING_LIMITS.rulesAndFaq, unit: "знаков" },
+    { id: "ar-docs", label: "Документы", color: chartColors.teal, n: readyDocs, max: TRAINING_KNOWLEDGE_LIMITS.maxDocuments, unit: "файлов" },
+    { id: "ar-photos", label: "Фото товаров", color: chartColors.amber, n: training.referenceImages.length, max: TRAINING_KNOWLEDGE_LIMITS.maxImages, unit: "фото" },
+  ];
+
   return (
-    <div className="w-full pb-6">
-      <AiKnowledgeFrame>
-        <AiNeuralDecor />
-
-        <div className="space-y-10 px-5 py-7 sm:px-8 sm:py-9">
-          <TrainingField
-            label="О магазине"
-            hint="Чем торгуете, для кого, чем отличаетесь. Можно надиктовать голосом."
-            value={training.aboutShop}
-            onChange={(aboutShop) => onPatchTraining({ aboutShop })}
-            placeholder="Семейный магазин товаров для дома. Упор на натуральные материалы и отправку в день заказа."
-            limit={TRAINING_LIMITS.aboutShop}
-            minHeight="min-h-[240px]"
-            ariaLabel="О магазине"
-            action={
-              canImportFromProfile ? (
-                <button
-                  type="button"
-                  onClick={() => onPatchTraining({ aboutShop: brandDescription!.trim() })}
-                  className="shrink-0 text-[14px] font-semibold underline-offset-2 hover:underline"
-                  style={{ ...wsSans, color: panel.blue }}
-                >
-                  Из профиля
-                </button>
-              ) : null
-            }
-          />
-
-          <TrainingField
-            label="Правила, возврат и FAQ"
-            hint="Сроки, доставка, гарантия — что можно обещать в публичном ответе. Можно надиктовать голосом."
-            value={training.rulesAndFaq}
-            onChange={(rulesAndFaq) => onPatchTraining({ rulesAndFaq })}
-            placeholder={
-              "Возврат в течение 14 дней через личный кабинет.\nДоставка — силами маркетплейса.\nПо браку — замена или возврат."
-            }
-            limit={TRAINING_LIMITS.rulesAndFaq}
-            minHeight="min-h-[260px]"
-            ariaLabel="Правила, возврат и FAQ"
-          />
-        </div>
-
-        <div
-          className="grid gap-8 border-t px-5 py-7 sm:px-8 sm:py-9 xl:grid-cols-2"
-          style={{ borderColor: surface.line }}
-        >
-          <div>
-            <h3 className="text-[17px] font-semibold sm:text-[18px]" style={{ ...wsSans, color: panel.text }}>
-              Документы
-            </h3>
-            <div className="mt-3">
-              <DropZone
-                title="Перетащите или выберите файлы"
-                hint={`PDF, TXT, MD · до ${TRAINING_KNOWLEDGE_LIMITS.maxDocuments} файлов, 5 МБ каждый`}
-                accept={TRAINING_DOC_ACCEPT}
-                busy={docBusy}
-                onFiles={ingestDocuments}
-                formats={
-                  <div className="flex flex-wrap justify-center gap-2">
-                    {TRAINING_DOC_FORMATS.map((f) => (
-                      <span
-                        key={f.kind}
-                        className="rounded-full px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.08em]"
-                        style={{ ...wsSans, backgroundColor: "rgba(46,90,67,0.08)", color: panel.green }}
-                      >
-                        {f.label}
-                      </span>
-                    ))}
-                  </div>
-                }
+    <div className="w-full max-w-[1320px] space-y-4 pb-6" style={wsSans}>
+      <StatStrip cols={4}>
+        {tiles.map((t) => (
+          <StatBlock
+            key={t.id}
+            label={t.label}
+            color={t.color}
+            onClick={() => go(t.id)}
+            value={t.n.toLocaleString("ru-RU")}
+            sub={t.n > 0 ? `${t.unit} из ${t.max.toLocaleString("ru-RU")}` : "пока пусто"}
+          >
+            <div className="h-2 overflow-hidden rounded-full bg-[rgba(1,20,8,0.07)]" aria-hidden>
+              <div
+                className="h-full rounded-full transition-[width] duration-500"
+                style={{ width: `${t.n ? Math.max(6, Math.min(100, (t.n / t.max) * 100)) : 0}%`, backgroundColor: t.color }}
               />
             </div>
+          </StatBlock>
+        ))}
+      </StatStrip>
+
+      <div className="grid gap-4">
+        <TrainingField
+          tall="min-h-[340px]"
+          id="ar-about"
+          label="О магазине"
+          hint="Чем торгуете, для кого, чем отличаетесь. Можно надиктовать голосом."
+          value={training.aboutShop}
+          onChange={(aboutShop) => onPatchTraining({ aboutShop })}
+          placeholder="Семейный магазин товаров для дома. Упор на натуральные материалы и отправку в день заказа."
+          limit={TRAINING_LIMITS.aboutShop}
+          starters={SHOP_STARTERS}
+          action={
+            canImportFromProfile ? (
+              <button
+                type="button"
+                onClick={() => onPatchTraining({ aboutShop: brandDescription!.trim() })}
+                className="shrink-0 rounded-full border border-[rgba(1,20,8,0.16)] px-3.5 py-2 text-[13px] font-semibold text-[#011408] transition-colors hover:border-[#579400] hover:bg-[#F3FBE4]"
+              >
+                Взять из профиля
+              </button>
+            ) : null
+          }
+        />
+        <TrainingField
+          id="ar-rules"
+          label="Правила, возврат и FAQ"
+          hint="Что можно обещать в публичном ответе. Эти правила для ИИ важнее всего остального."
+          value={training.rulesAndFaq}
+          onChange={(rulesAndFaq) => onPatchTraining({ rulesAndFaq })}
+          placeholder={"Возврат в течение 14 дней через личный кабинет.\nДоставка — силами маркетплейса.\nПо браку — замена или возврат."}
+          limit={TRAINING_LIMITS.rulesAndFaq}
+          starters={RULE_STARTERS}
+        />
+      </div>
+
+      <div className="grid items-start gap-4 xl:grid-cols-2">
+        <div id="ar-docs" className="min-w-0 scroll-mt-6">
+          <Card title="Документы" hint="ИИ читает текст, сканы и картинки внутри файлов и опирается на них в ответах.">
+            <DropZone
+              title="Перетащите или выберите файлы"
+              hint={`${TRAINING_DOC_FORMATS.map((f) => f.label).join(", ")}. До ${TRAINING_KNOWLEDGE_LIMITS.maxDocuments} файлов, 5 МБ каждый`}
+              accept={TRAINING_DOC_ACCEPT}
+              busy={docBusy}
+              onFiles={ingestDocuments}
+              color={chartColors.teal}
+              icon={<FileText className="h-6 w-6" />}
+            />
             {training.documents.length ? (
               <div className="mt-3 space-y-2">
                 {training.documents.map((doc) => (
@@ -506,47 +565,44 @@ export function WorkspaceTrainingPanel({
                 ))}
               </div>
             ) : null}
-          </div>
+          </Card>
+        </div>
 
-          <div>
-            <h3 className="text-[17px] font-semibold sm:text-[18px]" style={{ ...wsSans, color: panel.text }}>
-              Фото товаров
-            </h3>
-            <div className="mt-3">
-              <DropZone
-                title="Добавить фото"
-                hint={`JPG, PNG, WebP · до ${TRAINING_KNOWLEDGE_LIMITS.maxImages} шт., 4 МБ каждое`}
-                accept={TRAINING_IMAGE_ACCEPT}
-                busy={imgBusy}
-                onFiles={ingestImages}
-              />
-            </div>
+        <div id="ar-photos" className="min-w-0 scroll-mt-6">
+          <Card title="Фото товаров и документов" hint="ИИ читает текст на фото и запоминает, что на них изображено.">
+            <DropZone
+              title="Добавить фото"
+              hint={`JPG, PNG, WebP. До ${TRAINING_KNOWLEDGE_LIMITS.maxImages} шт., 4 МБ каждое`}
+              accept={TRAINING_IMAGE_ACCEPT}
+              busy={imgBusy}
+              onFiles={ingestImages}
+              color={chartColors.amber}
+              icon={<ImageIcon className="h-6 w-6" />}
+            />
             {training.referenceImages.length ? (
-              <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-2 2xl:grid-cols-3">
+              <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
                 {training.referenceImages.map((img) => (
                   <ImageTile
                     key={img.id}
                     image={img}
                     previewUrl={previews[img.id] ?? null}
                     onRemove={() => void removeImage(img.id)}
+                    reading={reading[img.id] === "busy"}
+                    failed={reading[img.id] === "failed"}
+                    onRetry={() => void readImage(img)}
                   />
                 ))}
               </div>
             ) : null}
-          </div>
+          </Card>
         </div>
+      </div>
 
-        {uploadError ? (
-          <div className="px-5 pb-6 sm:px-8">
-            <p
-              className="rounded-[0.85rem] border px-3 py-2 text-[13px]"
-              style={{ ...wsSans, borderColor: "rgba(180,83,9,0.25)", backgroundColor: panel.warnSoft, color: panel.warn }}
-            >
-              {uploadError}
-            </p>
-          </div>
-        ) : null}
-      </AiKnowledgeFrame>
+      {uploadError ? (
+        <p role="alert" className="rounded-xl px-4 py-3 text-[13.5px]" style={{ backgroundColor: panel.warnSoft, color: panel.warn }}>
+          {uploadError}
+        </p>
+      ) : null}
     </div>
   );
 }

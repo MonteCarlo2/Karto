@@ -24,8 +24,8 @@ const easeOut = [0.32, 0.72, 0, 1] as const;
 /** Акценты фильтров и вкладок — тёмный, без салата */
 const filterUi = {
   activeBg: "#1A1A1A",
-  activeFg: "#F7F5F0",
-  rangeBg: "rgba(10, 10, 10, 0.06)",
+  activeFg: "#FFFFFF",
+  rangeBg: "rgba(1,20,8, 0.06)",
   border: "rgba(201, 193, 182, 0.72)",
 } as const;
 
@@ -60,7 +60,7 @@ export function InboxFeedTabSwitch({
   return (
     <div
       className="relative flex w-full rounded-full p-1"
-      style={{ backgroundColor: "rgba(10, 10, 10, 0.06)" }}
+      style={{ backgroundColor: "rgba(1,20,8, 0.06)" }}
       role="tablist"
     >
       {options.map((opt) => {
@@ -163,7 +163,7 @@ export function InboxFeedFilterPopover({
 
   return (
     <div
-      className="max-h-[min(78vh,560px)] overflow-y-auto rounded-[1.15rem] border p-4 shadow-[0_20px_48px_-20px_rgba(10,10,10,0.22)]"
+      className="max-h-[min(78vh,560px)] overflow-y-auto rounded-[1.15rem] border p-4 shadow-[0_20px_48px_-20px_rgba(1,20,8,0.22)]"
       style={{
         borderColor: filterUi.border,
         backgroundColor: inboxTheme.elevated,
@@ -312,7 +312,7 @@ export function InboxFeedToolbar({
             value={filters.search}
             onChange={(e) => onFiltersChange({ ...filters, search: e.target.value })}
             placeholder="Найти отзыв или товар…"
-            className="h-11 w-full rounded-full border py-0 pl-10 pr-4 text-[13px] outline-none transition focus:ring-2 focus:ring-[rgba(10,10,10,0.12)]"
+            className="h-11 w-full rounded-full border py-0 pl-10 pr-4 text-[13px] outline-none transition focus:ring-2 focus:ring-[rgba(1,20,8,0.12)]"
             style={{
               ...wsSans,
               borderColor: filterUi.border,

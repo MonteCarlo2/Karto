@@ -52,7 +52,7 @@ function GuideExampleSlot({
     <div
       className={`flex ${aspectClass} min-h-0 w-full flex-col items-center justify-center rounded-xl border-2 border-dashed border-black/10 bg-gradient-to-br from-gray-50 to-gray-100/80 px-4 py-6 text-center`}
     >
-      <span className="text-xs font-semibold uppercase tracking-wider text-[#1F4E3D]/70">
+      <span className="text-xs font-semibold uppercase tracking-wider text-[var(--hub-text-subtle)]">
         Пример
       </span>
       <p className="mt-2 text-[11px] leading-relaxed text-gray-500">
@@ -154,7 +154,7 @@ export function VideoGenerationGuideModal({
             animate={{ opacity: 1, x: 0 }}
             exit={{ opacity: 0, x: 420 }}
             transition={{ type: "spring", damping: 30, stiffness: 300 }}
-            className="fixed right-0 top-0 bottom-0 z-[221] flex w-full max-w-xl flex-col bg-[#FAFAF8] font-sans antialiased shadow-[-12px_0_48px_rgba(15,23,42,0.18)]"
+            className="fixed right-0 top-0 bottom-0 z-[221] flex w-full max-w-xl flex-col bg-[var(--hub-canvas)] font-sans antialiased shadow-[-12px_0_48px_rgba(15,23,42,0.18)]"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex h-full min-h-0 flex-col">
@@ -162,7 +162,7 @@ export function VideoGenerationGuideModal({
               <header className="shrink-0 border-b border-gray-200/90 bg-white px-6 pb-5 pt-6 shadow-[0_1px_0_rgba(15,23,42,0.04)]">
                 <div className="flex items-start justify-between gap-4">
                   <div className="min-w-0 flex-1">
-                    <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#1F4E3D]/75">
+                    <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[var(--hub-text-subtle)]">
                       {contextLabel}
                     </p>
                     <h2
@@ -186,8 +186,8 @@ export function VideoGenerationGuideModal({
                     <X className="h-5 w-5" />
                   </button>
                 </div>
-                <div className="mt-4 flex items-center gap-2 rounded-xl border border-[#1F4E3D]/12 bg-[#F0FDF4]/60 px-3 py-2.5 text-[13px] text-[#1F4E3D]">
-                  <BookOpen className="h-4 w-4 shrink-0 text-[#84CC16]" />
+                <div className="mt-4 flex items-center gap-2 rounded-xl border border-[var(--hub-border-card)] bg-[#f4f4f1]/60 px-3 py-2.5 text-[13px] text-[var(--hub-text)]">
+                  <BookOpen className="h-4 w-4 shrink-0 text-[var(--hub-text-muted)]" />
                   <span className="font-medium leading-snug">
                     Ниже — режимы «Стандарт», «Про» и «Синхрон» с настройками и примерами.
                   </span>
@@ -197,15 +197,15 @@ export function VideoGenerationGuideModal({
               <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 py-6 text-[15px] leading-[1.7] text-gray-700 [scrollbar-gutter:stable]">
               {/* Общие рекомендации */}
               <section className="mb-8">
-                <div className="mb-3 flex items-center gap-2 text-[#1F4E3D]">
-                  <Lightbulb className="h-4 w-4 shrink-0 text-[#84CC16]" />
+                <div className="mb-3 flex items-center gap-2 text-[var(--hub-text)]">
+                  <Lightbulb className="h-4 w-4 shrink-0 text-[var(--hub-text-muted)]" />
                   <h3 className="text-[15px] font-bold">Общие рекомендации</h3>
                 </div>
 
-                <div className="mb-5 rounded-2xl border-2 border-[#84CC16]/55 bg-gradient-to-br from-[#ecfccb] via-[#f7fee7] to-white p-4 shadow-[0_8px_30px_rgba(132,204,22,0.18)] ring-1 ring-[#84CC16]/25">
+                <div className="mb-5 rounded-2xl border-2 border-[var(--hub-border-strong)] bg-black/[0.04] p-4 shadow-[0_8px_30px_rgba(132,204,22,0.18)] ring-1 ring-[#84CC16]/25">
                   <div className="flex gap-3.5">
                     <div
-                      className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#1F4E3D] text-[#ecfccb] shadow-inner"
+                      className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#070907] text-white shadow-inner"
                       aria-hidden
                     >
                       <Zap className="h-5 w-5" strokeWidth={2.25} />
@@ -231,7 +231,7 @@ export function VideoGenerationGuideModal({
 
                 <ul className="space-y-2.5 pl-1">
                   <li className="flex gap-2">
-                    <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#84CC16]" />
+                    <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[var(--hub-text-muted)]" />
                     <span>
                       <strong>Перед запуском проверьте настройки:</strong> режим (Стандарт /
                       Про / Синхрон), длительность, качество, соотношение сторон, звук,
@@ -239,7 +239,7 @@ export function VideoGenerationGuideModal({
                     </span>
                   </li>
                   <li className="flex gap-2">
-                    <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#84CC16]" />
+                    <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[var(--hub-text-muted)]" />
                     <span>
                       Видео-генерация — <strong>ресурсоёмкий процесс</strong>: стоимость зависит от
                       режима, качества и длительности и списывается в кредитах. Лучше потратить минуту
@@ -247,7 +247,7 @@ export function VideoGenerationGuideModal({
                     </span>
                   </li>
                   <li className="flex gap-2">
-                    <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#84CC16]" />
+                    <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[var(--hub-text-muted)]" />
                     <span>
                       Если сервис отвечает ошибкой вроде «временно недоступно» — это может
                       быть ограничение на стороне обработки; подождите и повторите позже.
@@ -259,8 +259,8 @@ export function VideoGenerationGuideModal({
               {/* Стандарт */}
               <section className="mb-8 rounded-xl border border-black/[0.06] bg-white p-4 shadow-sm">
                 <div className="mb-2 flex items-center gap-2">
-                  <Sparkles className="h-4 w-4 text-[#84CC16]" />
-                  <h3 className="text-[15px] font-bold text-[#1F4E3D]">Режим «Стандарт»</h3>
+                  <Sparkles className="h-4 w-4 text-[var(--hub-text-muted)]" />
+                  <h3 className="text-[15px] font-bold text-[var(--hub-text)]">Режим «Стандарт»</h3>
                 </div>
                 <p className="mb-3 text-gray-600">
                   Универсальная модель для <strong>большинства повседневных задач</strong>:
@@ -295,8 +295,8 @@ export function VideoGenerationGuideModal({
                     продукт; можно не прикреплять ни одного и описать всё только промптом.
                   </li>
                 </ul>
-                <div className="mb-3 rounded-xl border border-[#1F4E3D]/18 bg-gradient-to-br from-[#F0FDF4] to-white px-3.5 py-3 text-[13px] leading-snug text-[#1b4332] shadow-sm ring-1 ring-[#1F4E3D]/5">
-                  <strong className="text-[#1F4E3D]">Референс-изображение необязательно.</strong>{" "}
+                <div className="mb-3 rounded-xl border border-[var(--hub-border-card)] bg-gradient-to-br from-[#f4f4f1] to-white px-3.5 py-3 text-[13px] leading-snug text-[#1b4332] shadow-sm ring-1 ring-[#1F4E3D]/5">
+                  <strong className="text-[var(--hub-text)]">Референс-изображение необязательно.</strong>{" "}
                   На иллюстрации ниже показан вариант <em>с</em> опорной картинкой для наглядности.
                   Генерация в «Стандарте» доступна и <strong>только по тексту</strong>, без загрузки
                   фото.
@@ -324,8 +324,8 @@ export function VideoGenerationGuideModal({
               {/* Про */}
               <section className="mb-8 rounded-xl border border-black/[0.06] bg-white p-4 shadow-sm">
                 <div className="mb-2 flex items-center gap-2">
-                  <Clapperboard className="h-4 w-4 text-[#84CC16]" />
-                  <h3 className="text-[15px] font-bold text-[#1F4E3D]">Режим «Про»</h3>
+                  <Clapperboard className="h-4 w-4 text-[var(--hub-text-muted)]" />
+                  <h3 className="text-[15px] font-bold text-[var(--hub-text)]">Режим «Про»</h3>
                 </div>
                 <p className="mb-3 text-gray-600">
                   <strong>Pro</strong> — для сцен, где важнее выразительность, детализация и
@@ -353,8 +353,8 @@ export function VideoGenerationGuideModal({
                     режим работает <strong>только по промпту</strong>.
                   </li>
                 </ul>
-                <div className="mb-3 rounded-xl border border-[#1F4E3D]/18 bg-gradient-to-br from-[#F0FDF4] to-white px-3.5 py-3 text-[13px] leading-snug text-[#1b4332] shadow-sm ring-1 ring-[#1F4E3D]/5">
-                  <strong className="text-[#1F4E3D]">Референс-изображение необязательно.</strong>{" "}
+                <div className="mb-3 rounded-xl border border-[var(--hub-border-card)] bg-gradient-to-br from-[#f4f4f1] to-white px-3.5 py-3 text-[13px] leading-snug text-[#1b4332] shadow-sm ring-1 ring-[#1F4E3D]/5">
+                  <strong className="text-[var(--hub-text)]">Референс-изображение необязательно.</strong>{" "}
                   Пример с картинкой ниже — лишь один из сценариев; для «Про» достаточно
                   текстового описания, если вам не нужна опора на фото.
                 </div>
@@ -382,7 +382,7 @@ export function VideoGenerationGuideModal({
               <section className="mb-6 rounded-xl border border-amber-200/80 bg-amber-50/40 p-4 shadow-sm">
                 <div className="mb-2 flex items-center gap-2">
                   <Video className="h-4 w-4 text-amber-700" />
-                  <h3 className="text-[15px] font-bold text-[#1F4E3D]">Режим «Синхрон»</h3>
+                  <h3 className="text-[15px] font-bold text-[var(--hub-text)]">Режим «Синхрон»</h3>
                 </div>
                 <p className="mb-3 text-gray-700">
                   Самый <strong>специализированный</strong> режим: вы задаёте{" "}
@@ -466,7 +466,7 @@ export function VideoGenerationGuideModal({
                 <button
                   type="button"
                   onClick={onClose}
-                  className="w-full rounded-xl bg-[#1F4E3D] py-3 text-[15px] font-semibold text-white shadow-sm transition-colors hover:bg-[#1a4535]"
+                  className="w-full rounded-full bg-[var(--hub-lime)] py-3 text-[15px] font-semibold text-[var(--hub-on-lime)] transition-colors hover:bg-[var(--hub-lime-edge)]"
                 >
                   Понятно, закрыть инструкцию
                 </button>
@@ -510,15 +510,15 @@ export function VideoGenerationGuideTrigger({
           : undefined
       }
       transition={highlight ? { duration: 2.1, repeat: Infinity, ease: "easeInOut" } : undefined}
-      className="group relative flex max-w-[11rem] flex-col items-center gap-1.5 rounded-2xl border-2 border-[#1F4E3D]/20 bg-white px-3 py-2.5 text-center shadow-md shadow-[#1F4E3D]/10 transition-colors hover:border-[#1F4E3D]/40 hover:bg-[#F0FDF4]/80"
+      className="group relative flex max-w-[11rem] flex-col items-center gap-1.5 rounded-2xl border-2 border-[var(--hub-border-card)] bg-white px-3 py-2.5 text-center shadow-md shadow-[#1F4E3D]/10 transition-colors hover:border-[#1F4E3D]/40 hover:bg-[#f4f4f1]/80"
     >
       {highlight && (
         <span className="absolute -top-1.5 -right-1.5 inline-flex h-2.5 w-2.5 rounded-full bg-[#A3E635] ring-2 ring-white" />
       )}
-      <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#1F4E3D] text-white shadow-inner ring-2 ring-[#84CC16]/30">
+      <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#070907] text-white shadow-inner ring-2 ring-[#84CC16]/30">
         <BookOpen className="h-4 w-4" />
       </span>
-      <span className="text-[10px] font-bold uppercase leading-tight tracking-wide text-[#1F4E3D]">
+      <span className="text-[10px] font-bold uppercase leading-tight tracking-wide text-[var(--hub-text)]">
         Перед генерацией
       </span>
       <span className="text-[9px] font-semibold leading-snug text-gray-500 group-hover:text-gray-700">

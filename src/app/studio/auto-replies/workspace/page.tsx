@@ -644,7 +644,7 @@ export default function AutoRepliesWorkspacePage() {
   if (!authReady || !syncReady) {
     return (
       <div
-        className="flex min-h-screen flex-col items-center justify-center gap-3 bg-[#F3F1EA] px-6 text-center text-[#4a4a4a]"
+        className="flex min-h-screen flex-col items-center justify-center gap-3 bg-[#FFFFFF] px-6 text-center text-[#4a4a4a]"
         style={sans}
       >
         {authBootstrapError ? (
@@ -667,7 +667,7 @@ export default function AutoRepliesWorkspacePage() {
 
   return (
     <div
-      className="relative flex min-h-screen flex-col bg-[#E8E4DC] text-[#0c0c0c] lg:h-screen lg:flex-row lg:overflow-hidden"
+      className="relative flex min-h-screen flex-col bg-[#FFFFFF] text-[#011408] lg:h-screen lg:flex-row lg:overflow-hidden"
       style={serif}
     >
       <WorkspaceSidebar
@@ -699,8 +699,8 @@ export default function AutoRepliesWorkspacePage() {
         className={`relative min-h-0 min-w-0 flex-1 ${
           workspaceArea === "inbox"
             ? usage === "manual"
-              ? "flex flex-col overflow-y-auto bg-[#F3F1EA] lg:h-screen"
-              : "flex flex-col overflow-hidden bg-[#F3F1EA] lg:h-screen"
+              ? "flex flex-col overflow-y-auto bg-[#FFFFFF] lg:h-screen"
+              : "flex flex-col overflow-hidden bg-[#FFFFFF] lg:h-screen"
             : "lg:h-screen lg:overflow-y-auto"
         }`}
         aria-label="Панель инструментов"
@@ -794,17 +794,17 @@ export default function AutoRepliesWorkspacePage() {
             ) : null}
           </WorkspaceShell>
         ) : shopSettings && prefs.connectedMarketplaces.length === 0 ? (
-          <div className="flex min-h-[40vh] flex-col items-center justify-center gap-3 bg-[#F7F5F0] px-6 text-center">
-            <p className="text-[18px] font-semibold text-[#0a0a0a]" style={serif}>
+          <div className="flex min-h-[40vh] flex-col items-center justify-center gap-3 bg-[#FFFFFF] px-6 text-center">
+            <p className="text-[18px] font-semibold text-[#011408]" style={serif}>
               {currentShop.name}
             </p>
-            <p className="max-w-md text-[15px] leading-relaxed text-[#5f5a52]" style={sans}>
+            <p className="max-w-md text-[15px] leading-relaxed text-[#4C5A52]" style={sans}>
               Подключите площадки в сайдбаре — нажмите «+» у Ozon, Wildberries или Яндекс Маркета и
               пройдите мастер настройки для этого магазина.
             </p>
           </div>
         ) : (
-          <div className="flex min-h-[40vh] items-center justify-center bg-[#F7F5F0] px-6">
+          <div className="flex min-h-[40vh] items-center justify-center bg-[#FFFFFF] px-6">
             <p className="text-[15px] text-slate-500" style={sans}>
               Загрузка настроек…
             </p>

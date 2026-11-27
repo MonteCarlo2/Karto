@@ -67,7 +67,7 @@ export function WorkspaceConfirmDialog({
             onClick={() => {
               if (!confirming) onClose();
             }}
-            className="fixed inset-0 z-[200] cursor-default border-0 bg-[#0A0A0A]/58 backdrop-blur-[3px]"
+            className="fixed inset-0 z-[200] cursor-default border-0 bg-[#011408]/58 backdrop-blur-[3px]"
           />
           <motion.div
             role="alertdialog"
@@ -78,7 +78,7 @@ export function WorkspaceConfirmDialog({
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 8, scale: 0.98 }}
             transition={{ type: "spring", stiffness: 420, damping: 34 }}
-            className="fixed left-1/2 top-1/2 z-[201] w-[min(460px,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-[1.25rem] border px-6 py-6 shadow-[0_24px_70px_-20px_rgba(10,10,10,0.55)]"
+            className="fixed left-1/2 top-1/2 z-[201] w-[min(460px,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-[1.25rem] border px-6 py-6 shadow-[0_24px_70px_-20px_rgba(1,20,8,0.55)]"
             style={{
               borderColor: panel.borderStrong,
               backgroundColor: panel.canvas,
@@ -104,7 +104,7 @@ export function WorkspaceConfirmDialog({
                 type="button"
                 disabled={confirming}
                 onClick={onClose}
-                className="rounded-xl border px-5 py-2.5 text-[14px] font-semibold transition hover:bg-[#0a0a0a]/[0.03] disabled:opacity-50"
+                className="rounded-xl border px-5 py-2.5 text-[14px] font-semibold transition hover:bg-[#011408]/[0.03] disabled:opacity-50"
                 style={{ ...wsSans, borderColor: panel.borderStrong, color: panel.text }}
               >
                 {cancelLabel}

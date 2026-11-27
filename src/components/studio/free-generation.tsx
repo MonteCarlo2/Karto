@@ -1,11 +1,13 @@
 "use client";
 
+import { BackToWorkshop } from "@/components/workshop/back-to-workshop";
 import { prepareImageDataUrl } from "@/lib/image-upload";
 import { useState, useEffect, useRef, useMemo, type Dispatch, type SetStateAction } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
+import { KartoLogoMark } from "@/components/ui/logo";
 import { StudioLoginCta } from "@/components/auth/studio-login-cta";
 import { buildStudioLoginHref } from "@/lib/auth/studio-login-href";
 import { createBrowserClient } from "@/lib/supabase/client";
@@ -25,7 +27,7 @@ import {
   GALLERY_REFERENCE_PROXY_MAX_WIDTH,
 } from "@/lib/client/gallery-display-url";
 import { GalleryProxiedImg, GALLERY_LIGHTBOX_SERVE_WIDTH } from "@/components/media/gallery-proxied-img";
-import { kartoStudioFreeModeLabel } from "@/lib/karto-modes";
+import { CreativeGeneratingTile } from "@/components/studio/creative-generating-tile";
 import { useToast } from "@/components/ui/toast";
 import { 
   Download,
@@ -48,6 +50,16 @@ import {
   Camera,
   Layers,
   Video,
+  Maximize2,
+  Minimize2,
+  Mic,
+  Square,
+  Play,
+  Pause,
+  Volume2,
+  VolumeX,
+  RefreshCw,
+  Check,
 } from "lucide-react";
 import {
   NAV_DROPDOWN_PANEL,
@@ -76,6 +88,18 @@ import {
   computeProductVideoTokenCost,
   CREDIT_PHOTO_4K,
 } from "@/lib/credits-pricing";
+
+/** Заголовки запросов к ленте: сервер отдаёт и меняет только ленту вошедшего пользователя. */
+async function feedHeaders(): Promise<Record<string, string>> {
+  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  try {
+    const { data } = await createBrowserClient().auth.getSession();
+    if (data.session?.access_token) headers.Authorization = `Bearer ${data.session.access_token}`;
+  } catch {
+    /* остаётся вход по cookie */
+  }
+  return headers;
+}
 
 function applyCreditBalanceUpdate(
   payload: {
@@ -437,19 +461,23 @@ function PhotoGeneratingCard({
   );
 }
 
-/** Минималистичный стеклянный видеоплеер */
-function VideoPlayer({ src, className }: { src: string; className?: string }) {
+/** Видеоплеер: большая кнопка, прогресс с буфером, время, скорость, звук, весь экран, клавиши */
+function VideoPlayer({ src, className, onRatio }: { src: string; className?: string; onRatio?: (ratio: number) => void }) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
-  const progressRef = useRef<HTMLDivElement | null>(null);
+  const barRef = useRef<HTMLDivElement | null>(null);
+  const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const draggingRef = useRef(false);
   const [playing, setPlaying] = useState(false);
-  const [progress, setProgress] = useState(0);
-  const [currentTime, setCurrentTime] = useState(0);
+  const [current, setCurrent] = useState(0);
+  const [duration, setDuration] = useState(0);
+  const [bufferedPct, setBufferedPct] = useState(0);
   const [muted, setMuted] = useState(false);
   const [speed, setSpeed] = useState(1);
   const [isFullscreen, setIsFullscreen] = useState(false);
-  const [hovered, setHovered] = useState(false);
-  const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [showControls, setShowControls] = useState(true);
+  const [loading, setLoading] = useState(false);
+  const [failed, setFailed] = useState(false);
 
   const fmt = (s: number) => {
     if (!isFinite(s) || isNaN(s)) return "0:00";
@@ -459,208 +487,381 @@ function VideoPlayer({ src, className }: { src: string; className?: string }) {
   };
 
   useEffect(() => {
-    const handler = () => setIsFullscreen(!!document.fullscreenElement);
+    const handler = () => setIsFullscreen(document.fullscreenElement === containerRef.current);
     document.addEventListener("fullscreenchange", handler);
     return () => document.removeEventListener("fullscreenchange", handler);
   }, []);
 
-  const resetHideTimer = () => {
+  useEffect(() => {
+    return () => {
+      if (hideTimer.current) clearTimeout(hideTimer.current);
+    };
+  }, []);
+
+  const poke = () => {
+    setShowControls(true);
     if (hideTimer.current) clearTimeout(hideTimer.current);
-    setHovered(true);
-    hideTimer.current = setTimeout(() => setHovered(false), 2500);
+    hideTimer.current = setTimeout(() => {
+      if (videoRef.current && !videoRef.current.paused) setShowControls(false);
+    }, 2500);
   };
 
-  const togglePlay = (e?: React.MouseEvent) => {
+  const togglePlay = (e?: React.SyntheticEvent) => {
     e?.stopPropagation();
     const v = videoRef.current;
     if (!v) return;
-    if (v.paused) { v.play(); setPlaying(true); }
-    else { v.pause(); setPlaying(false); }
-    resetHideTimer();
+    if (v.paused || v.ended) {
+      v.play().catch(() => setFailed(true));
+    } else {
+      v.pause();
+    }
+    poke();
   };
 
-  const handleTimeUpdate = () => {
+  const seekFromPointer = (clientX: number) => {
     const v = videoRef.current;
-    if (!v) return;
-    setCurrentTime(v.currentTime);
-    setProgress(v.duration ? (v.currentTime / v.duration) * 100 : 0);
-  };
-
-  const seekTo = (e: React.MouseEvent<HTMLDivElement>) => {
-    const v = videoRef.current;
-    const bar = progressRef.current;
-    if (!v || !bar) return;
+    const bar = barRef.current;
+    if (!v || !bar || !v.duration) return;
     const rect = bar.getBoundingClientRect();
-    const pct = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+    const pct = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
     v.currentTime = pct * v.duration;
-    setProgress(pct * 100);
-    resetHideTimer();
+    setCurrent(v.currentTime);
   };
 
-  const toggleMute = (e: React.MouseEvent) => {
-    e.stopPropagation();
+  const toggleMute = (e?: React.SyntheticEvent) => {
+    e?.stopPropagation();
     const v = videoRef.current;
     if (!v) return;
     v.muted = !v.muted;
     setMuted(v.muted);
   };
 
-  const changeSpeed = (e: React.MouseEvent, s: number) => {
+  const cycleSpeed = (e: React.SyntheticEvent) => {
     e.stopPropagation();
     const v = videoRef.current;
     if (!v) return;
-    v.playbackRate = s;
-    setSpeed(s);
+    const order = [1, 1.5, 2, 0.5];
+    const next = order[(order.indexOf(speed) + 1) % order.length];
+    v.playbackRate = next;
+    setSpeed(next);
   };
 
-  const handleFullscreen = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    const container = containerRef.current;
-    if (!container) return;
-    document.fullscreenElement ? document.exitFullscreen() : container.requestFullscreen();
+  const toggleFullscreen = (e?: React.SyntheticEvent) => {
+    e?.stopPropagation();
+    const c = containerRef.current;
+    if (!c) return;
+    if (document.fullscreenElement) void document.exitFullscreen();
+    else void c.requestFullscreen?.();
   };
 
-  // Контролы видны ТОЛЬКО при наведении мыши
-  const showControls = hovered;
-  const speeds = [0.5, 1, 1.5, 2];
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    const v = videoRef.current;
+    if (!v) return;
+    if (e.key === " " || e.key.toLowerCase() === "k") {
+      e.preventDefault();
+      togglePlay();
+    } else if (e.key === "ArrowRight") {
+      e.preventDefault();
+      v.currentTime = Math.min(v.duration || 0, v.currentTime + 5);
+    } else if (e.key === "ArrowLeft") {
+      e.preventDefault();
+      v.currentTime = Math.max(0, v.currentTime - 5);
+    } else if (e.key.toLowerCase() === "m") {
+      toggleMute();
+    } else if (e.key.toLowerCase() === "f") {
+      toggleFullscreen();
+    }
+  };
+
+  const playedPct = duration > 0 ? (current / duration) * 100 : 0;
+  const controlsOn = showControls || !playing;
+  const btn = "flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-white outline-none transition-colors hover:bg-white/15 focus-visible:bg-white/20";
 
   return (
     <div
       ref={containerRef}
-      className={`relative bg-black rounded-xl overflow-hidden select-none cursor-pointer ${className ?? ""}`}
-      style={isFullscreen ? { display: "flex", alignItems: "center", justifyContent: "center" } : {}}
-      onMouseMove={resetHideTimer}
-      onMouseEnter={() => setHovered(true)}
-      onMouseLeave={() => { if (playing) setHovered(false); }}
+      tabIndex={0}
+      role="group"
+      aria-label="Видеоплеер"
+      onKeyDown={onKeyDown}
+      onMouseMove={poke}
+      onMouseEnter={poke}
       onClick={togglePlay}
+      className={`group/player [&:fullscreen]:rounded-none relative flex cursor-pointer select-none items-center justify-center overflow-hidden bg-black outline-none focus-visible:ring-2 focus-visible:ring-[var(--hub-lime)] ${className ?? ""}`}
     >
-      {/* Видео */}
       <video
         ref={videoRef}
-        src={src}
-        className="w-full h-full block"
-        style={{ objectFit: isFullscreen ? "contain" : "cover" }}
-        onTimeUpdate={handleTimeUpdate}
-        onEnded={() => { setPlaying(false); setHovered(true); }}
+        src={src.includes("#") ? src : `${src}#t=0.1`}
+        className="block h-full w-full object-contain"
         playsInline
         preload="metadata"
+        onLoadedMetadata={(e) => {
+          const v = e.currentTarget;
+          setDuration(v.duration || 0);
+          if (v.videoWidth > 0 && v.videoHeight > 0) onRatio?.(v.videoWidth / v.videoHeight);
+        }}
+        onDurationChange={(e) => setDuration(e.currentTarget.duration || 0)}
+        onTimeUpdate={(e) => {
+          if (!draggingRef.current) setCurrent(e.currentTarget.currentTime);
+        }}
+        onProgress={(e) => {
+          const v = e.currentTarget;
+          if (v.duration && v.buffered.length > 0) setBufferedPct((v.buffered.end(v.buffered.length - 1) / v.duration) * 100);
+        }}
+        onPlay={() => {
+          setPlaying(true);
+          poke();
+        }}
+        onPause={() => {
+          setPlaying(false);
+          setShowControls(true);
+        }}
+        onEnded={() => {
+          setPlaying(false);
+          setShowControls(true);
+        }}
+        onWaiting={() => setLoading(true)}
+        onCanPlay={() => setLoading(false)}
+        onPlaying={() => setLoading(false)}
+        onError={() => {
+          setFailed(true);
+          setLoading(false);
+        }}
       />
 
-      {/* Центральная кнопка play (только при паузе/остановке) */}
-      {!playing && (
-        <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-          <svg className="w-14 h-14 text-white drop-shadow-2xl" viewBox="0 0 24 24" fill="currentColor"
-            style={{ filter: "drop-shadow(0 2px 12px rgba(0,0,0,0.7))" }}>
-            <path d="M8 5v14l11-7z"/>
-          </svg>
+      {failed ? (
+        <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/85 p-4 text-center text-white">
+          <Video className="h-7 w-7 opacity-70" strokeWidth={1.5} />
+          <p className="text-[14px] font-semibold">Видео не открылось</p>
+          <p className="text-[12.5px] text-white/65">Попробуйте скачать файл кнопкой на карточке.</p>
         </div>
-      )}
+      ) : null}
 
-      {/* Нижняя стеклянная панель (показывается при hover или при паузе+hover) */}
+      {loading && !failed ? (
+        <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+          <Loader2 className="h-9 w-9 animate-spin text-white drop-shadow-lg" />
+        </div>
+      ) : null}
+
+      {!playing && !loading && !failed ? (
+        <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+          <span className="flex h-16 w-16 items-center justify-center rounded-full bg-white/92 text-[#070907] shadow-[0_10px_40px_rgba(0,0,0,0.35)] transition-transform group-hover/player:scale-105">
+            <Play className="ml-1 h-7 w-7" fill="currentColor" />
+          </span>
+        </div>
+      ) : null}
+
       <div
-        className={`absolute bottom-0 left-0 right-0 px-3 pb-3 pt-8 transition-all duration-300 group/prog ${showControls ? "opacity-100" : "opacity-0 pointer-events-none"}`}
-        style={{ background: "linear-gradient(to top, rgba(0,0,0,0.65) 0%, transparent 100%)" }}
+        className={`absolute inset-x-0 bottom-0 px-3 pb-2.5 pt-10 transition-opacity duration-200 ${controlsOn && !failed ? "opacity-100" : "pointer-events-none opacity-0"}`}
+        style={{ background: "linear-gradient(to top, rgba(0,0,0,0.7) 0%, rgba(0,0,0,0) 100%)" }}
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Прогресс-бар — широкая кликабельная зона поверх тонкой линии */}
         <div
-          ref={progressRef}
-          className="w-full cursor-pointer mb-2 relative flex items-center"
-          style={{ height: "16px" }}
-          onClick={seekTo}
-        >
-          {/* Визуальная линия */}
-          <div className="absolute inset-x-0 top-1/2 -translate-y-1/2 h-1 bg-white/25 rounded-full">
-            <div className="h-full bg-white rounded-full" style={{ width: `${progress}%` }} />
-          </div>
-          {/* Ручка */}
-          <div
-            className="absolute top-1/2 w-3.5 h-3.5 -translate-y-1/2 bg-white rounded-full shadow-md z-10 opacity-0 group-hover/prog:opacity-100 transition-opacity"
-            style={{ left: `calc(${progress}% - 7px)` }}
-          />
-        </div>
-
-        {/* Стеклянная панель контролов */}
-        <div
-          className="flex items-center gap-1 px-2 py-1.5 rounded-xl"
-          style={{
-            background: "rgba(255,255,255,0.1)",
-            backdropFilter: "blur(12px)",
-            WebkitBackdropFilter: "blur(12px)",
-            border: "1px solid rgba(255,255,255,0.18)",
-            boxShadow: "0 2px 16px rgba(0,0,0,0.25)",
+          ref={barRef}
+          role="slider"
+          aria-label="Перемотка"
+          aria-valuemin={0}
+          aria-valuemax={Math.round(duration)}
+          aria-valuenow={Math.round(current)}
+          className="group/bar relative mb-1 flex h-5 w-full cursor-pointer items-center"
+          onPointerDown={(e) => {
+            draggingRef.current = true;
+            (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+            seekFromPointer(e.clientX);
+          }}
+          onPointerMove={(e) => {
+            if (draggingRef.current) seekFromPointer(e.clientX);
+          }}
+          onPointerUp={() => {
+            draggingRef.current = false;
           }}
         >
-          {/* Play/Pause */}
-          <button
-            onClick={togglePlay}
-            className="w-6 h-6 flex items-center justify-center text-white hover:text-white/70 transition-colors"
-          >
-            {playing ? (
-              <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor">
-                <rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/>
-              </svg>
-            ) : (
-              <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor">
-                <path d="M8 5v14l11-7z"/>
-              </svg>
-            )}
-          </button>
-
-          {/* Текущее время */}
-          <span className="text-[10px] text-white/70 font-mono tabular-nums min-w-[30px] text-center">{fmt(currentTime)}</span>
-
-          <div className="flex-1" />
-
-          {/* Скорость */}
-          <div className="flex items-center gap-0.5">
-            {speeds.map((s) => (
-              <button
-                key={s}
-                onClick={(e) => changeSpeed(e, s)}
-                className={`px-1 py-0.5 text-[9px] font-bold rounded transition-all ${
-                  speed === s ? "text-white" : "text-white/35 hover:text-white/70"
-                }`}
-              >
-                {s}x
-              </button>
-            ))}
+          <div className="absolute inset-x-0 top-1/2 h-1 -translate-y-1/2 overflow-hidden rounded-full bg-white/25 transition-all group-hover/bar:h-1.5">
+            <div className="absolute inset-y-0 left-0 bg-white/30" style={{ width: `${bufferedPct}%` }} />
+            <div className="absolute inset-y-0 left-0 bg-white" style={{ width: `${playedPct}%` }} />
           </div>
+          <div className="absolute top-1/2 h-3.5 w-3.5 -translate-y-1/2 rounded-full bg-white opacity-0 shadow-md transition-opacity group-hover/bar:opacity-100" style={{ left: `calc(${playedPct}% - 7px)` }} />
+        </div>
 
-          {/* Mute */}
-          <button
-            onClick={toggleMute}
-            className="w-6 h-6 flex items-center justify-center text-white/60 hover:text-white transition-colors"
-          >
-            {muted ? (
-              <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor">
-                <path d="M3.63 3.63a1 1 0 000 1.41L7.29 8.7 7 9H4a1 1 0 00-1 1v4a1 1 0 001 1h3l3.29 3.29c.63.63 1.71.18 1.71-.71v-4.17l4.18 4.18c-.49.37-1.02.68-1.6.91-.36.15-.58.53-.58.92 0 .72.73 1.18 1.39.91a7.98 7.98 0 002.19-1.25l1.85 1.85a1 1 0 001.41-1.41L5.05 3.63a1 1 0 00-1.42 0zM12 4L9.91 6.09 12 8.18V4z"/>
-              </svg>
-            ) : (
-              <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor">
-                <path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02z"/>
-              </svg>
-            )}
+        <div className="flex items-center gap-1">
+          <button type="button" onClick={togglePlay} className={btn} aria-label={playing ? "Пауза" : "Играть"}>
+            {playing ? <Pause className="h-[18px] w-[18px]" fill="currentColor" /> : <Play className="h-[18px] w-[18px]" fill="currentColor" />}
           </button>
-
-          {/* Fullscreen */}
-          <button
-            onClick={handleFullscreen}
-            className="w-6 h-6 flex items-center justify-center text-white/60 hover:text-white transition-colors"
-          >
-            {isFullscreen ? (
-              <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor">
-                <path d="M5 16h3v3h2v-5H5v2zm3-8H5v2h5V5H8v3zm6 11h2v-3h3v-2h-5v5zm2-11V5h-2v5h5V8h-3z"/>
-              </svg>
-            ) : (
-              <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor">
-                <path d="M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z"/>
-              </svg>
-            )}
+          <span className="whitespace-nowrap px-1 font-mono text-[12px] tabular-nums text-white/85">
+            {fmt(current)} <span className="text-white/45">/</span> {fmt(duration)}
+          </span>
+          <div className="flex-1" />
+          <button type="button" onClick={cycleSpeed} className={`${btn} w-auto px-2.5 text-[12px] font-bold`} aria-label="Скорость" title="Скорость воспроизведения">
+            {speed}x
+          </button>
+          <button type="button" onClick={toggleMute} className={btn} aria-label={muted ? "Включить звук" : "Выключить звук"}>
+            {muted ? <VolumeX className="h-[18px] w-[18px]" /> : <Volume2 className="h-[18px] w-[18px]" />}
+          </button>
+          <button type="button" onClick={toggleFullscreen} className={btn} aria-label={isFullscreen ? "Выйти из полного экрана" : "На весь экран"}>
+            {isFullscreen ? <Minimize2 className="h-[18px] w-[18px]" /> : <Maximize2 className="h-[18px] w-[18px]" />}
           </button>
         </div>
       </div>
     </div>
+  );
+}
+
+type LightboxItem = { url: string; prompt: string; mediaType: "image" | "video"; aspectRatio: string };
+
+/** Крупный просмотр работы: медиа в своих пропорциях, справа описание и действия. Стрелки листают, Esc закрывает. */
+function CreativeLightbox({
+  items,
+  index,
+  ratio,
+  isFavorite,
+  downloading,
+  onRatio,
+  onNavigate,
+  onClose,
+  onDownload,
+  onFavorite,
+  onRepeat,
+  onSimilar,
+  onAnimate,
+  onCopy,
+  onImageMenu,
+}: {
+  onImageMenu: (e: React.MouseEvent) => void;
+  items: LightboxItem[];
+  index: number;
+  ratio: number;
+  isFavorite: boolean;
+  downloading: boolean;
+  onRatio: (url: string, r: number) => void;
+  onNavigate: (url: string) => void;
+  onClose: () => void;
+  onDownload: () => void;
+  onFavorite: () => void;
+  onRepeat: () => void;
+  onSimilar: () => void;
+  onAnimate: () => void;
+  onCopy: () => void;
+}) {
+  const item = items[index];
+  const go = (d: number) => {
+    if (items.length < 2) return;
+    onNavigate(items[(index + d + items.length) % items.length].url);
+  };
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !document.fullscreenElement) onClose();
+      if ((e.target as HTMLElement | null)?.closest?.('[aria-label="Видеоплеер"]')) return;
+      if (e.key === "ArrowLeft") go(-1);
+      if (e.key === "ArrowRight") go(1);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+
+  if (!item) return null;
+  const isVideo = item.mediaType === "video";
+  const action = "flex h-11 w-full items-center gap-3 rounded-full border border-[var(--hub-border-strong)] px-4 text-[14.5px] font-semibold text-[var(--hub-text)] outline-none transition-colors hover:border-[#070907] disabled:opacity-60";
+  const arrow = "absolute top-1/2 z-10 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-white/95 text-[#070907] shadow-lg transition-transform hover:scale-105";
+
+  return (
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      className="fixed inset-0 z-[200] flex bg-black/85 backdrop-blur-sm"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Просмотр работы"
+      onClick={onClose}
+    >
+      <div className="relative flex min-w-0 flex-1 items-center justify-center p-6">
+        {isVideo ? (
+          <div
+            key={item.url}
+            onClick={(e) => e.stopPropagation()}
+            style={{ width: `min(100%, calc((100dvh - 48px) * ${ratio}))`, aspectRatio: String(ratio) }}
+          >
+            <VideoPlayer src={proxiedHttpsMediaUrl(item.url)} className="h-full w-full rounded-[18px]" onRatio={(r) => onRatio(item.url, r)} />
+          </div>
+        ) : (
+          <div key={item.url} onClick={(e) => e.stopPropagation()} onContextMenu={onImageMenu} className="flex max-h-full max-w-full items-center justify-center">
+            <GalleryProxiedImg
+              remoteUrl={item.url}
+              alt={item.prompt || "Работа"}
+              serveFilePreviewWidth={GALLERY_LIGHTBOX_SERVE_WIDTH}
+              className="block h-auto w-auto max-w-full rounded-[18px] object-contain"
+              style={{ maxHeight: "calc(100dvh - 48px)" }}
+              onLoad={(e) => onRatio(item.url, e.currentTarget.naturalWidth / e.currentTarget.naturalHeight)}
+              fallback={<p className="text-[15px] text-white/80">Файл больше недоступен</p>}
+            />
+          </div>
+        )}
+        {items.length > 1 ? (
+          <>
+            <button type="button" onClick={(e) => { e.stopPropagation(); go(-1); }} className={`${arrow} left-4`} aria-label="Предыдущая">
+              <ArrowRight className="h-5 w-5 rotate-180" />
+            </button>
+            <button type="button" onClick={(e) => { e.stopPropagation(); go(1); }} className={`${arrow} right-4`} aria-label="Следующая">
+              <ArrowRight className="h-5 w-5" />
+            </button>
+          </>
+        ) : null}
+      </div>
+
+      <aside
+        className="flex w-[340px] max-w-[42vw] shrink-0 flex-col gap-4 p-5"
+        style={{ backgroundColor: "var(--hub-canvas)" }}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center justify-between">
+          <p className="text-[14px] font-medium text-[var(--hub-text-muted)]">
+            {isVideo ? "Видео" : "Фото"} · {item.aspectRatio}
+            {items.length > 1 ? ` · ${index + 1} из ${items.length}` : ""}
+          </p>
+          <button type="button" onClick={onClose} className="flex h-10 w-10 items-center justify-center rounded-full border border-[var(--hub-border-strong)] hover:border-[#070907]" aria-label="Закрыть">
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          <p className="mb-1.5 text-[12.5px] font-medium uppercase tracking-[0.14em] text-[var(--hub-text-subtle)]">Описание</p>
+          <p className="whitespace-pre-wrap break-words text-[15px] leading-relaxed text-[var(--hub-text)]">{item.prompt || "Без описания"}</p>
+          {item.prompt ? (
+            <button type="button" onClick={onCopy} className="mt-3 inline-flex h-8 items-center gap-1.5 rounded-full border border-[var(--hub-border-card)] px-3 text-[13px] font-medium text-[var(--hub-text-muted)] hover:border-[#070907] hover:text-[var(--hub-text)]">
+              <Copy className="h-3.5 w-3.5" />
+              Копировать
+            </button>
+          ) : null}
+        </div>
+
+        <div className="flex flex-col gap-2">
+          <button type="button" onClick={onRepeat} className={action}>
+            <RefreshCw className="h-[18px] w-[18px]" />
+            Повторить с этим описанием
+          </button>
+          {!isVideo ? (
+            <>
+              <button type="button" onClick={onSimilar} className={action}>
+                <Layers className="h-[18px] w-[18px]" />
+                Сделать похожее
+              </button>
+              <button type="button" onClick={onAnimate} className={action}>
+                <Video className="h-[18px] w-[18px]" />
+                Оживить в видео
+              </button>
+            </>
+          ) : null}
+          <button type="button" onClick={onFavorite} className={action} aria-pressed={isFavorite}>
+            <Heart className={`h-[18px] w-[18px] ${isFavorite ? "fill-rose-500 text-rose-500" : ""}`} />
+            {isFavorite ? "В избранном" : "В избранное"}
+          </button>
+          <button type="button" onClick={onDownload} disabled={downloading} className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-[var(--hub-lime)] text-[16px] font-semibold text-[var(--hub-on-lime)] transition-colors hover:bg-[var(--hub-lime-edge)] disabled:opacity-60">
+            {downloading ? <Loader2 className="h-5 w-5 animate-spin" /> : <Download className="h-5 w-5" />}
+            Скачать
+          </button>
+        </div>
+      </aside>
+    </motion.div>
   );
 }
 
@@ -715,14 +916,15 @@ export default function FreeGeneration() {
   // Инициализируем из localStorage — чтобы режим сохранялся после перезагрузки
   // Важно: не читаем localStorage во время SSR/первого рендера, чтобы не ловить hydration-mismatch.
   // Читаем localStorage после mount.
-  const [generationMode, setGenerationModeRaw] = useState<"free" | "for-product">("for-product");
   const [mediaMode, setMediaModeRaw] = useState<"photo" | "video">("photo");
+  /**
+   * Режим один. Внутри генератор сам выбирает путь: если выбран сценарий (студия, интерьер, макро, с человеком),
+   * фото собирается «для товара» по первому референсу; во всех остальных случаях это свободная генерация по описанию и референсам.
+   * Видео всегда идёт через видео-модели (Стандарт, Про, Синхрон).
+   */
+  const generationMode = "free" as "free" | "for-product";
 
-  // Обёртки, сохраняющие в localStorage при каждом изменении
-  const setGenerationMode = (v: "free" | "for-product") => {
-    localStorage.setItem("karto_generationMode", v);
-    setGenerationModeRaw(v);
-  };
+  // Обёртка, сохраняющая режим в localStorage
   const setMediaMode = (v: "photo" | "video") => {
     localStorage.setItem("karto_mediaMode", v);
     setMediaModeRaw(v);
@@ -731,9 +933,6 @@ export default function FreeGeneration() {
   // Загрузка persisted режимов после первого mount (без SSR mismatch)
   useEffect(() => {
     try {
-      const savedGen = localStorage.getItem("karto_generationMode");
-      setGenerationModeRaw(savedGen === "free" ? "free" : "for-product");
-
       const savedMedia = localStorage.getItem("karto_mediaMode");
       setMediaModeRaw(savedMedia === "video" ? "video" : "photo");
     } catch {
@@ -745,6 +944,22 @@ export default function FreeGeneration() {
   const [videoMode, setVideoMode] = useState<"standard" | "pro" | "sync">("standard");
   const [videoParamsOpen, setVideoParamsOpen] = useState(false);
   const [videoModeOpen, setVideoModeOpen] = useState(false);
+  const [photoAspectOpen, setPhotoAspectOpen] = useState(false);
+  const [feedFilter, setFeedFilter] = useState<"all" | "photo" | "video">("all");
+  const [isDraggingFile, setIsDraggingFile] = useState(false);
+  /** Только что скачанные карточки: на пару секунд показываем галочку */
+  const [downloadedKeys, setDownloadedKeys] = useState<string[]>([]);
+  /** Настоящие пропорции файлов (узнаём после загрузки), чтобы ничего не обрезалось и не растягивалось */
+  const [mediaRatios, setMediaRatios] = useState<Record<string, number>>({});
+  const reportRatio = (url: string, r: number) => {
+    if (!isFinite(r) || r <= 0) return;
+    setMediaRatios((prev) => (Math.abs((prev[url] ?? 0) - r) < 0.005 ? prev : { ...prev, [url]: r }));
+  };
+  const [isListening, setIsListening] = useState(false);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const recognitionRef = useRef<any>(null);
+  const voiceBaseRef = useRef("");
+  const generateBtnRef = useRef<HTMLButtonElement | null>(null);
   const [videoModelSubmenuOpen, setVideoModelSubmenuOpen] = useState(false);
   const [videoDuration, setVideoDuration] = useState<"4s" | "5s" | "8s" | "10s" | "12s" | null>("4s");
   const [videoQuality, setVideoQuality] = useState<"480p" | "720p" | "1080p">("720p");
@@ -1051,8 +1266,8 @@ export default function FreeGeneration() {
   ]);
   
   // Состояние для загрузки фото товара
-  const [productPhoto, setProductPhoto] = useState<File | null>(null);
-  const [productPhotoPreview, setProductPhotoPreview] = useState<string | null>(null);
+  /** Фото товара для сценариев: первый загруженный референс */
+  const productPhotoPreview: string | null = referenceImages[0] ?? null;
   
   // Состояние для профиля
   const [user, setUser] = useState<any>(null);
@@ -1300,7 +1515,7 @@ export default function FreeGeneration() {
 
       const response = await fetch("/api/free-feed/save", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: await feedHeaders(),
         body: JSON.stringify({
           userId: user.id,
           imageUrl: params.imageUrl,
@@ -1336,7 +1551,7 @@ export default function FreeGeneration() {
     try {
       const res = await fetch("/api/free-feed/save", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: await feedHeaders(),
         body: JSON.stringify({
           userId: user.id,
           imageUrl: null,
@@ -1409,7 +1624,7 @@ export default function FreeGeneration() {
               try {
                 const saveRes = await fetch("/api/free-feed/save", {
                   method: "POST",
-                  headers: { "Content-Type": "application/json" },
+                  headers: await feedHeaders(),
                   body: JSON.stringify({
                     userId: freshUserId,
                     imageUrl: null,
@@ -1483,6 +1698,7 @@ export default function FreeGeneration() {
           } else if (data.status === "failed") {
             clearInterval(intervalId);
             processedTaskIdsRef.current.add(taskId);
+            if (typeof data.creditBalance === "number") setCreditBalance(Math.max(0, data.creditBalance));
             setSlides((prev) =>
               prev.map((s) =>
                 s.id === slideId
@@ -1605,26 +1821,6 @@ export default function FreeGeneration() {
     }
   };
 
-  // Обработчик загрузки фото товара
-  const handleProductPhotoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const input = e.target;
-    const file = input.files?.[0];
-    // Сбрасываем выбор, чтобы тот же файл (например, результат прошлой генерации) можно было загрузить повторно: иначе браузер не вызовет onChange.
-    const done = () => {
-      input.value = "";
-    };
-    if (!file) return;
-    setProductPhoto(file);
-    // Крупное фото (4K-результат, экспорт из Figma) уменьшаем до отправки: иначе запрос больше 10 МБ обрезается сервером и генерация падает.
-    prepareImageDataUrl(file)
-      .then((dataUrl) => setProductPhotoPreview(dataUrl))
-      .catch((err: unknown) => {
-        setProductPhoto(null);
-        showToast({ type: "error", title: "Фото не загрузилось", message: err instanceof Error ? err.message : "Не удалось подготовить изображение. Попробуйте другое фото." });
-      })
-      .finally(done);
-  };
-
   // Сжимаем референс на клиенте (max 1200px, JPEG), чтобы KIE upload не падал по таймауту
   const compressReferenceFile = (file: File): Promise<string> => {
     return new Promise((resolve, reject) => {
@@ -1665,7 +1861,12 @@ export default function FreeGeneration() {
 
   // Обработчик загрузки референсных изображений (для режима "Свободная")
   const handleReferenceImagesUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = Array.from(e.target.files || []);
+    addReferenceFiles(Array.from(e.target.files || []));
+    e.target.value = "";
+  };
+
+  /** Добавляет изображения-референсы (из выбора файлов, вставки или перетаскивания) */
+  const addReferenceFiles = (files: File[]) => {
     if (!files.length) return;
 
     // Лимит reference-images зависит от режима:
@@ -1718,9 +1919,89 @@ export default function FreeGeneration() {
         showToast({ type: "error", message: "Не удалось обработать изображение" });
       }
     });
-
-    e.target.value = "";
   };
+
+  /** Избранное: сразу меняем на экране, при отказе сервера возвращаем как было */
+  const toggleFavorite = async (url: string) => {
+    const next = !favoriteImages.includes(url);
+    setFavoriteImages((prev) => (next ? [...prev, url] : prev.filter((x) => x !== url)));
+    if (!user?.id) return;
+    try {
+      const res = await fetch("/api/free-feed/update-favorite", {
+        method: "POST",
+        headers: await feedHeaders(),
+        body: JSON.stringify({ imageUrl: url, isFavorite: next, userId: user.id }),
+      });
+      if (!res.ok) throw new Error("favorite failed");
+    } catch {
+      setFavoriteImages((prev) => (next ? prev.filter((x) => x !== url) : prev.includes(url) ? prev : [...prev, url]));
+      showToast({ type: "error", message: "Не удалось обновить избранное. Проверьте соединение." });
+    }
+  };
+
+  /** Голосовой ввод: распознавание речи браузером, текст дописывается в поле описания */
+  const toggleVoiceInput = () => {
+    if (isListening) {
+      recognitionRef.current?.stop();
+      return;
+    }
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const w = window as any;
+    const SR = w.SpeechRecognition || w.webkitSpeechRecognition;
+    if (!SR) {
+      showToast({ type: "info", title: "Голосовой ввод недоступен", message: "Он работает в Chrome, Edge и Safari. Откройте KARTO в одном из них." });
+      return;
+    }
+    try {
+      const rec = new SR();
+      rec.lang = "ru-RU";
+      rec.interimResults = true;
+      rec.continuous = true;
+      voiceBaseRef.current = slidePrompt.trim() ? slidePrompt.trimEnd() + " " : "";
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      rec.onresult = (ev: any) => {
+        let finalText = "";
+        let interim = "";
+        for (let i = 0; i < ev.results.length; i++) {
+          const r = ev.results[i];
+          if (r.isFinal) finalText += r[0].transcript;
+          else interim += r[0].transcript;
+        }
+        setSlidePrompt((voiceBaseRef.current + finalText + interim).replace(/\s+/g, " ").trimStart());
+      };
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      rec.onerror = (ev: any) => {
+        const code = ev?.error;
+        if (code === "not-allowed" || code === "service-not-allowed") {
+          showToast({ type: "error", title: "Нет доступа к микрофону", message: "Разрешите микрофон для этого сайта в настройках браузера и попробуйте снова." });
+        } else if (code === "audio-capture") {
+          showToast({ type: "error", message: "Микрофон не найден. Подключите его и повторите." });
+        } else if (code === "network") {
+          showToast({ type: "error", message: "Для распознавания речи нужно подключение к интернету." });
+        }
+      };
+      rec.onend = () => {
+        setIsListening(false);
+        recognitionRef.current = null;
+      };
+      recognitionRef.current = rec;
+      rec.start();
+      setIsListening(true);
+    } catch {
+      setIsListening(false);
+      showToast({ type: "error", message: "Не удалось включить микрофон. Попробуйте ещё раз." });
+    }
+  };
+
+  useEffect(() => {
+    return () => {
+      try {
+        recognitionRef.current?.stop();
+      } catch {
+        /* ignore */
+      }
+    };
+  }, []);
 
   const nearestAspectRatio = (w: number, h: number): typeof videoAspect => {
     const ratio = w / h;
@@ -1859,6 +2140,202 @@ export default function FreeGeneration() {
     };
   }, []);
 
+  // ───── Несколько вариантов, цвета генерации, колонки ленты ─────
+  const [photoCount, setPhotoCountRaw] = useState<1 | 2 | 4>(1);
+  const setPhotoCount = (n: 1 | 2 | 4) => {
+    setPhotoCountRaw(n);
+    try {
+      localStorage.setItem("karto_photo_count", String(n));
+    } catch {
+      /* ignore */
+    }
+  };
+  const [pendingPhotos, setPendingPhotos] = useState<Array<{ key: string; ratio: number; color: number; startedAt: number }>>([]);
+  const genColorRef = useRef(0);
+  /** Следующий цвет анимации из десяти (запоминаем между визитами) */
+  const nextGenColor = () => {
+    const c = genColorRef.current;
+    genColorRef.current = (c + 1) % 10;
+    try {
+      localStorage.setItem("karto_gen_color", String(genColorRef.current));
+    } catch {
+      /* ignore */
+    }
+    return c;
+  };
+  const [videoGenColor, setVideoGenColor] = useState(1);
+  const [feedColumns, setFeedColumns] = useState(4);
+  useEffect(() => {
+    try {
+      const n = Number(localStorage.getItem("karto_photo_count"));
+      if (n === 2 || n === 4) setPhotoCountRaw(n);
+      genColorRef.current = Number(localStorage.getItem("karto_gen_color")) || 0;
+    } catch {
+      /* ignore */
+    }
+    const onResize = () => {
+      const w = window.innerWidth;
+      setFeedColumns(w >= 1180 ? 4 : w >= 860 ? 3 : 2);
+    };
+    onResize();
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
+
+  // ───── Контекстное меню по правой кнопке на изображении ─────
+  const [imageMenu, setImageMenu] = useState<{ x: number; y: number; url: string; el: HTMLImageElement | null } | null>(null);
+  const openImageMenu = (e: React.MouseEvent, url: string) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const el = (e.currentTarget as HTMLElement).querySelector("img") ?? (e.target instanceof HTMLImageElement ? e.target : null);
+    setImageMenu({ x: Math.min(e.clientX, window.innerWidth - 250), y: Math.min(e.clientY, window.innerHeight - 220), url, el });
+  };
+  useEffect(() => {
+    if (!imageMenu) return;
+    const close = () => setImageMenu(null);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setImageMenu(null);
+    };
+    window.addEventListener("click", close);
+    window.addEventListener("resize", close);
+    window.addEventListener("wheel", close);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("click", close);
+      window.removeEventListener("resize", close);
+      window.removeEventListener("wheel", close);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [imageMenu]);
+
+  /** Копирует саму картинку (не ссылку) в буфер обмена */
+  const copyImageToClipboard = async (url: string, fallbackEl: HTMLImageElement | null) => {
+    try {
+      const toPng = async () => {
+        const load = (src: string) =>
+          new Promise<HTMLImageElement>((resolve, reject) => {
+            const img = new window.Image();
+            img.crossOrigin = "anonymous";
+            img.onload = () => resolve(img);
+            img.onerror = () => reject(new Error("load"));
+            img.src = src;
+          });
+        let img: HTMLImageElement;
+        try {
+          img = await load(proxiedHttpsMediaUrl(url));
+        } catch {
+          if (!fallbackEl?.naturalWidth) throw new Error("load");
+          img = fallbackEl;
+        }
+        const canvas = document.createElement("canvas");
+        canvas.width = img.naturalWidth;
+        canvas.height = img.naturalHeight;
+        canvas.getContext("2d")!.drawImage(img, 0, 0);
+        return await new Promise<Blob>((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("blob"))), "image/png"));
+      };
+      // Промис передаём сразу: так браузер не теряет разрешение на запись, пока готовится картинка
+      await navigator.clipboard.write([new ClipboardItem({ "image/png": toPng() })]);
+      showToast({ type: "success", message: "Изображение скопировано", durationMs: 2200 });
+    } catch (error) {
+      console.warn("copy image:", error);
+      showToast({ type: "error", message: "Не получилось скопировать картинку. Скачайте её кнопкой." });
+    }
+  };
+
+  const downloadFeedImage = async (url: string) => {
+    const busyKey = `menu::${url}`;
+    if (mediaDownloadBusyKeys.includes(busyKey)) return;
+    setMediaDownloadBusyKeys((prev) => [...prev, busyKey]);
+    try {
+      await triggerDownloadFromRemoteUrl({ url, mediaType: "image", filenameBase: `karto-creative-${Date.now()}` });
+      showToast({ type: "success", message: "Изображение сохранено", durationMs: 2200 });
+    } catch (error) {
+      showToast({ type: "error", message: error instanceof Error ? error.message : "Не удалось скачать. Попробуйте ещё раз." });
+    } finally {
+      setMediaDownloadBusyKeys((prev) => prev.filter((k) => k !== busyKey));
+    }
+  };
+
+  // ───── Запуски, не дождавшиеся ответа (страницу обновили): забираем результат из ленты ─────
+  type PhotoJob = { id: string; startedAt: number; total: number; aspect: string; prompt: string };
+  const JOBS_KEY = `karto-free-jobs-${user?.id ?? "anon"}`;
+  const readJobs = (): PhotoJob[] => {
+    try {
+      const raw = JSON.parse(localStorage.getItem(JOBS_KEY) || "[]");
+      return Array.isArray(raw) ? raw.filter((j) => Date.now() - j.startedAt < 12 * 60_000) : [];
+    } catch {
+      return [];
+    }
+  };
+  const writeJobs = (jobs: PhotoJob[]) => {
+    try {
+      localStorage.setItem(JOBS_KEY, JSON.stringify(jobs));
+    } catch {
+      /* ignore */
+    }
+  };
+
+  useEffect(() => {
+    if (!hasLoadedFeed || !user?.id) return;
+    const jobs = readJobs();
+    writeJobs(jobs);
+    if (jobs.length === 0) return;
+    let stopped = false;
+    setPendingPhotos(
+      jobs.flatMap((j) => {
+        const [w, h] = j.aspect.split(":").map(Number);
+        return Array.from({ length: j.total }, (_, i) => ({ key: `${j.id}-${i}`, ratio: w / h || 1, color: nextGenColor(), startedAt: j.startedAt }));
+      })
+    );
+    const tick = async () => {
+      if (stopped) return;
+      try {
+        const res = await fetch(`/api/free-feed/list?userId=${user.id}`, { headers: await feedHeaders() });
+        const result = await res.json();
+        const rows: Array<{ image_url?: string; prompt?: string | null; aspect_ratio?: string; created_at?: string }> = result?.data ?? [];
+        const left: PhotoJob[] = [];
+        for (const job of readJobs()) {
+          const done = rows.filter(
+            (r) => r.image_url && r.created_at && new Date(r.created_at).getTime() >= job.startedAt - 60_000 && (r.prompt ?? "") === job.prompt
+          );
+          if (done.length > 0) {
+            setSlides((prev) =>
+              prev.map((s, idx) => {
+                if (idx !== 0) return s;
+                const have = new Set((s.variants || []).map((v) => (typeof v === "string" ? v : v.url)));
+                const fresh = done
+                  .filter((r) => !have.has(r.image_url!))
+                  .map((r) => ({ url: r.image_url!, aspectRatio: (r.aspect_ratio || job.aspect) as Variant["aspectRatio"], prompt: r.prompt ?? "", mediaType: "image" as const }));
+                return fresh.length ? { ...s, variants: [...fresh, ...s.variants] } : s;
+              })
+            );
+          }
+          setPendingPhotos((prev) => {
+            const mine = prev.filter((t) => t.key.startsWith(job.id));
+            const keep = Math.max(0, job.total - done.length);
+            return [...prev.filter((t) => !t.key.startsWith(job.id)), ...mine.slice(0, keep)];
+          });
+          if (done.length < job.total) left.push(job);
+        }
+        writeJobs(left);
+        if (left.length === 0) {
+          setPendingPhotos([]);
+          stopped = true;
+          clearInterval(timer);
+        }
+      } catch {
+        /* попробуем в следующий раз */
+      }
+    };
+    const timer = setInterval(tick, 6000);
+    void tick();
+    return () => {
+      stopped = true;
+      clearInterval(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hasLoadedFeed, user?.id]);
+
   // Загружаем ленту из Supabase (основной источник) и localStorage (fallback)
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -1880,7 +2357,7 @@ export default function FreeGeneration() {
               // Сессия невалидна - просто переходим к localStorage без запроса
               } else {
               // Делаем запрос только если сессия валидна
-              const response = await fetch(`/api/free-feed/list?userId=${user.id}`);
+              const response = await fetch(`/api/free-feed/list?userId=${user.id}`, { headers: await feedHeaders() });
               
               if (response.ok) {
                 const result = await response.json();
@@ -1920,6 +2397,22 @@ export default function FreeGeneration() {
                       scenario: feedItems[0]?.scenario || null,
                       aspectRatio: variants[0].aspectRatio,
                     };
+                    // Незавершённые видео помним локально: после обновления страницы продолжаем ждать результат
+                    try {
+                      const cached = JSON.parse(localStorage.getItem(feedStorageKey) || "null");
+                      const pendingSlide = cached?.slides?.find((x: { pendingVideoTaskId?: string }) => x?.pendingVideoTaskId);
+                      if (pendingSlide) {
+                        Object.assign(slide, {
+                          pendingVideoTaskId: pendingSlide.pendingVideoTaskId,
+                          pendingVideoStartedAt: pendingSlide.pendingVideoStartedAt,
+                          pendingVideoAspect: pendingSlide.pendingVideoAspect,
+                          pendingVideoGenerationMode: pendingSlide.pendingVideoGenerationMode,
+                          prompt: pendingSlide.prompt ?? slide.prompt,
+                        });
+                      }
+                    } catch {
+                      /* ignore */
+                    }
                     // Устанавливаем данные синхронно
                     setSlides([slide]);
                     setActiveSlideId(1);
@@ -2144,209 +2637,78 @@ export default function FreeGeneration() {
   return (
     <>
     <div
-      className="flex h-full min-h-0 max-h-full flex-col overflow-hidden"
-      style={{
-        backgroundImage: `
-          linear-gradient(rgba(0, 0, 0, 0.02) 1px, transparent 1px),
-          linear-gradient(90deg, rgba(0, 0, 0, 0.02) 1px, transparent 1px)
-        `,
-        backgroundSize: "40px 40px",
-        backgroundPosition: "0 0",
-        backgroundColor: "#F5F5F7",
-      }}
+      className="relative flex h-dvh flex-col overflow-hidden"
+      style={{ backgroundColor: "var(--hub-canvas)" }}
       suppressHydrationWarning
     >
-      {/* Левая панель */}
+      {/* Левая рейка: что создаём и библиотека */}
       <div
         data-tour="creative-sidebar"
-        className="fixed left-0 top-0 bottom-0 w-72 bg-[#f5f3ef] z-[100] flex flex-col border-r border-gray-200"
+        className="fixed bottom-0 left-0 top-0 z-[100] flex w-[88px] flex-col items-center border-r border-[var(--hub-border-card)] py-4"
+        style={{ backgroundColor: "var(--hub-canvas)" }}
       >
-        {/* Логотип вверху */}
-        <Link
-          href="/"
-          className="px-6 py-6 border-b border-gray-200/50 flex items-center justify-center"
-          aria-label="На главную"
-        >
-          <Image
-            src="/logo-flow.png"
-            alt="KARTO"
-            width={200}
-            height={130}
-            priority
-            unoptimized
-            className="h-24 w-auto object-contain"
-          />
+        <Link href="/" aria-label="На главную KARTO" title="На главную KARTO" className="mb-2 outline-none transition-opacity hover:opacity-80">
+          <KartoLogoMark size={42} />
         </Link>
+        <BackToWorkshop compact className="mb-3" />
 
-        {/* Кнопки библиотеки - подняты выше */}
-        <div className="px-6 py-6 space-y-2">
-          <button
-            onClick={() => setActiveLibraryTab("my-creativity")}
-            className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all ${
-              activeLibraryTab === "my-creativity"
-                ? "bg-[#1F4E3D] text-white shadow-md"
-                : "bg-white text-gray-700 hover:bg-gray-50 border border-gray-200"
-            }`}
-          >
-            <ImageIcon className={`w-5 h-5 ${activeLibraryTab === "my-creativity" ? "text-white" : "text-[#1F4E3D]"}`} />
-            <span className="font-medium">Моё творчество</span>
-          </button>
-          
-          <button
-            onClick={() => setActiveLibraryTab("favorites")}
-            className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all ${
-              activeLibraryTab === "favorites"
-                ? "bg-[#1F4E3D] text-white shadow-md"
-                : "bg-white text-gray-700 hover:bg-gray-50 border border-gray-200"
-            }`}
-          >
-            <Heart className={`w-5 h-5 ${activeLibraryTab === "favorites" ? "text-white" : "text-[#1F4E3D]"}`} />
-            <span className="font-medium">Избранные</span>
-          </button>
-        </div>
-
-        {/* Переключатель Формата: Фото / Видео */}
-        <div className="px-6 pb-4">
-          <div className="text-xs text-gray-500 uppercase tracking-wider mb-3 font-semibold">
-            Формат
-          </div>
-          {/* Переключатель с иконками внутри */}
-          <div className="flex items-center justify-center">
-            <ToggleSwitch
-              checked={mediaMode === "video"}
-              onChange={(v) => setMediaMode(v ? "video" : "photo")}
-            />
-          </div>
-        </div>
-
-        {/* Заметный разделитель */}
-        <div className="px-6 py-4">
-          <div className="h-[2px] bg-gradient-to-r from-transparent via-gray-300 to-transparent" />
-        </div>
-
-        {/* Режим генерации */}
-          <div className="px-6 py-4 flex-1 flex flex-col">
-          <div className="text-xs text-gray-500 uppercase tracking-wider mb-4 font-semibold">
-            Режим генерации
-          </div>
-          
-          {/* Полноценный переключатель с вертикальным toggle */}
-          <div className="space-y-3 mb-4">
-            <button
-              onClick={() => setGenerationMode("for-product")}
-              className={`w-full flex items-center justify-center px-4 py-3 rounded-xl transition-all border-2 ${
-                generationMode === "for-product"
-                  ? "bg-[#D1F85A] text-gray-900 border-[#D1F85A] shadow-md"
-                  : "bg-white text-gray-700 border-gray-200 hover:border-gray-300"
-              }`}
-            >
-              <span className="font-medium">Для товара</span>
-            </button>
-
-            <div className="flex items-center justify-center py-2">
+        <nav className="flex flex-col items-center gap-1.5" aria-label="Что создаём">
+          {(
+            [
+              { id: "photo", label: "Фото", Icon: ImageIcon },
+              { id: "video", label: "Видео", Icon: Video },
+            ] as const
+          ).map(({ id, label, Icon }) => {
+            const active = mediaMode === id;
+            return (
               <button
-                onClick={() => setGenerationMode(generationMode === "for-product" ? "free" : "for-product")}
-                className={`relative w-6 h-18 rounded-full transition-colors duration-300 shadow-inner overflow-hidden border-0 focus:outline-none focus:ring-0 ${
-                  generationMode === "for-product"
-                    ? "bg-[#D1F85A]"
-                    : "bg-[#1F4E3D]"
+                key={id}
+                type="button"
+                onClick={() => setMediaMode(id)}
+                aria-pressed={active}
+                className={`flex w-[68px] flex-col items-center gap-1 rounded-2xl py-2.5 outline-none transition-colors ${
+                  active ? "bg-black/[0.07] text-[var(--hub-text)]" : "text-[var(--hub-text-muted)] hover:bg-black/[0.04] hover:text-[var(--hub-text)]"
                 }`}
-                style={{ height: '4.5rem' }}
-                role="switch"
-                aria-checked={generationMode === "for-product"}
-                onMouseDown={(e) => e.preventDefault()}
-                suppressHydrationWarning
               >
-                <motion.div
-                  className="absolute left-0.5 top-0.5 w-5 h-5 bg-white rounded-full shadow-lg"
-                  animate={{
-                    y: generationMode === "for-product" ? 0 : 48
-                  }}
-                  transition={{
-                    type: "spring",
-                    stiffness: 400,
-                    damping: 25
-                  }}
-                  suppressHydrationWarning
-                />
+                <Icon className="h-[22px] w-[22px]" strokeWidth={active ? 2.1 : 1.7} />
+                <span className={`text-[11.5px] leading-none ${active ? "font-semibold" : "font-medium"}`}>{label}</span>
               </button>
-            </div>
+            );
+          })}
+        </nav>
 
-            <button
-              onClick={() => setGenerationMode("free")}
-              className={`w-full flex items-center justify-center px-4 py-3 rounded-xl transition-all border-2 ${
-                generationMode === "free"
-                  ? "bg-[#1F4E3D] text-white border-[#1F4E3D] shadow-md"
-                  : "bg-white text-gray-700 border-gray-200 hover:border-gray-300"
-              }`}
-            >
-              <span className="font-medium">{kartoStudioFreeModeLabel(mediaMode)}</span>
-            </button>
-          </div>
+        <div className="my-4 h-px w-10 bg-[var(--hub-border-card)]" />
 
-          {/* Загрузка фото товара - всегда видна, но disabled когда не выбрано */}
-          <div className={`bg-white rounded-xl border-2 p-4 transition-all ${
-            generationMode === "for-product"
-              ? "border-gray-200"
-              : "border-gray-200 opacity-50 pointer-events-none"
-          }`}>
-            {productPhotoPreview ? (
-              <div className="space-y-3">
-                <div className="relative rounded-lg overflow-hidden bg-gray-50">
-                  <img
-                    src={productPhotoPreview}
-                    alt="Фото товара"
-                    className="w-full h-40 object-contain"
-                  />
-                  <button
-                    onClick={() => {
-                      setProductPhoto(null);
-                      setProductPhotoPreview(null);
-                    }}
-                    disabled={generationMode !== "for-product"}
-                    className="absolute top-2 right-2 p-1.5 bg-white/90 hover:bg-white rounded-lg shadow-md transition-colors disabled:opacity-50"
-                  >
-                    <X className="w-4 h-4 text-gray-900" />
-                  </button>
-                </div>
-                <p className="text-xs text-gray-500 text-center">Фото товара загружено</p>
-              </div>
-            ) : (
-              <div className="space-y-3">
-                <label
-                  htmlFor="product-photo-upload-sidebar"
-                  className={`flex flex-col items-center justify-center p-6 border-2 border-dashed rounded-lg transition-colors ${
-                    generationMode === "for-product"
-                      ? "border-gray-300 cursor-pointer hover:border-[#1F4E3D] bg-gray-50"
-                      : "border-gray-200 bg-gray-50 cursor-not-allowed"
-                  }`}
-                >
-                  <Upload className={`w-8 h-8 mb-2 ${generationMode === "for-product" ? "text-gray-400" : "text-gray-300"}`} />
-                  <span className={`text-sm font-medium ${generationMode === "for-product" ? "text-gray-600" : "text-gray-400"}`}>
-                    Загрузить фото
-                  </span>
-                  <span className={`text-xs mt-1 ${generationMode === "for-product" ? "text-gray-400" : "text-gray-300"}`}>
-                    PNG, JPG до 10MB
-                  </span>
-                </label>
-                <input
-                  id="product-photo-upload-sidebar"
-                  type="file"
-                  accept="image/*"
-                  className="hidden"
-                  onChange={handleProductPhotoUpload}
-                  disabled={generationMode !== "for-product"}
-                />
-              </div>
-            )}
-          </div>
-        </div>
+        <nav className="flex flex-col items-center gap-1.5" aria-label="Библиотека">
+          {(
+            [
+              { id: "my-creativity", label: "Работы", Icon: Layers },
+              { id: "favorites", label: "Избранное", Icon: Heart },
+            ] as const
+          ).map(({ id, label, Icon }) => {
+            const active = activeLibraryTab === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setActiveLibraryTab(id)}
+                aria-pressed={active}
+                className={`flex w-[68px] flex-col items-center gap-1 rounded-2xl py-2.5 outline-none transition-colors ${
+                  active ? "bg-black/[0.07] text-[var(--hub-text)]" : "text-[var(--hub-text-muted)] hover:bg-black/[0.04] hover:text-[var(--hub-text)]"
+                }`}
+              >
+                <Icon className="h-[22px] w-[22px]" strokeWidth={active ? 2.1 : 1.7} />
+                <span className={`text-[11.5px] leading-none ${active ? "font-semibold" : "font-medium"}`}>{label}</span>
+              </button>
+            );
+          })}
+        </nav>
       </div>
 
       {/* Центральная область: лента — внутренний скролл (обёртка flex + wheel во вложенных flex) */}
       <div className="relative min-h-0 flex-1 flex flex-col overflow-hidden">
         <div
-          className="studio-feed-scroll min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-y-auto pt-8 pl-80 pr-10 pb-40 [-webkit-overflow-scrolling:touch]"
+          className="studio-feed-scroll min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-y-auto pt-0 pl-[108px] pr-5 pb-56 [-webkit-overflow-scrolling:touch]"
           style={{ background: "transparent" }}
         >
         {hasLoadedFeed && slides.length > 0 && (() => {
@@ -2373,9 +2735,10 @@ export default function FreeGeneration() {
             : [];
           
           // Фильтруем по избранным, если выбран режим "Избранные"
-          const sortedVariants = activeLibraryTab === "favorites"
+          const byLibrary = activeLibraryTab === "favorites"
             ? allVariants.filter(variant => favoriteImages.includes(variant.url))
             : allVariants;
+          const sortedVariants = feedFilter === "all" ? byLibrary : byLibrary.filter((v) => (feedFilter === "video" ? v.mediaType === "video" : v.mediaType !== "video"));
           
           // Плейсхолдерная пропорция для пустого состояния (используем текущий выбор)
           const placeholderAspectRatioValue = slideAspectRatio === "3:4" ? "3 / 4" 
@@ -2394,120 +2757,46 @@ export default function FreeGeneration() {
                 };
           
           return (
-            <div className="w-full py-8 pl-8">
-              <div className="flex flex-wrap gap-4" style={{ maxWidth: '1400px' }}>
-                {/* Анимация загрузки фото: переливы + фирменные точки (как стиль видео-карточки) */}
-                {isGeneratingSlide && !(mediaMode === "video" && generationMode === "for-product") && (() => {
-                  // Используем текущий выбранный формат для нового генерируемого изображения
-                  const loadingAspectRatioValue = slideAspectRatio === "3:4" ? "3 / 4" 
-                    : slideAspectRatio === "4:3" ? "4 / 3"
-                    : slideAspectRatio === "9:16" ? "9 / 16" 
-                    : "1 / 1";
-                  
-                  // Адаптивные размеры в зависимости от соотношения сторон (как у обычных изображений)
-                  let loadingWidth: number;
-                  if (slideAspectRatio === "4:3") {
-                    loadingWidth = 520; // Горизонтальные - шире
-                  } else if (slideAspectRatio === "9:16") {
-                    loadingWidth = 320; // Вертикальные - уже, но выше
-                  } else if (slideAspectRatio === "3:4") {
-                    loadingWidth = 400; // Вертикальные средние
-                  } else {
-                    loadingWidth = 400; // Квадратные
-                  }
-                  
-                  return (
-                    <motion.div
-                      key="loading"
-                      initial={{ opacity: 0, y: 20, scale: 0.95 }}
-                      animate={{ opacity: 1, y: 0, scale: 1 }}
-                      transition={{ 
-                        duration: 0.4, 
-                        ease: [0.25, 0.1, 0.25, 1],
-                        opacity: { duration: 0.3 },
-                        scale: { duration: 0.3 }
-                      }}
-                      className="relative"
-                      style={{ 
-                        width: `${loadingWidth}px`,
-                        aspectRatio: loadingAspectRatioValue
-                      }}
+            <div className="w-full">
+              <div className="sticky top-0 z-30 mb-3 flex h-[80px] items-center gap-5" style={{ backgroundColor: "var(--hub-canvas)" }}>
+                <span className="hidden shrink-0 xl:block">
+                  <BackToWorkshop />
+                </span>
+                <h2 className="whitespace-nowrap text-[26px] font-semibold leading-none tracking-[-0.04em] text-[var(--hub-text)]">
+                  {activeLibraryTab === "favorites" ? "Избранное" : "Мои работы"}
+                  <span className="ml-2 align-middle text-[14px] font-medium tracking-normal text-[var(--hub-text-subtle)]">{sortedVariants.length || ""}</span>
+                </h2>
+                <div className="inline-flex rounded-full border border-[var(--hub-border-strong)] p-1" role="radiogroup" aria-label="Фильтр ленты">
+                  {(
+                    [
+                      { id: "all", label: "Все" },
+                      { id: "photo", label: "Фото" },
+                      { id: "video", label: "Видео" },
+                    ] as const
+                  ).map((o) => (
+                    <button
+                      key={o.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={feedFilter === o.id}
+                      onClick={() => setFeedFilter(o.id)}
+                      className={`h-8 rounded-full px-4 text-[13.5px] font-semibold outline-none transition-colors ${feedFilter === o.id ? "bg-black/[0.08] text-[var(--hub-text)]" : "text-[var(--hub-text-muted)] hover:text-[var(--hub-text)]"}`}
                     >
-                      <PhotoGeneratingCard
-                        aspectRatio={slideAspectRatio}
-                        cardWidth={loadingWidth}
-                        elapsedSeconds={photoGenTimerSeconds ?? undefined}
-                      />
-                    </motion.div>
-                  );
-                })()}
-                
-                {/* Карточка ожидания видео — шиммер-анимация */}
-                {activeSlide.pendingVideoTaskId && (() => {
-                  const pendingAR = activeSlide.pendingVideoAspect || "9:16";
-                  const [arW, arH] = pendingAR.split(":").map(Number);
-                  const videoWidth = getVideoCardWidth(pendingAR);
-                  const videoHeight =
-                    arW && arH && !Number.isNaN(arW) && !Number.isNaN(arH)
-                      ? Math.round(videoWidth * (arH / arW))
-                      : Math.round(videoWidth * (16 / 9));
-                  return (
-                    <motion.div
-                      key="video-generating"
-                      initial={{ opacity: 0, y: 20, scale: 0.95 }}
-                      animate={{ opacity: 1, y: 0, scale: 1 }}
-                      transition={{ duration: 0.35, ease: [0.25, 0.1, 0.25, 1] }}
-                      className="relative flex-shrink-0"
-                      style={{ width: `${videoWidth}px`, height: `${videoHeight}px` }}
-                    >
-                      <VideoGeneratingCard
-                        aspectRatio={pendingAR}
-                        cardWidth={videoWidth}
-                        elapsedSeconds={videoPendingTimerSeconds ?? undefined}
-                      />
-                    </motion.div>
-                  );
-                })()}
-
-                {/* Карточка ошибки видео-генерации */}
-                {activeSlide.pendingVideoError && (
-                  <motion.div
-                    key="video-error"
-                    initial={{ opacity: 0, scale: 0.95 }}
-                    animate={{ opacity: 1, scale: 1 }}
-                    className="relative flex-shrink-0"
-                    style={(() => {
-                      const errAR = activeSlide.pendingVideoAspect || "9:16";
-                      const [arW, arH] = errAR.split(":").map(Number);
-                      const videoWidth = getVideoCardWidth(errAR);
-                      const videoHeight =
-                        arW && arH && !Number.isNaN(arW) && !Number.isNaN(arH)
-                          ? Math.round(videoWidth * (arH / arW))
-                          : Math.round(videoWidth * (16 / 9));
-                      return { width: `${videoWidth}px`, height: `${videoHeight}px` };
-                    })()}
-                  >
-                    <div className="w-full h-full rounded-xl bg-red-950/30 border border-red-500/20 flex flex-col items-center justify-center gap-3 p-4">
-                      <div className="w-12 h-12 rounded-xl bg-red-500/10 flex items-center justify-center">
-                        <svg className="w-6 h-6 text-red-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                          <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>
-                        </svg>
-                      </div>
-                      <div className="text-center">
-                        <p className="text-[12px] font-semibold text-red-400">Ошибка генерации</p>
-                        <p className="text-[10px] text-white/30 mt-1">{activeSlide.pendingVideoError}</p>
-                      </div>
-                      <button
-                        className="text-[11px] text-white/40 hover:text-white/70 underline transition-colors"
-                        onClick={() => setSlides(prev => prev.map(s => s.id === activeSlide.id ? { ...s, pendingVideoError: undefined } : s))}
-                      >
-                        Скрыть
-                      </button>
-                    </div>
-                  </motion.div>
-                )}
-
-                {sortedVariants.map((variant, index) => {
+                      {o.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              {sortedVariants.length === 0 && allVariants.length > 0 && !isGeneratingSlide ? (
+                <div className="mb-6 rounded-[22px] border border-dashed border-[var(--hub-border-strong)] p-10 text-center text-[15px] text-[var(--hub-text-muted)]" >
+                  {activeLibraryTab === "favorites" ? "В избранном пока пусто. Нажмите сердечко на понравившейся работе." : "В этом разделе пока ничего нет."}
+                </div>
+              ) : null}
+              {(() => {
+                // Раскладываем карточки по колонкам: каждая следующая идёт в самую короткую, поэтому любые форматы лежат ровно
+                const [pvw, pvh] = (activeSlide.pendingVideoAspect || "9:16").split(":").map(Number);
+                const videoRatio = pvw > 0 && pvh > 0 ? pvw / pvh : 9 / 16;
+                  const renderCard = (variant: Variant, index: number) => {
                   // Универсальный расчёт CSS aspect-ratio из строки "W:H"
                   const arParts = variant.aspectRatio?.split(":").map(Number);
                   const variantAspectRatioValue = (arParts && arParts.length === 2 && !isNaN(arParts[0]) && !isNaN(arParts[1]))
@@ -2531,6 +2820,7 @@ export default function FreeGeneration() {
                   }
                   
                   const isFavorite = favoriteImages.includes(variant.url);
+                  const ratio = mediaRatios[variant.url] ?? (arParts && arParts.length === 2 && arParts[0] > 0 && arParts[1] > 0 ? arParts[0] / arParts[1] : 1);
                   return (
                     <motion.div
                       key={`${variant.url}-${index}`}
@@ -2543,15 +2833,12 @@ export default function FreeGeneration() {
                         scale: { duration: 0.3 }
                       }}
                       layout
-                      className="flex flex-col"
-                      style={{ width: `${baseWidth}px` }}
+                      className="flex w-full min-w-0 flex-col"
                     >
                       <div
                         className={`relative group ${variant.mediaType === "video" ? "" : "cursor-pointer"}`}
-                        style={{ 
-                          width: `${baseWidth}px`,
-                          aspectRatio: variantAspectRatioValue
-                        }}
+                        style={{ width: "100%", aspectRatio: String(ratio) }}
+                        onContextMenu={variant.mediaType === "video" ? undefined : (e) => openImageMenu(e, variant.url)}
                         onClick={() => {
                           // Для видео клик обрабатывается внутри VideoPlayer (play/pause)
                           if (variant.mediaType !== "video") {
@@ -2561,13 +2848,20 @@ export default function FreeGeneration() {
                         }}
                       >
                       {variant.mediaType === "video" ? (
-                        <VideoPlayer src={proxiedHttpsMediaUrl(variant.url)} className="w-full h-full rounded-lg" />
+                        <VideoPlayer src={proxiedHttpsMediaUrl(variant.url)} className="w-full h-full rounded-[18px]" onRatio={(r) => reportRatio(variant.url, r)} />
                       ) : (
                         <GalleryProxiedImg
                           remoteUrl={variant.url}
                           previewMaxWidth={GALLERY_GRID_PROXY_MAX_WIDTH}
                           alt={`Вариант ${index + 1}`}
-                          className="w-full h-full object-cover rounded-lg"
+                          fallback={
+                            <div className="flex h-full w-full flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-[var(--hub-border-strong)] p-4 text-center text-[13.5px] leading-snug text-[var(--hub-text-muted)]">
+                              <ImageIcon className="h-7 w-7" strokeWidth={1.5} />
+                              Файл больше недоступен
+                            </div>
+                          }
+                          className="w-full h-full object-cover rounded-[18px]"
+                          onLoad={(e) => reportRatio(variant.url, e.currentTarget.naturalWidth / e.currentTarget.naturalHeight)}
                           width={baseWidth}
                           height={
                             variant.aspectRatio === "3:4"
@@ -2583,11 +2877,15 @@ export default function FreeGeneration() {
                         />
                       )}
                       
-                      {/* Кнопки в правом верхнем углу */}
-                      <div className="absolute top-3 right-3 flex items-center gap-2 z-20 opacity-0 group-hover:opacity-100 transition-opacity">
-                        {/* Кнопка "Добавить в запрос" - только для режима свободной генерации и изображений */}
-                        {generationMode === "free" &&
-                          (() => {
+                      {/* Бейдж типа и действия: появляются при наведении */}
+                      {variant.mediaType === "video" ? (
+                        <span className="pointer-events-none absolute left-3 top-3 z-20 flex items-center gap-1.5 rounded-full bg-white/95 px-2.5 py-1 text-[12px] font-semibold text-[var(--hub-text)] shadow-md">
+                          <Video className="h-3.5 w-3.5" />
+                          Видео
+                        </span>
+                      ) : null}
+                      <div className="absolute right-3 top-3 z-20 flex items-center gap-2 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
+                        {(() => {
                             const maxRef =
                               mediaMode === "video"
                                 ? videoMode === "standard"
@@ -2598,184 +2896,232 @@ export default function FreeGeneration() {
                           })() &&
                           variant.mediaType !== "video" && (
                           <button
-                            onClick={async (e) => {
+                            type="button"
+                            onClick={(e) => {
                               e.stopPropagation();
-                              // Проверяем, не добавлено ли уже это изображение
-                              const isAlreadyAdded = referenceImages.some(img => 
-                                img === variant.url || img.includes(variant.url.split('/').pop() || '')
+                              const isAlreadyAdded = referenceImages.some(
+                                (img) => img === variant.url || img.includes(variant.url.split("/").pop() || "")
                               );
-                              
                               if (isAlreadyAdded) {
-                                showToast({
-                                  type: "info",
-                                  message: "Изображение уже добавлено в запрос",
-                                });
+                                showToast({ type: "info", message: "Это изображение уже в запросе" });
                                 return;
                               }
-                              
-                              try {
-                                // Для KIE передаем прямой URL референса (без лишней конвертации в base64)
-                                setReferenceImages(prev => {
-                                  const maxRef =
-                                    mediaMode === "video"
-                                      ? videoMode === "standard"
-                                        ? 2
-                                        : 1
-                                      : 4;
-                                  if (prev.length >= maxRef) return prev;
-                                  return [...prev, variant.url];
-                                });
-                                showToast({
-                                  type: "success",
-                                  message: "Изображение добавлено в запрос",
-                                });
-                              } catch (error) {
-                                console.error("Ошибка добавления изображения:", error);
-                                showToast({
-                                  type: "error",
-                                  message: "Не удалось добавить изображение",
-                                });
-                              }
+                              setReferenceImages((prev) => {
+                                const maxRef = mediaMode === "video" ? (videoMode === "standard" ? 2 : 1) : 4;
+                                if (prev.length >= maxRef) return prev;
+                                return [...prev, variant.url];
+                              });
+                              showToast({ type: "success", message: "Добавлено в запрос как референс" });
                             }}
-                            className="p-2 hover:opacity-80 transition-opacity"
-                            title="Добавить в запрос"
+                            className="flex h-9 w-9 items-center justify-center rounded-full bg-white/95 text-[var(--hub-text)] shadow-md outline-none transition-transform hover:scale-105"
+                            title="Использовать как референс"
+                            aria-label="Использовать как референс"
                           >
-                            <div className="relative">
-                              <Plus className="w-5 h-5 text-white drop-shadow-lg" />
-                              <ArrowRight className="w-3 h-3 text-white drop-shadow-lg absolute -bottom-0.5 -right-0.5" />
-                            </div>
+                            <Plus className="h-[18px] w-[18px]" />
                           </button>
                         )}
-                        
-                        {/* Кнопка избранного */}
+
                         <button
+                          type="button"
                           onClick={async (e) => {
                             e.stopPropagation();
                             const newFavoriteState = !isFavorite;
-                            
-                            // Обновляем локальное состояние
                             if (newFavoriteState) {
-                              setFavoriteImages(prev => [...prev, variant.url]);
+                              setFavoriteImages((prev) => [...prev, variant.url]);
                             } else {
-                              setFavoriteImages(prev => prev.filter(img => img !== variant.url));
+                              setFavoriteImages((prev) => prev.filter((img) => img !== variant.url));
                             }
-                            
-                            // Обновляем избранное в Supabase через API (service_role на сервере)
                             if (user?.id) {
                               try {
-                                await fetch("/api/free-feed/update-favorite", {
+                                const res = await fetch("/api/free-feed/update-favorite", {
                                   method: "POST",
-                                  headers: { "Content-Type": "application/json" },
-                                  body: JSON.stringify({
-                                    imageUrl: variant.url,
-                                    isFavorite: newFavoriteState,
-                                    userId: user.id,
-                                  }),
+                                  headers: await feedHeaders(),
+                                  body: JSON.stringify({ imageUrl: variant.url, isFavorite: newFavoriteState, userId: user.id }),
                                 });
+                                if (!res.ok) throw new Error("favorite failed");
                               } catch {
-                                // Сетевые ошибки игнорируем — локальное состояние уже обновлено
+                                // откатываем, чтобы сердечко не обманывало
+                                setFavoriteImages((prev) =>
+                                  newFavoriteState ? prev.filter((img) => img !== variant.url) : prev.includes(variant.url) ? prev : [...prev, variant.url]
+                                );
+                                showToast({ type: "error", message: "Не удалось обновить избранное. Проверьте соединение." });
                               }
                             }
                           }}
-                          className="p-2 hover:opacity-80 transition-opacity"
-                          title={isFavorite ? "Убрать из избранного" : "Добавить в избранное"}
+                          className="flex h-9 w-9 items-center justify-center rounded-full bg-white/95 shadow-md outline-none transition-transform hover:scale-105"
+                          title={isFavorite ? "Убрать из избранного" : "В избранное"}
+                          aria-label={isFavorite ? "Убрать из избранного" : "В избранное"}
+                          aria-pressed={isFavorite}
                         >
-                          <Heart className={`w-5 h-5 ${isFavorite ? "fill-pink-500 text-pink-500" : "text-white drop-shadow-lg"}`} />
+                          <Heart className={`h-[18px] w-[18px] ${isFavorite ? "fill-rose-500 text-rose-500" : "text-[var(--hub-text)]"}`} />
                         </button>
-                        
-                        {/* Кнопка скачивания */}
+
                         <button
                           type="button"
                           onClick={async (e) => {
                             e.stopPropagation();
                             const busyKey = `${variant.url}::${index}`;
                             if (mediaDownloadBusyKeys.includes(busyKey)) return;
-                            setMediaDownloadBusyKeys((prev) =>
-                              prev.includes(busyKey) ? prev : [...prev, busyKey]
-                            );
-                            showToast({
-                              type: "info",
-                              message:
-                                "Готовим файл к скачиванию… Это может занять несколько секунд.",
-                              durationMs: 5000,
-                            });
-                            const base = `karto-${variant.mediaType === "video" ? "video" : "slide"}-${Date.now()}`;
+                            setMediaDownloadBusyKeys((prev) => (prev.includes(busyKey) ? prev : [...prev, busyKey]));
+                            const base = `karto-${variant.mediaType === "video" ? "video" : "creative"}-${Date.now()}`;
                             try {
                               await triggerDownloadFromRemoteUrl({
                                 url: variant.url,
                                 mediaType: variant.mediaType === "video" ? "video" : "image",
                                 filenameBase: base,
-                                onFinally: () =>
-                                  setMediaDownloadBusyKeys((prev) =>
-                                    prev.filter((k) => k !== busyKey)
-                                  ),
+                                onFinally: () => setMediaDownloadBusyKeys((prev) => prev.filter((k) => k !== busyKey)),
                               });
+                              setDownloadedKeys((prev) => [...prev, busyKey]);
+                              setTimeout(() => setDownloadedKeys((prev) => prev.filter((k) => k !== busyKey)), 2200);
+                              showToast({ type: "success", message: variant.mediaType === "video" ? "Видео сохранено" : "Изображение сохранено", durationMs: 2200 });
                             } catch (error: unknown) {
                               console.warn("Ошибка скачивания:", error);
                               showToast({
                                 type: "error",
-                                message:
-                                  error instanceof Error
-                                    ? error.message
-                                    : "Не удалось скачать. Проверьте соединение и попробуйте снова.",
+                                message: error instanceof Error ? error.message : "Не удалось скачать. Проверьте соединение и попробуйте снова.",
                               });
                             }
                           }}
-                          disabled={mediaDownloadBusyKeys.includes(
-                            `${variant.url}::${index}`
-                          )}
-                          className="p-2 hover:opacity-80 transition-opacity disabled:opacity-50 disabled:pointer-events-none"
+                          disabled={mediaDownloadBusyKeys.includes(`${variant.url}::${index}`)}
+                          className="flex h-9 w-9 items-center justify-center rounded-full bg-white/95 text-[var(--hub-text)] shadow-md outline-none transition-transform hover:scale-105 disabled:opacity-60"
                           title={variant.mediaType === "video" ? "Скачать видео" : "Скачать изображение"}
+                          aria-label="Скачать"
                         >
                           {mediaDownloadBusyKeys.includes(`${variant.url}::${index}`) ? (
-                            <Loader2 className="w-5 h-5 text-white drop-shadow-lg animate-spin" />
+                            <Loader2 className="h-[18px] w-[18px] animate-spin" />
+                          ) : downloadedKeys.includes(`${variant.url}::${index}`) ? (
+                            <motion.span initial={{ scale: 0.3, rotate: -30 }} animate={{ scale: 1, rotate: 0 }} transition={{ type: "spring", stiffness: 500, damping: 18 }} className="flex h-6 w-6 items-center justify-center rounded-full bg-[var(--hub-lime)] text-[var(--hub-on-lime)]">
+                              <Check className="h-4 w-4" strokeWidth={3} />
+                            </motion.span>
                           ) : (
-                            <Download className="w-5 h-5 text-white drop-shadow-lg" />
+                            <Download className="h-[18px] w-[18px]" />
                           )}
                         </button>
+
+                        {(
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setViewingImage(variant.url);
+                              setViewingPrompt(variant.prompt ?? null);
+                            }}
+                            className="flex h-9 w-9 items-center justify-center rounded-full bg-white/95 text-[var(--hub-text)] shadow-md outline-none transition-transform hover:scale-105"
+                            title="Открыть крупно"
+                            aria-label="Открыть крупно"
+                          >
+                            <Maximize2 className="h-[18px] w-[18px]" />
+                          </button>
+                        )}
                       </div>
                     </div>
-                    {variant.prompt && variant.prompt.length > 0 && (
-                      <div className="mt-3 px-2 group/prompt relative flex items-start gap-2">
+
+                    {variant.prompt && variant.prompt.length > 0 ? (
+                      <div className="mt-3 px-1">
                         <p
-                          className="flex-1 min-w-0 text-sm font-semibold text-gray-800 leading-tight line-clamp-2 cursor-pointer hover:text-gray-600 transition-colors"
-                          style={{
-                            fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif',
-                            letterSpacing: '-0.01em',
-                          }}
+                          className="line-clamp-2 cursor-pointer text-[14.5px] leading-snug text-[var(--hub-text)] transition-colors hover:text-[var(--hub-text-muted)]"
                           onClick={(e) => {
                             e.stopPropagation();
                             setViewingPrompt(variant.prompt ?? null);
-                            if (variant.mediaType !== "video") {
-                              setViewingImage(variant.url);
-                            }
+                            setViewingImage(variant.url);
                           }}
-                          title="Нажмите, чтобы читать полностью"
+                          title="Нажмите, чтобы прочитать полностью"
                         >
                           {variant.prompt}
                         </p>
-                        <button
-                          type="button"
-                          onClick={async (e) => {
-                            e.stopPropagation();
-                            try {
-                              await navigator.clipboard.writeText(variant.prompt ?? "");
-                              showToast({ type: "success", message: "Промпт скопирован" });
-                            } catch {
-                              showToast({ type: "error", message: "Не удалось скопировать" });
-                            }
-                          }}
-                          className="shrink-0 mt-0.5 w-7 h-7 rounded-md bg-gray-200/80 hover:bg-gray-300 text-gray-600 flex items-center justify-center opacity-0 group-hover/prompt:opacity-100 transition-opacity"
-                          title="Копировать промпт"
-                        >
-                          <Copy className="w-3.5 h-3.5" />
-                        </button>
+                        <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setSlidePrompt(variant.prompt ?? "");
+                              if (variant.mediaType === "video") {
+                                setMediaMode("video");
+                              } else {
+                                setMediaMode("photo");
+                                if (variant.aspectRatio === "3:4" || variant.aspectRatio === "4:3" || variant.aspectRatio === "9:16" || variant.aspectRatio === "1:1") {
+                                  setSlideAspectRatio(variant.aspectRatio);
+                                }
+                              }
+                              setTimeout(() => (document.querySelector('textarea[placeholder*="Опишите"]') as HTMLTextAreaElement | null)?.focus(), 60);
+                              showToast({ type: "info", message: "Описание вставлено в поле. Измените и запустите заново.", durationMs: 3000 });
+                            }}
+                            className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[var(--hub-border-card)] px-3 text-[13px] font-medium text-[var(--hub-text-muted)] outline-none transition-colors hover:border-[#070907] hover:text-[var(--hub-text)]"
+                            title="Взять это описание в поле ввода"
+                          >
+                            <RefreshCw className="h-3.5 w-3.5" />
+                            Повторить
+                          </button>
+                          <button
+                            type="button"
+                            onClick={async (e) => {
+                              e.stopPropagation();
+                              try {
+                                await navigator.clipboard.writeText(variant.prompt ?? "");
+                                showToast({ type: "success", message: "Описание скопировано" });
+                              } catch {
+                                showToast({ type: "error", message: "Не удалось скопировать" });
+                              }
+                            }}
+                            className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[var(--hub-border-card)] px-3 text-[13px] font-medium text-[var(--hub-text-muted)] outline-none transition-colors hover:border-[#070907] hover:text-[var(--hub-text)]"
+                            title="Копировать описание"
+                          >
+                            <Copy className="h-3.5 w-3.5" />
+                            Копировать
+                          </button>
+                        </div>
                       </div>
-                    )}
+                    ) : null}
                     </motion.div>
                   );
-                })}
-              </div>
+                  };
+
+                const items: Array<{ key: string; ratio: number; caption: number; node: React.ReactNode }> = [];
+                for (const t of pendingPhotos) {
+                  items.push({ key: t.key, ratio: t.ratio, caption: 0, node: <CreativeGeneratingTile ratio={t.ratio} colorIndex={t.color} startedAt={t.startedAt} /> });
+                }
+                if (activeSlide.pendingVideoTaskId) {
+                  items.push({ key: "video-pending", ratio: videoRatio, caption: 0, node: <CreativeGeneratingTile ratio={videoRatio} colorIndex={videoGenColor} kind="video" startedAt={activeSlide.pendingVideoStartedAt} /> });
+                }
+                if (activeSlide.pendingVideoError) {
+                  items.push({
+                    key: "video-error",
+                    ratio: 4 / 3,
+                    caption: 0,
+                    node: (
+                      <div className="flex flex-col items-center justify-center gap-2 rounded-[18px] border border-[var(--hub-border-strong)] p-5 text-center" style={{ aspectRatio: "4 / 3" }} role="alert">
+                        <p className="text-[15px] font-semibold text-[var(--hub-text)]">Видео не получилось</p>
+                        <p className="text-[13px] leading-snug text-[var(--hub-text-muted)]">{activeSlide.pendingVideoError}</p>
+                        <button type="button" className="text-[13px] font-semibold underline" onClick={() => setSlides((prev) => prev.map((x) => (x.id === activeSlide.id ? { ...x, pendingVideoError: undefined } : x)))}>
+                          Скрыть
+                        </button>
+                      </div>
+                    ),
+                  });
+                }
+                sortedVariants.forEach((variant, index) => {
+                  const [w, h] = (variant.aspectRatio || "1:1").split(":").map(Number);
+                  const r = mediaRatios[variant.url] ?? (w > 0 && h > 0 ? w / h : 1);
+                  items.push({ key: `${variant.url}-${index}`, ratio: r, caption: variant.prompt ? 0.3 : 0, node: renderCard(variant, index) });
+                });
+                const columns: Array<{ height: number; items: typeof items }> = Array.from({ length: feedColumns }, () => ({ height: 0, items: [] }));
+                for (const item of items) {
+                  const shortest = columns.reduce((best, c) => (c.height < best.height - 0.01 ? c : best), columns[0]);
+                  shortest.items.push(item);
+                  shortest.height += 1 / item.ratio + item.caption;
+                }
+                return (
+                  <div className="grid w-full items-start gap-4" style={{ gridTemplateColumns: `repeat(${feedColumns}, minmax(0, 1fr))` }}>
+                    {columns.map((column, i) => (
+                      <div key={i} className="flex min-w-0 flex-col gap-5">
+                        {column.items.map((item) => (
+                          <div key={item.key}>{item.node}</div>
+                        ))}
+                      </div>
+                    ))}
+                  </div>
+                );
+              })()}
               
               {/* Заглушка показывается ТОЛЬКО если:
                   1. Данные загружены (hasLoadedFeed === true)
@@ -2784,8 +3130,9 @@ export default function FreeGeneration() {
                   4. НЕ идет генерация
                   ВАЖНО: НЕ показываем заглушку, если есть данные в activeSlide.variants!
               */}
-              {hasLoadedFeed && 
-               activeSlide && 
+              {hasLoadedFeed &&
+               activeSlide &&
+               pendingPhotos.length === 0 &&
                (!activeSlide.variants || activeSlide.variants.length === 0) && 
                !isGeneratingSlide && 
                (() => {
@@ -2802,6 +3149,8 @@ export default function FreeGeneration() {
                 }
                 
                 return (
+                  <>
+                  <BackToWorkshop className="!fixed left-[104px] top-5 z-30" />
                   <div
                     className="relative bg-gray-100 flex items-center justify-center rounded-lg"
                     style={{ 
@@ -2815,6 +3164,7 @@ export default function FreeGeneration() {
                       <p className="text-gray-300 text-sm mt-2">Опишите слайд ниже и выберите сценарий</p>
                     </div>
                   </div>
+                  </>
                 );
               })()}
             </div>
@@ -2824,209 +3174,31 @@ export default function FreeGeneration() {
       </div>
       
       {/* Нижняя панель: Unified Command Capsule - всегда на месте */}
-      <div className="fixed bottom-8 left-80 right-0 px-8 flex flex-col items-center justify-end gap-3 z-20">
+      <div className="fixed bottom-6 left-[88px] right-0 px-8 flex flex-col items-center justify-end gap-3 z-20">
 
         <motion.div
           data-tour="creative-workspace"
           layout
           transition={{ type: "spring", stiffness: 260, damping: 26 }}
-          className={`bg-white rounded-[24px] shadow-2xl border border-gray-200 flex items-center gap-4 relative w-full ${
-            mediaMode === "video"
-              ? generationMode === "for-product"
-                ? "max-w-[930px]"
-                : "max-w-[730px]"
-              : generationMode === "free"
-                ? "max-w-3xl"
-                : "max-w-5xl"
-          } py-3 px-4`}
-        >
-          {/* ── (параметры перенесены в model selector) ── */}
-          {mediaMode === "video" && false && (
-            <div className="absolute bottom-full right-4 mb-2.5 flex flex-col items-end gap-1.5 z-20">
-              <AnimatePresence>
-                {videoParamsOpen && (
-                  <motion.div
-                    key="vp-panel"
-                    initial={{ opacity: 0, y: 10, scale: 0.97 }}
-                    animate={{ opacity: 1, y: 0, scale: 1 }}
-                    exit={{ opacity: 0, y: 10, scale: 0.97 }}
-                    transition={{ type: "spring", stiffness: 360, damping: 30 }}
-                    className="w-[310px] rounded-2xl bg-white border border-black/[0.06] shadow-[0_12px_48px_rgba(0,0,0,0.14)] overflow-hidden"
-                  >
-                    <div className="p-3.5 space-y-3">
-
-                      {/* ── Соотношение сторон ── */}
-                      <AnimatePresence mode="wait">
-                        <motion.div
-                          key={`ar-${videoMode}`}
-                          initial={{ opacity: 0, y: 4 }}
-                          animate={{ opacity: 1, y: 0 }}
-                          exit={{ opacity: 0, y: -4 }}
-                          transition={{ duration: 0.18 }}
-                          className={`flex items-end justify-start gap-2 ${videoMode === "sync" ? "opacity-25 pointer-events-none" : ""}`}
-                        >
-                          {((): {val: string; w: number; h: number}[] => {
-                            if (videoMode === "standard") return [
-                              {val:"9:16",w:19,h:34},{val:"3:4",w:24,h:32},{val:"1:1",w:28,h:28},{val:"4:3",w:32,h:24},{val:"16:9",w:34,h:19},{val:"21:9",w:40,h:17},
-                            ];
-                            if (videoMode === "pro") return [
-                              {val:"9:16",w:19,h:34},{val:"1:1",w:28,h:28},{val:"16:9",w:34,h:19},
-                            ];
-                            return [{val:"9:16",w:19,h:34},{val:"16:9",w:34,h:19}];
-                          })().map(({val, w, h}) => {
-                            const active = videoAspect === val;
-                            return (
-                              <motion.button
-                                key={val}
-                                type="button"
-                                whileHover={{ scale: 1.1 }}
-                                whileTap={{ scale: 0.92 }}
-                                title={val}
-                                onClick={() => setVideoAspect(val as typeof videoAspect)}
-                                style={{ width: w, height: h, minWidth: w, minHeight: h }}
-                                className={`rounded-[5px] flex items-center justify-center text-[7px] font-bold flex-shrink-0 transition-all ${
-                                  active
-                                    ? "bg-black text-white shadow-md"
-                                    : "bg-gray-100 text-gray-400 hover:bg-gray-200"
-                                }`}
-                              >{val}</motion.button>
-                            );
-                          })}
-                        </motion.div>
-                      </AnimatePresence>
-
-                      <div className="h-px bg-gray-100" />
-
-                      {/* ── Продолжительность — iOS-сегмент ── */}
-                      <AnimatePresence mode="wait">
-                        <motion.div
-                          key={`dur-${videoMode}`}
-                          initial={{ opacity: 0, y: 4 }}
-                          animate={{ opacity: 1, y: 0 }}
-                          exit={{ opacity: 0, y: -4 }}
-                          transition={{ duration: 0.16 }}
-                          className={`${videoMode === "sync" ? "opacity-25 pointer-events-none" : ""}`}
-                        >
-                          <div className="flex bg-gray-100 rounded-xl p-0.5 gap-0.5">
-                            {(videoMode === "standard" ? ["4s","8s","12s"] : videoMode === "pro" ? ["5s","10s"] : ["—"]).map((d) => {
-                              const active = videoDuration === d;
-                              return (
-                                <button
-                                  key={d}
-                                  type="button"
-                                  onClick={() => d !== "—" && setVideoDuration(d as typeof videoDuration)}
-                                  className={`flex-1 py-1.5 rounded-[10px] text-[12px] font-semibold transition-all ${
-                                    active ? "bg-white text-black shadow-sm" : "text-gray-500 hover:text-gray-700"
-                                  }`}
-                                >{d}</button>
-                              );
-                            })}
-                          </div>
-                        </motion.div>
-                      </AnimatePresence>
-
-                      {/* ── Качество — iOS-сегмент ── */}
-                      <AnimatePresence mode="wait">
-                        <motion.div
-                          key={`q-${videoMode}`}
-                          initial={{ opacity: 0, y: 4 }}
-                          animate={{ opacity: 1, y: 0 }}
-                          exit={{ opacity: 0, y: -4 }}
-                          transition={{ duration: 0.16 }}
-                        >
-                          <div className="flex bg-gray-100 rounded-xl p-0.5 gap-0.5">
-                            {(videoMode === "standard" ? ["480p","720p","1080p"] : videoMode === "pro" ? ["1080p"] : ["720p","1080p"]).map((q) => {
-                              const active = videoQuality === q;
-                              return (
-                                <button
-                                  key={q}
-                                  type="button"
-                                  onClick={() => setVideoQuality(q as typeof videoQuality)}
-                                  className={`flex-1 py-1.5 rounded-[10px] text-[12px] font-semibold transition-all whitespace-nowrap ${
-                                    active ? "bg-white text-black shadow-sm" : "text-gray-500 hover:text-gray-700"
-                                  }`}
-                                >{q}</button>
-                              );
-                            })}
-                          </div>
-                        </motion.div>
-                      </AnimatePresence>
-
-                      {/* ── Звук — компактный тоггл ── */}
-                      <div className="flex items-center justify-between">
-                        <span className="text-[11px] font-medium text-gray-400">Звук</span>
-                        <button
-                          type="button"
-                          onClick={() => setVideoSoundOn((v) => !v)}
-                          className={`relative h-[22px] w-[38px] rounded-full transition-colors duration-200 ${
-                            videoSoundOn ? "bg-emerald-400" : "bg-gray-200"
-                          }`}
-                        >
-                          <motion.span
-                            layout
-                            transition={{ type: "spring", stiffness: 500, damping: 30 }}
-                            className="absolute top-[3px] w-4 h-4 rounded-full bg-white shadow"
-                            style={{ left: videoSoundOn ? "calc(100% - 19px)" : "3px" }}
-                          />
-                        </button>
-                      </div>
-
-                      {/* ── Статичная камера (fixed_lens) — только для Стандарт ── */}
-                      {videoMode === "standard" && (
-                        <div className="flex items-center justify-between">
-                          <span className="text-[11px] font-medium text-gray-400">Статичная камера</span>
-                          <button
-                            type="button"
-                            onClick={() => setVideoFixedLens((v) => !v)}
-                            className={`relative h-[22px] w-[38px] rounded-full transition-colors duration-200 ${
-                              videoFixedLens ? "bg-emerald-400" : "bg-gray-200"
-                            }`}
-                          >
-                            <motion.span
-                              layout
-                              transition={{ type: "spring", stiffness: 500, damping: 30 }}
-                              className="absolute top-[3px] w-4 h-4 rounded-full bg-white shadow"
-                              style={{ left: videoFixedLens ? "calc(100% - 19px)" : "3px" }}
-                            />
-                          </button>
-                        </div>
-                      )}
-
-                    </div>
-                  </motion.div>
-                )}
-              </AnimatePresence>
-
-              {/* ── Кнопка-триггер ── */}
-              <motion.button
-                type="button"
-                whileHover={{ scale: 1.04 }}
-                whileTap={{ scale: 0.96 }}
-                onClick={() => setVideoParamsOpen((v) => !v)}
-                className="inline-flex items-center gap-2 px-4 h-9 rounded-full bg-black text-white text-[12px] font-semibold shadow-md hover:shadow-lg transition-shadow"
-              >
-                <span>Параметры</span>
-                <motion.span
-                  animate={{ rotate: videoParamsOpen ? 180 : 0 }}
-                  transition={{ type: "spring", stiffness: 400, damping: 25 }}
-                  className="inline-flex"
-                >
-                  <ChevronDown className="w-3.5 h-3.5" />
-                </motion.span>
-              </motion.button>
-            </div>
-          )}
-
-          {/* Зона 1: Input Area + референсы (бренд — над серым блоком текста; как во free и для «Для товара») */}
-          <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-2"
-            style={
-              generationMode === "for-product"
-                ? mediaMode === "video"
-                  ? { width: "52%" }
-                  : { width: "50%" }
-                : undefined
+          onDragOver={(e) => {
+            if (Array.from(e.dataTransfer.types).includes("Files")) {
+              e.preventDefault();
+              setIsDraggingFile(true);
             }
-          >
+          }}
+          onDragLeave={() => setIsDraggingFile(false)}
+          onDrop={(e) => {
+            setIsDraggingFile(false);
+            const imgs = Array.from(e.dataTransfer.files).filter((file) => file.type.startsWith("image/"));
+            if (imgs.length > 0) {
+              e.preventDefault();
+              addReferenceFiles(imgs);
+            }
+          }}
+          className={`relative flex w-full max-w-[860px] items-center rounded-[28px] border bg-[var(--hub-canvas)] p-3 shadow-[0_20px_50px_-30px_rgba(0,0,0,0.3)] transition-colors ${isDraggingFile ? "border-[#070907] bg-black/[0.03]" : "border-[var(--hub-border-strong)]"}`}
+        >
+          {/* Единая капсула: референсы и описание сверху, параметры и запуск снизу */}
+          <div className="flex min-w-0 flex-1 flex-col gap-2">
             {freeBrandHasReadyProfile && (
               <div
                 ref={freeBrandMenuRef}
@@ -3145,370 +3317,12 @@ export default function FreeGeneration() {
                 </div>
               </div>
             )}
-            {user?.id && !freeBrandHasReadyProfile && (
-              <p className="px-3 text-[10px] leading-snug text-neutral-400 md:text-[11px]">
-                Завершите настройку бренда в профиле — тогда здесь можно будет подставлять название, нишу, описание и стиль в промпт.
-              </p>
-            )}
-            <div
-              className="flex min-h-0 min-w-0 flex-1 flex-col gap-2 rounded-2xl bg-gray-100 p-3 ring-1 ring-black/[0.05]"
-              style={{
-                minHeight:
-                  generationMode === "for-product"
-                    ? mediaMode === "video"
-                      ? "110px"
-                      : "80px"
-                    : mediaMode === "video"
-                      ? "100px"
-                      : "80px",
-              }}
-            >
-              <textarea
-                value={slidePrompt}
-                onChange={(e) => {
-                  setSlidePrompt(e.target.value);
-                  const textarea = e.target;
-                  const maxHeight = 200;
+            
 
-                  // Сбрасываем высоту для пересчета
-                  textarea.style.height = "auto";
-                  const scrollHeight = textarea.scrollHeight;
-
-                  if (scrollHeight <= maxHeight) {
-                    textarea.style.height = `${scrollHeight}px`;
-                    textarea.style.overflowY = "hidden";
-                  } else {
-                    textarea.style.height = `${maxHeight}px`;
-                    textarea.style.overflowY = "auto";
-                  }
-                }}
-                placeholder={
-                  mediaMode === "video"
-                    ? "Опишите, какую анимацию вы хотите (например: товар мягко поворачивается, фон слегка оживает)..."
-                    : "Опишите, что должно быть на этом слайде (например: товар на кухонном столе)..."
-                }
-                className="w-full bg-transparent text-gray-900 placeholder:text-gray-400 text-base font-medium border-none outline-none resize-none"
-                rows={1}
-                style={{
-                  height: "48px",
-                  minHeight: "48px",
-                  maxHeight: "200px",
-                  paddingRight: referenceImages.length === 0 ? "60px" : "0px",
-                }}
-                ref={(textarea) => {
-                  if (textarea && !slidePrompt) {
-                    // Сбрасываем высоту когда поле пустое
-                    textarea.style.height = "48px";
-                  }
-                }}
-              />
-
-              {generationMode === "free" && (
-                <div
-                  className={`flex items-center gap-3 ${
-                    referenceImages.length > 0 ? "mt-2" : "mt-1"
-                  }`}
-                >
-                  {/* Model selector — только в видео-режиме, слева от референсов */}
-                  {mediaMode === "video" && (
-                    <div ref={videoMenuRef} className="relative flex-shrink-0">
-                      <motion.button
-                        type="button"
-                        whileHover={{ scale: 1.04 }}
-                        whileTap={{ scale: 0.96 }}
-                        onClick={() => setVideoModeOpen((v) => !v)}
-                        className="inline-flex items-center gap-2 pl-2.5 pr-2 py-1.5 rounded-full bg-[#18181A] text-white border border-white/[0.1] shadow-md transition-all hover:border-white/[0.18]"
-                      >
-                        <div className="w-1.5 h-1.5 rounded-full bg-[#4ADE80] flex-shrink-0 shadow-[0_0_6px_rgba(74,222,128,0.8)]" />
-                        <span className="text-[10px] font-bold uppercase tracking-widest">
-                          {{ standard: "Стандарт", pro: "Про", sync: "Синхрон" }[videoMode]}
-                        </span>
-                        <motion.span
-                          animate={{ rotate: videoModeOpen ? 180 : 0 }}
-                          transition={{ type: "spring", stiffness: 400, damping: 25 }}
-                          className="inline-flex"
-                        >
-                          <ChevronDown className="w-3 h-3 text-white/40" />
-                        </motion.span>
-                      </motion.button>
-                      <AnimatePresence>
-                        {videoModeOpen && (
-                          <motion.div
-                            key="model-panel"
-                            initial={{ opacity: 0, y: 10, scale: 0.96 }}
-                            animate={{ opacity: 1, y: 0, scale: 1 }}
-                            exit={{ opacity: 0, y: 10, scale: 0.96 }}
-                            transition={{ type: "spring", stiffness: 380, damping: 28 }}
-                            className="absolute bottom-full left-0 mb-2 w-[260px] rounded-2xl bg-[#111113] border border-white/[0.07] shadow-[0_24px_64px_rgba(0,0,0,0.6)] z-30 overflow-hidden"
-                          >
-                            <div className="p-3 space-y-2.5">
-
-                              {/* ── Соотношение сторон ── */}
-                              <AnimatePresence mode="wait">
-                                <motion.div
-                                  key={`ar-${videoMode}`}
-                                  initial={{ opacity: 0 }}
-                                  animate={{ opacity: 1 }}
-                                  exit={{ opacity: 0 }}
-                                  transition={{ duration: 0.18 }}
-                                  className="flex items-end gap-1.5 min-h-[34px]"
-                                >
-                                  {videoMode === "sync" ? (
-                                    <span className="text-[11px] text-white/35 font-medium self-center italic">Автоматически</span>
-                                  ) : (
-                                    ((): {val: string; w: number; h: number}[] => {
-                                      if (videoMode === "standard") return [
-                                        {val:"9:16",w:18,h:32},{val:"3:4",w:22,h:29},{val:"1:1",w:26,h:26},
-                                        {val:"4:3",w:29,h:22},{val:"16:9",w:32,h:18},{val:"21:9",w:38,h:16},
-                                      ];
-                                      return [{val:"9:16",w:18,h:32},{val:"1:1",w:26,h:26},{val:"16:9",w:32,h:18}];
-                                    })().map(({val, w, h}) => {
-                                      const active = videoAspect === val;
-                                      return (
-                                        <motion.button
-                                          key={val}
-                                          type="button"
-                                          whileHover={{ scale: 1.14, y: -1 }}
-                                          whileTap={{ scale: 0.9 }}
-                                          title={val}
-                                          onClick={() => setVideoAspect(val as typeof videoAspect)}
-                                          style={{ width: w, height: h, minWidth: w, minHeight: h }}
-                                          className={`rounded-[4px] flex-shrink-0 transition-all duration-200 ${
-                                            active
-                                              ? "bg-white shadow-[0_0_10px_rgba(74,222,128,0.35)]"
-                                              : "bg-white/[0.1] hover:bg-white/[0.2]"
-                                          }`}
-                                        />
-                                      );
-                                    })
-                                  )}
-                                </motion.div>
-                              </AnimatePresence>
-
-                              <div className="h-px bg-white/[0.07]" />
-
-                              {/* ── Продолжительность ── */}
-                              <AnimatePresence mode="wait">
-                                <motion.div
-                                  key={`dur-${videoMode}`}
-                                  initial={{ opacity: 0, y: 3 }}
-                                  animate={{ opacity: 1, y: 0 }}
-                                  exit={{ opacity: 0, y: -3 }}
-                                  transition={{ duration: 0.15 }}
-                                >
-                                  {videoMode === "sync" ? (
-                                    <div className="text-[11px] text-white/35 font-medium italic py-[7px]">Автоматически</div>
-                                  ) : (
-                                    <div className="flex bg-white/[0.06] rounded-[11px] p-[3px] gap-[2px]">
-                                      {(videoMode === "standard" ? ["4s","8s","12s"] : ["5s","10s"]).map((d) => {
-                                        const active = videoDuration === d;
-                                        return (
-                                          <motion.button
-                                            key={d}
-                                            type="button"
-                                            whileTap={{ scale: 0.93 }}
-                                            onClick={() => setVideoDuration(d as typeof videoDuration)}
-                                            className={`flex-1 py-[7px] rounded-[9px] text-[12px] font-bold transition-all duration-200 ${
-                                              active
-                                                ? "bg-white text-black shadow-md"
-                                                : "text-white/45 hover:text-white/80"
-                                            }`}
-                                          >{d}</motion.button>
-                                        );
-                                      })}
-                                    </div>
-                                  )}
-                                </motion.div>
-                              </AnimatePresence>
-
-                              {/* ── Качество ── */}
-                              <AnimatePresence mode="wait">
-                                <motion.div
-                                  key={`q-${videoMode}`}
-                                  initial={{ opacity: 0, y: 3 }}
-                                  animate={{ opacity: 1, y: 0 }}
-                                  exit={{ opacity: 0, y: -3 }}
-                                  transition={{ duration: 0.15 }}
-                                >
-                                  <div className="flex bg-white/[0.06] rounded-[11px] p-[3px] gap-[2px]">
-                                    {(videoMode === "standard" ? ["480p","720p","1080p"] : videoMode === "pro" ? ["1080p"] : ["720p","1080p"]).map((q) => {
-                                      const active = videoQuality === q;
-                                      return (
-                                        <motion.button
-                                          key={q}
-                                          type="button"
-                                          whileTap={{ scale: 0.93 }}
-                                          onClick={() => setVideoQuality(q as typeof videoQuality)}
-                                          className={`flex-1 py-[7px] rounded-[9px] text-[12px] font-bold transition-all duration-200 whitespace-nowrap ${
-                                            active
-                                              ? "bg-white text-black shadow-md"
-                                              : "text-white/45 hover:text-white/80"
-                                          }`}
-                                        >{q}</motion.button>
-                                      );
-                                    })}
-                                  </div>
-                                </motion.div>
-                              </AnimatePresence>
-
-                              {/* ── Звук ── */}
-                              <div className="flex items-center justify-between py-0.5">
-                                <span className="text-[11px] font-medium text-white/45">Звук</span>
-                                <button
-                                  type="button"
-                                  onClick={() => setVideoSoundOn((v) => !v)}
-                                  className={`relative h-[22px] w-[38px] rounded-full transition-colors duration-300 ${
-                                    videoSoundOn ? "bg-[#4ADE80]" : "bg-white/[0.12]"
-                                  }`}
-                                >
-                                  <motion.span
-                                    layout
-                                    transition={{ type: "spring", stiffness: 500, damping: 30 }}
-                                    className="absolute top-[3px] w-4 h-4 rounded-full bg-white shadow-sm"
-                                    style={{ left: videoSoundOn ? "calc(100% - 19px)" : "3px" }}
-                                  />
-                                </button>
-                              </div>
-
-                              {/* ── Motion Control: character_orientation ── */}
-                              {videoMode === "sync" && (
-                                <div className="py-0.5">
-                                  <div className="flex items-center justify-between">
-                                    <span className="text-[11px] font-medium text-white/45">Ориентация</span>
-                                  </div>
-                                  <div className="flex bg-white/[0.06] rounded-[11px] p-[3px] gap-[2px] mt-1">
-                                    {(["image", "video"] as const).map((v) => {
-                                      const active = syncCharacterOrientation === v;
-                                      const title =
-                                        v === "image"
-                                          ? "По фото: ориентация как на картинке (обычно короче)"
-                                          : "По видео: ориентация как на reference-видео (обычно дольше)";
-                                      return (
-                                        <motion.button
-                                          key={v}
-                                          type="button"
-                                          whileTap={{ scale: 0.93 }}
-                                          onClick={() => setSyncCharacterOrientation(v)}
-                                          title={title}
-                                          className={`flex-1 py-[7px] rounded-[9px] text-[12px] font-bold transition-all duration-200 ${
-                                            active
-                                              ? "bg-white text-black shadow-md"
-                                              : "text-white/45 hover:text-white/80"
-                                          }`}
-                                        >
-                                          {v === "image" ? "По фото" : "По видео"}
-                                        </motion.button>
-                                      );
-                                    })}
-                                  </div>
-                                  <div className="text-[10px] text-white/35 mt-1 px-1">
-                                    По фото = ориентация от картинки, по видео = от reference-видео.
-                                  </div>
-                                </div>
-                              )}
-
-                              {/* ── Статичная камера (fixed_lens) — только для Стандарт ── */}
-                              {videoMode === "standard" && (
-                                <div className="flex items-center justify-between py-0.5">
-                                  <span className="text-[11px] font-medium text-white/45">Статичная камера</span>
-                                  <button
-                                    type="button"
-                                    onClick={() => setVideoFixedLens((v) => !v)}
-                                    className={`relative h-[22px] w-[38px] rounded-full transition-colors duration-300 ${
-                                      videoFixedLens ? "bg-[#4ADE80]" : "bg-white/[0.12]"
-                                    }`}
-                                  >
-                                    <motion.span
-                                      layout
-                                      transition={{ type: "spring", stiffness: 500, damping: 30 }}
-                                      className="absolute top-[3px] w-4 h-4 rounded-full bg-white shadow-sm"
-                                      style={{ left: videoFixedLens ? "calc(100% - 19px)" : "3px" }}
-                                    />
-                                  </button>
-                                </div>
-                              )}
-
-                              <div className="h-px bg-white/[0.07]" />
-
-                              {/* ── Модель — сабменю ── */}
-                              <div>
-                                <motion.button
-                                  type="button"
-                                  whileTap={{ scale: 0.98 }}
-                                  onClick={() => setVideoModelSubmenuOpen((v) => !v)}
-                                  className="w-full flex items-center justify-between px-2 py-1.5 rounded-xl hover:bg-white/[0.05] transition-all group"
-                                >
-                                  <div className="flex items-center gap-2">
-                                    <div className="w-1.5 h-1.5 rounded-full bg-[#4ADE80] shadow-[0_0_6px_rgba(74,222,128,0.7)]" />
-                                    <span className="text-[13px] font-semibold text-white">
-                                      {{ standard: "Стандарт", pro: "Про", sync: "Синхрон" }[videoMode]}
-                                    </span>
-                                  </div>
-                                  <motion.span
-                                    animate={{ rotate: videoModelSubmenuOpen ? 180 : 0 }}
-                                    transition={{ type: "spring", stiffness: 400, damping: 25 }}
-                                    className="inline-flex"
-                                  >
-                                    <ChevronDown className="w-3.5 h-3.5 text-white/30 group-hover:text-white/60 transition-colors" />
-                                  </motion.span>
-                                </motion.button>
-                                <AnimatePresence>
-                                  {videoModelSubmenuOpen && (
-                                    <motion.div
-                                      initial={{ opacity: 0, height: 0 }}
-                                      animate={{ opacity: 1, height: "auto" }}
-                                      exit={{ opacity: 0, height: 0 }}
-                                      transition={{ duration: 0.18, ease: "easeOut" }}
-                                      className="overflow-hidden"
-                                    >
-                                      <div className="pt-1.5 space-y-[3px]">
-                                        {[
-                                          { id: "standard", label: "Стандарт" },
-                                          { id: "pro",      label: "Про" },
-                                          { id: "sync",     label: "Синхрон" },
-                                        ].map((m) => {
-                                          const active = videoMode === m.id;
-                                          return (
-                                            <motion.button
-                                              key={m.id}
-                                              type="button"
-                                              whileHover={{ x: 2 }}
-                                              whileTap={{ scale: 0.97 }}
-                                              onClick={() => {
-                                                setVideoMode(m.id as typeof videoMode);
-                                                setVideoModelSubmenuOpen(false);
-                                                if (m.id === "standard") { setVideoDuration("4s"); setVideoQuality("720p"); setVideoAspect("9:16"); }
-                                                else if (m.id === "pro")  { setVideoDuration("5s"); setVideoQuality("1080p"); setVideoAspect("9:16"); }
-                                                else { setVideoDuration(null); setVideoQuality("1080p"); }
-                                              }}
-                                              className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-[12px] font-semibold transition-all duration-200 ${
-                                                active
-                                                  ? "bg-white text-black"
-                                                  : "text-white/45 hover:text-white hover:bg-white/[0.06]"
-                                              }`}
-                                            >
-                                              <span>{m.label}</span>
-                                              {active && (
-                                                <div className="w-2 h-2 rounded-full bg-[#4ADE80] shadow-[0_0_6px_rgba(74,222,128,0.8)] flex-shrink-0" />
-                                              )}
-                                            </motion.button>
-                                          );
-                                        })}
-                                      </div>
-                                    </motion.div>
-                                  )}
-                                </AnimatePresence>
-                              </div>
-
-                            </div>
-                          </motion.div>
-                        )}
-                      </AnimatePresence>
-                    </div>
-                  )}
-
+            {(referenceImages.length > 0 || (mediaMode === "video" && videoMode === "sync")) && (
+              <div className="flex flex-wrap items-center gap-2 px-1 pt-1">
                   {/* Sync / Motion Control: reference video (tile слева рядом с фоткой) */}
-                  {generationMode === "free" && mediaMode === "video" && videoMode === "sync" && (
+                  {mediaMode === "video" && videoMode === "sync" && (
                     <>
                       {motionControlVideoPreviewUrl ? (
                         <div className="relative group flex-shrink-0 w-24 h-16">
@@ -3576,7 +3390,7 @@ export default function FreeGeneration() {
                           </div>
                         </div>
                       ) : (
-                        <label className="inline-flex items-center justify-center w-24 h-16 rounded-2xl border-2 border-dashed border-gray-400 bg-gray-50 text-gray-600 cursor-pointer hover:border-[#1F4E3D] hover:bg-gray-100 hover:text-[#1F4E3D] transition-all">
+                        <label className="inline-flex items-center justify-center w-24 h-16 rounded-2xl border-2 border-dashed border-gray-400 bg-gray-50 text-gray-600 cursor-pointer hover:border-[#070907] hover:bg-gray-100 hover:text-[#070907] transition-all">
                           <Video className="w-5 h-5" />
                           <input
                             type="file"
@@ -3588,6 +3402,7 @@ export default function FreeGeneration() {
                       )}
                     </>
                   )}
+
 
                   <div className="flex items-center gap-2 flex-1 min-w-0" suppressHydrationWarning>
                     {referenceImages.map((img, index) => {
@@ -3641,246 +3456,544 @@ export default function FreeGeneration() {
                     })}
                   </div>
 
-                  <div className="flex items-center gap-2 flex-shrink-0">
-                    <label className="inline-flex items-center justify-center w-12 h-12 rounded-xl border-2 border-dashed border-gray-400 bg-gray-50 text-gray-600 text-2xl font-medium cursor-pointer hover:border-[#1F4E3D] hover:bg-gray-100 hover:text-[#1F4E3D] transition-all">
-                      <span className="flex items-center justify-center w-full h-full leading-none">+</span>
-                      <input
-                        type="file"
-                        accept="image/*"
-                        multiple
-                        onChange={handleReferenceImagesUpload}
-                        className="hidden"
-                      />
-                    </label>
-                  </div>
-                </div>
-              )}
-            </div>
-          </div>
-          
-          {/* Разделитель - только в режиме "Для товара" */}
-          {generationMode === "for-product" && (
-            <div className="w-[1px] bg-gray-200 h-10" />
-          )}
-          
-          {/* Зона 2: Settings / Aspect ratio / Generate */}
-          <motion.div
-            layout
-            transition={{ type: "spring", stiffness: 260, damping: 26 }}
-            className={`flex items-center gap-3 ${
-              generationMode === "for-product" && mediaMode === "photo" ? "flex-1" : "flex-shrink-0"
-            }`}
-            style={{ width: generationMode === "for-product" && mediaMode === "photo" ? "50%" : "auto" }}
-          >
-            <AnimatePresence initial={false}>
-              {/* Сценарии отображаем только для режима "Для товара" */}
-              {generationMode === "for-product" && mediaMode === "photo" && (
-                <motion.div
-                  key="scenarios"
-                  initial={{ opacity: 0, y: 10, height: 0 }}
-                  animate={{ opacity: 1, y: 0, height: "auto" }}
-                  exit={{ opacity: 0, y: 10, height: 0 }}
-                  transition={{ duration: 0.18, ease: "easeOut" }}
-                  className="grid grid-cols-2 gap-2 flex-1"
-                >
-                  {[
-                    { id: "studio", name: "Студийный подиум", icon: Box },
-                    { id: "lifestyle", name: "Жилое пространство", icon: Home },
-                    { id: "macro", name: "Макро-деталь", icon: ZoomIn },
-                    { id: "with-person", name: "С человеком", icon: Hand },
-                  ].map((scenario) => {
-                    const Icon = scenario.icon;
-                    const isSelected = selectedScenario === scenario.id;
-                    return (
-                      <motion.button
-                        key={scenario.id}
-                        whileHover={{ scale: 1.05 }}
-                        whileTap={{ scale: 0.95 }}
-                        onClick={() => {
-                          setSelectedScenario(
-                            selectedScenario === scenario.id ? null : scenario.id
-                          );
-                        }}
-                        className={`p-2 rounded-lg flex flex-col items-center justify-center gap-1 transition-all ${
-                          isSelected
-                            ? "bg-black text-white shadow-md"
-                            : "bg-gray-50 text-gray-700 hover:bg-gray-100"
-                        }`}
-                        title={scenario.name}
-                      >
-                        <Icon className="w-4 h-4" />
-                        <span className="text-xs font-semibold text-center leading-tight">
-                          {scenario.name}
-                        </span>
-                      </motion.button>
-                    );
-                  })}
-                </motion.div>
-              )}
-            </AnimatePresence>
 
-            {/* Переключатель формата / Видео-настройки */}
-            {mediaMode === "photo" ? (
-              <motion.div
-                key="aspect-ratio"
-                layout
-                transition={{ type: "spring", stiffness: 260, damping: 26 }}
-                className="grid grid-cols-2 gap-2 flex-shrink-0 place-items-center"
-                style={{ width: generationMode === "free" ? "140px" : "120px" }}
-              >
-                {[
-                  { value: "9:16", label: "9:16", width: 32, height: 56 },
-                  { value: "3:4",  label: "3:4",  width: 42, height: 56 },
-                  { value: "1:1",  label: "1:1",  width: 56, height: 56 },
-                  { value: "4:3",  label: "4:3",  width: 56, height: 42 },
-                ].map((format) => (
-                  <div key={format.value} className="flex items-center justify-center w-full h-full" style={{ minHeight: "60px" }}>
-                    <button
-                      onClick={() => setSlideAspectRatio(format.value as "3:4" | "4:3" | "9:16" | "1:1")}
-                      className="rounded-lg text-xs font-bold transition-all flex items-center justify-center flex-shrink-0 border-2"
-                      style={{
-                        width: `${format.width}px`, height: `${format.height}px`,
-                        minWidth: `${format.width}px`, minHeight: `${format.height}px`,
-                        maxWidth: `${format.width}px`, maxHeight: `${format.height}px`,
-                        backgroundColor: slideAspectRatio === format.value ? "#000000" : "#F3F4F6",
-                        color: slideAspectRatio === format.value ? "#FFFFFF" : "#4B5563",
-                        borderColor: slideAspectRatio === format.value ? "#000000" : "#D1D5DB",
-                      }}
-                    >{format.label}</button>
-                  </div>
-                ))}
-              </motion.div>
-            ) : null}
-
-            {generationMode === "for-product" && mediaMode === "video" && (
-              <motion.div
-                key="for-product-video-settings"
-                initial={{ opacity: 0, y: 6 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: 6 }}
-                transition={{ duration: 0.18 }}
-                className="flex items-center gap-4"
-              >
-                {/* ── Длительность: единый контейнер + плавающий активный pill ── */}
-                <div className="flex flex-col items-center gap-1">
-                  <span className="text-[9px] font-medium uppercase tracking-[0.16em] text-gray-400/80">
-                    Длительность
-                  </span>
-                  {(() => {
-                    const selectedDuration: "5s" | "10s" = videoDuration === "10s" ? "10s" : "5s";
-                    return (
-                      <div className="relative w-[62px] h-[80px] rounded-[14px] bg-[#DDE1E8] p-[4px] flex flex-col gap-[3px]">
-                        <motion.div
-                          layout
-                          transition={{ type: "spring", stiffness: 420, damping: 32 }}
-                          className="absolute left-[4px] w-[54px] h-[34px] rounded-[10px] bg-black shadow-[0_3px_8px_rgba(0,0,0,0.28)]"
-                          style={{ top: selectedDuration === "5s" ? 4 : 41 }}
-                        />
-                        {(["5s", "10s"] as const).map((d) => {
-                          const active = selectedDuration === d;
-                          return (
-                            <motion.button
-                              key={d}
-                              type="button"
-                              whileTap={{ scale: 0.96 }}
-                              onClick={() => setVideoDuration(d)}
-                              className={`relative z-10 w-full h-[34px] rounded-[10px] flex items-center justify-center text-[13px] leading-none font-bold transition-colors ${
-                                active ? "text-white" : "text-gray-600"
-                              }`}
-                            >
-                              {d}
-                            </motion.button>
-                          );
-                        })}
-                      </div>
-                    );
-                  })()}
-                </div>
-
-                {/* разделитель */}
-                <div className="w-px self-stretch bg-gray-200 mx-0.5" />
-
-                {/* ── Инфографика + Камера ── */}
-                <div className="flex flex-col gap-[8px] min-w-[172px]">
-                  {/* Инфографика */}
-                  <div className="flex flex-col gap-[3px]">
-                    <span className="text-[9px] font-medium uppercase tracking-[0.16em] text-gray-400/80">
-                      Инфографика
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setVideoInfographicsOn((v) => !v)}
-                      className={`h-[38px] w-full rounded-[12px] px-3 flex items-center justify-between text-[13px] font-semibold transition-all border ${
-                        videoInfographicsOn
-                          ? "bg-black text-white border-black shadow-[0_4px_12px_rgba(0,0,0,0.28)]"
-                          : "bg-[#F1F3F6] text-gray-700 border-gray-300 hover:bg-[#E9EDF2]"
-                      }`}
-                    >
-                      <span className="inline-flex items-center gap-1.5">
-                        <Layers className="w-3 h-3 opacity-80" />
-                        Сохранить
-                      </span>
-                      {/* тумблер */}
-                      <span
-                        className={`relative inline-flex h-[14px] w-[26px] rounded-full transition-colors flex-shrink-0 ${
-                          videoInfographicsOn ? "bg-[#555]" : "bg-gray-300"
-                        }`}
-                      >
-                        <span
-                          className={`absolute top-[2px] h-[10px] w-[10px] rounded-full bg-white shadow-sm transition-all duration-200 ${
-                            videoInfographicsOn ? "left-[14px]" : "left-[2px]"
-                          }`}
-                        />
-                      </span>
-                    </button>
-                  </div>
-
-                  {/* Камера */}
-                  <div className="flex flex-col gap-[3px]">
-                    <span className="text-[9px] font-medium uppercase tracking-[0.16em] text-gray-400/80">
-                      Камера
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setVideoStaticCameraOn((v) => !v)}
-                      className={`h-[38px] w-full rounded-[12px] px-3 flex items-center justify-between text-[13px] font-semibold transition-all border ${
-                        videoStaticCameraOn
-                          ? "bg-black text-white border-black shadow-[0_4px_12px_rgba(0,0,0,0.28)]"
-                          : "bg-[#F1F3F6] text-gray-700 border-gray-300 hover:bg-[#E9EDF2]"
-                      }`}
-                    >
-                      <span className="inline-flex items-center gap-1.5">
-                        <Video className="w-3 h-3 opacity-80" />
-                        Статичная
-                      </span>
-                      {/* тумблер */}
-                      <span
-                        className={`relative inline-flex h-[14px] w-[26px] rounded-full transition-colors flex-shrink-0 ${
-                          videoStaticCameraOn ? "bg-[#555]" : "bg-gray-300"
-                        }`}
-                      >
-                        <span
-                          className={`absolute top-[2px] h-[10px] w-[10px] rounded-full bg-white shadow-sm transition-all duration-200 ${
-                            videoStaticCameraOn ? "left-[14px]" : "left-[2px]"
-                          }`}
-                        />
-                      </span>
-                    </button>
-                  </div>
-                </div>
-              </motion.div>
+              </div>
             )}
+
+              {isListening ? (
+                <div className="mx-2 mb-1 mt-1 flex items-center gap-2.5 text-[13.5px] font-medium text-[var(--hub-text-muted)]" role="status">
+                  <span className="flex h-4 items-end gap-[3px]" aria-hidden>
+                    {[0, 1, 2, 3, 4].map((i) => (
+                      <motion.span
+                        key={i}
+                        className="w-[3px] rounded-full bg-[#070907]"
+                        animate={{ height: [4, 15, 6, 12, 4] }}
+                        transition={{ duration: 0.9, repeat: Infinity, delay: i * 0.12, ease: "easeInOut" }}
+                      />
+                    ))}
+                  </span>
+                  Слушаю. Говорите, текст появится в поле
+                </div>
+              ) : null}
+              <textarea
+                value={slidePrompt}
+                onChange={(e) => {
+                  setSlidePrompt(e.target.value);
+                  const textarea = e.target;
+                  const maxHeight = 200;
+
+                  // Сбрасываем высоту для пересчета
+                  textarea.style.height = "auto";
+                  const scrollHeight = textarea.scrollHeight;
+
+                  if (scrollHeight <= maxHeight) {
+                    textarea.style.height = `${scrollHeight}px`;
+                    textarea.style.overflowY = "hidden";
+                  } else {
+                    textarea.style.height = `${maxHeight}px`;
+                    textarea.style.overflowY = "auto";
+                  }
+                }}
+                placeholder={
+                  mediaMode === "video"
+                    ? "Опишите, какую анимацию вы хотите (например: товар мягко поворачивается, фон слегка оживает)..."
+                    : "Опишите, что хотите создать: сцену, настроение, стиль..."
+                }
+                className="w-full bg-transparent px-2 pt-1 text-gray-900 placeholder:text-gray-400 text-[17px] leading-snug font-medium border-none outline-none resize-none"
+                rows={1}
+                style={{
+                  height: "48px",
+                  minHeight: "48px",
+                  maxHeight: "200px",
+                  paddingRight: "0px",
+                }}
+                ref={(textarea) => {
+                  if (!textarea) return;
+                  if (!slidePrompt) {
+                    textarea.style.height = "48px";
+                    textarea.style.overflowY = "hidden";
+                    return;
+                  }
+                  textarea.style.height = "auto";
+                  const h = Math.min(Math.max(textarea.scrollHeight, 48), 200);
+                  textarea.style.height = `${h}px`;
+                  textarea.style.overflowY = textarea.scrollHeight > 200 ? "auto" : "hidden";
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                    e.preventDefault();
+                    if (slidePrompt.trim()) generateBtnRef.current?.click();
+                  }
+                }}
+                onPaste={(e) => {
+                  const imgs = Array.from(e.clipboardData?.files ?? []).filter((file) => file.type.startsWith("image/"));
+                  if (imgs.length > 0) {
+                    e.preventDefault();
+                    addReferenceFiles(imgs);
+                  }
+                }}
+              />
+
+            <div className="flex flex-wrap items-center gap-2 px-1 pb-0.5">
+              <label
+                className="inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full border border-[var(--hub-border-strong)] text-[var(--hub-text-muted)] transition-colors hover:border-[#070907] hover:text-[var(--hub-text)]"
+                title="Добавить референс: фото, на которое нужно ориентироваться"
+                aria-label="Добавить референс"
+              >
+                <Plus className="h-[18px] w-[18px]" strokeWidth={2} />
+                <input type="file" accept="image/*" multiple onChange={handleReferenceImagesUpload} className="hidden" />
+              </label>
+
+                  {/* Model selector — только в видео-режиме, слева от референсов */}
+                  {mediaMode === "video" && (
+                    <div ref={videoMenuRef} className="relative flex-shrink-0">
+                      <motion.button
+                        type="button"
+                        whileHover={{ scale: 1.04 }}
+                        whileTap={{ scale: 0.96 }}
+                        onClick={() => setVideoModeOpen((v) => !v)}
+                        className="inline-flex items-center gap-2 pl-2.5 pr-2 py-1.5 rounded-full bg-transparent text-[var(--hub-text)] border border-[var(--hub-border-strong)] transition-all hover:border-[#070907]"
+                      >
+                        <div className="w-1.5 h-1.5 rounded-full bg-[#4ADE80] flex-shrink-0 shadow-[0_0_6px_rgba(74,222,128,0.8)]" />
+                        <span className="text-[10px] font-bold uppercase tracking-widest">
+                          {{ standard: "Стандарт", pro: "Про", sync: "Синхрон" }[videoMode]}
+                        </span>
+                        <motion.span
+                          animate={{ rotate: videoModeOpen ? 180 : 0 }}
+                          transition={{ type: "spring", stiffness: 400, damping: 25 }}
+                          className="inline-flex"
+                        >
+                          <ChevronDown className="w-3 h-3 text-[var(--hub-text-subtle)]" />
+                        </motion.span>
+                      </motion.button>
+                      <AnimatePresence>
+                        {videoModeOpen && (
+                          <motion.div
+                            key="model-panel"
+                            initial={{ opacity: 0, y: 10, scale: 0.96 }}
+                            animate={{ opacity: 1, y: 0, scale: 1 }}
+                            exit={{ opacity: 0, y: 10, scale: 0.96 }}
+                            transition={{ type: "spring", stiffness: 380, damping: 28 }}
+                            className="absolute bottom-full left-0 mb-2 w-[260px] rounded-2xl bg-white border border-[var(--hub-border-strong)] shadow-[0_24px_64px_-24px_rgba(0,0,0,0.35)] z-30 overflow-hidden"
+                          >
+                            <div className="p-3 space-y-2.5">
+
+                              {/* ── Соотношение сторон ── */}
+                              <AnimatePresence mode="wait">
+                                <motion.div
+                                  key={`ar-${videoMode}`}
+                                  initial={{ opacity: 0 }}
+                                  animate={{ opacity: 1 }}
+                                  exit={{ opacity: 0 }}
+                                  transition={{ duration: 0.18 }}
+                                  className="flex items-end gap-1.5 min-h-[34px]"
+                                >
+                                  {videoMode === "sync" ? (
+                                    <span className="text-[11px] text-gray-400 font-medium self-center italic">Автоматически</span>
+                                  ) : (
+                                    ((): {val: string; w: number; h: number}[] => {
+                                      if (videoMode === "standard") return [
+                                        {val:"9:16",w:18,h:32},{val:"3:4",w:22,h:29},{val:"1:1",w:26,h:26},
+                                        {val:"4:3",w:29,h:22},{val:"16:9",w:32,h:18},{val:"21:9",w:38,h:16},
+                                      ];
+                                      return [{val:"9:16",w:18,h:32},{val:"1:1",w:26,h:26},{val:"16:9",w:32,h:18}];
+                                    })().map(({val, w, h}) => {
+                                      const active = videoAspect === val;
+                                      return (
+                                        <motion.button
+                                          key={val}
+                                          type="button"
+                                          whileHover={{ scale: 1.14, y: -1 }}
+                                          whileTap={{ scale: 0.9 }}
+                                          title={val}
+                                          onClick={() => setVideoAspect(val as typeof videoAspect)}
+                                          style={{ width: w, height: h, minWidth: w, minHeight: h }}
+                                          className={`rounded-[4px] flex-shrink-0 transition-all duration-200 ${
+                                            active
+                                              ? "bg-[#070907]"
+                                              : "bg-black/[0.12] hover:bg-black/[0.22]"
+                                          }`}
+                                        />
+                                      );
+                                    })
+                                  )}
+                                </motion.div>
+                              </AnimatePresence>
+
+                              <div className="h-px bg-black/[0.08]" />
+
+                              {/* ── Продолжительность ── */}
+                              <AnimatePresence mode="wait">
+                                <motion.div
+                                  key={`dur-${videoMode}`}
+                                  initial={{ opacity: 0, y: 3 }}
+                                  animate={{ opacity: 1, y: 0 }}
+                                  exit={{ opacity: 0, y: -3 }}
+                                  transition={{ duration: 0.15 }}
+                                >
+                                  {videoMode === "sync" ? (
+                                    <div className="text-[11px] text-gray-400 font-medium italic py-[7px]">Автоматически</div>
+                                  ) : (
+                                    <div className="flex bg-black/[0.05] rounded-[11px] p-[3px] gap-[2px]">
+                                      {(videoMode === "standard" ? ["4s","8s","12s"] : ["5s","10s"]).map((d) => {
+                                        const active = videoDuration === d;
+                                        return (
+                                          <motion.button
+                                            key={d}
+                                            type="button"
+                                            whileTap={{ scale: 0.93 }}
+                                            onClick={() => setVideoDuration(d as typeof videoDuration)}
+                                            className={`flex-1 py-[7px] rounded-[9px] text-[12px] font-bold transition-all duration-200 ${
+                                              active
+                                                ? "bg-white text-black shadow-sm ring-1 ring-black/10"
+                                                : "text-gray-500 hover:text-gray-900"
+                                            }`}
+                                          >{d}</motion.button>
+                                        );
+                                      })}
+                                    </div>
+                                  )}
+                                </motion.div>
+                              </AnimatePresence>
+
+                              {/* ── Качество ── */}
+                              <AnimatePresence mode="wait">
+                                <motion.div
+                                  key={`q-${videoMode}`}
+                                  initial={{ opacity: 0, y: 3 }}
+                                  animate={{ opacity: 1, y: 0 }}
+                                  exit={{ opacity: 0, y: -3 }}
+                                  transition={{ duration: 0.15 }}
+                                >
+                                  <div className="flex bg-black/[0.05] rounded-[11px] p-[3px] gap-[2px]">
+                                    {(videoMode === "standard" ? ["480p","720p","1080p"] : videoMode === "pro" ? ["1080p"] : ["720p","1080p"]).map((q) => {
+                                      const active = videoQuality === q;
+                                      return (
+                                        <motion.button
+                                          key={q}
+                                          type="button"
+                                          whileTap={{ scale: 0.93 }}
+                                          onClick={() => setVideoQuality(q as typeof videoQuality)}
+                                          className={`flex-1 py-[7px] rounded-[9px] text-[12px] font-bold transition-all duration-200 whitespace-nowrap ${
+                                            active
+                                              ? "bg-white text-black shadow-sm ring-1 ring-black/10"
+                                              : "text-gray-500 hover:text-gray-900"
+                                          }`}
+                                        >{q}</motion.button>
+                                      );
+                                    })}
+                                  </div>
+                                </motion.div>
+                              </AnimatePresence>
+
+                              {/* ── Звук ── */}
+                              <div className="flex items-center justify-between py-0.5">
+                                <span className="text-[11px] font-medium text-gray-500">Звук</span>
+                                <button
+                                  type="button"
+                                  onClick={() => setVideoSoundOn((v) => !v)}
+                                  className={`relative h-[22px] w-[38px] rounded-full transition-colors duration-300 ${
+                                    videoSoundOn ? "bg-[#070907]" : "bg-black/[0.18]"
+                                  }`}
+                                >
+                                  <motion.span
+                                    layout
+                                    transition={{ type: "spring", stiffness: 500, damping: 30 }}
+                                    className="absolute top-[3px] w-4 h-4 rounded-full bg-white shadow-sm"
+                                    style={{ left: videoSoundOn ? "calc(100% - 19px)" : "3px" }}
+                                  />
+                                </button>
+                              </div>
+
+                              {/* ── Motion Control: character_orientation ── */}
+                              {videoMode === "sync" && (
+                                <div className="py-0.5">
+                                  <div className="flex items-center justify-between">
+                                    <span className="text-[11px] font-medium text-gray-500">Ориентация</span>
+                                  </div>
+                                  <div className="flex bg-black/[0.05] rounded-[11px] p-[3px] gap-[2px] mt-1">
+                                    {(["image", "video"] as const).map((v) => {
+                                      const active = syncCharacterOrientation === v;
+                                      const title =
+                                        v === "image"
+                                          ? "По фото: ориентация как на картинке (обычно короче)"
+                                          : "По видео: ориентация как на reference-видео (обычно дольше)";
+                                      return (
+                                        <motion.button
+                                          key={v}
+                                          type="button"
+                                          whileTap={{ scale: 0.93 }}
+                                          onClick={() => setSyncCharacterOrientation(v)}
+                                          title={title}
+                                          className={`flex-1 py-[7px] rounded-[9px] text-[12px] font-bold transition-all duration-200 ${
+                                            active
+                                              ? "bg-white text-black shadow-sm ring-1 ring-black/10"
+                                              : "text-gray-500 hover:text-gray-900"
+                                          }`}
+                                        >
+                                          {v === "image" ? "По фото" : "По видео"}
+                                        </motion.button>
+                                      );
+                                    })}
+                                  </div>
+                                  <div className="text-[10px] text-gray-400 mt-1 px-1">
+                                    По фото = ориентация от картинки, по видео = от reference-видео.
+                                  </div>
+                                </div>
+                              )}
+
+                              {/* ── Статичная камера (fixed_lens) — только для Стандарт ── */}
+                              {videoMode === "standard" && (
+                                <div className="flex items-center justify-between py-0.5">
+                                  <span className="text-[11px] font-medium text-gray-500">Статичная камера</span>
+                                  <button
+                                    type="button"
+                                    onClick={() => setVideoFixedLens((v) => !v)}
+                                    className={`relative h-[22px] w-[38px] rounded-full transition-colors duration-300 ${
+                                      videoFixedLens ? "bg-[#070907]" : "bg-black/[0.18]"
+                                    }`}
+                                  >
+                                    <motion.span
+                                      layout
+                                      transition={{ type: "spring", stiffness: 500, damping: 30 }}
+                                      className="absolute top-[3px] w-4 h-4 rounded-full bg-white shadow-sm"
+                                      style={{ left: videoFixedLens ? "calc(100% - 19px)" : "3px" }}
+                                    />
+                                  </button>
+                                </div>
+                              )}
+
+                              <div className="h-px bg-black/[0.08]" />
+
+                              {/* ── Модель — сабменю ── */}
+                              <div>
+                                <motion.button
+                                  type="button"
+                                  whileTap={{ scale: 0.98 }}
+                                  onClick={() => setVideoModelSubmenuOpen((v) => !v)}
+                                  className="w-full flex items-center justify-between px-2 py-1.5 rounded-xl hover:bg-black/[0.05] transition-all group"
+                                >
+                                  <div className="flex items-center gap-2">
+                                    <div className="w-1.5 h-1.5 rounded-full bg-[#070907] shadow-[0_0_6px_rgba(74,222,128,0.7)]" />
+                                    <span className="text-[13px] font-semibold text-[var(--hub-text)]">
+                                      {{ standard: "Стандарт", pro: "Про", sync: "Синхрон" }[videoMode]}
+                                    </span>
+                                  </div>
+                                  <motion.span
+                                    animate={{ rotate: videoModelSubmenuOpen ? 180 : 0 }}
+                                    transition={{ type: "spring", stiffness: 400, damping: 25 }}
+                                    className="inline-flex"
+                                  >
+                                    <ChevronDown className="w-3.5 h-3.5 text-gray-400 group-hover:text-gray-700 transition-colors" />
+                                  </motion.span>
+                                </motion.button>
+                                <AnimatePresence>
+                                  {videoModelSubmenuOpen && (
+                                    <motion.div
+                                      initial={{ opacity: 0, height: 0 }}
+                                      animate={{ opacity: 1, height: "auto" }}
+                                      exit={{ opacity: 0, height: 0 }}
+                                      transition={{ duration: 0.18, ease: "easeOut" }}
+                                      className="overflow-hidden"
+                                    >
+                                      <div className="pt-1.5 space-y-[3px]">
+                                        {[
+                                          { id: "standard", label: "Стандарт" },
+                                          { id: "pro",      label: "Про" },
+                                          { id: "sync",     label: "Синхрон" },
+                                        ].map((m) => {
+                                          const active = videoMode === m.id;
+                                          return (
+                                            <motion.button
+                                              key={m.id}
+                                              type="button"
+                                              whileHover={{ x: 2 }}
+                                              whileTap={{ scale: 0.97 }}
+                                              onClick={() => {
+                                                setVideoMode(m.id as typeof videoMode);
+                                                setVideoModelSubmenuOpen(false);
+                                                if (m.id === "standard") { setVideoDuration("4s"); setVideoQuality("720p"); setVideoAspect("9:16"); }
+                                                else if (m.id === "pro")  { setVideoDuration("5s"); setVideoQuality("1080p"); setVideoAspect("9:16"); }
+                                                else { setVideoDuration(null); setVideoQuality("1080p"); }
+                                              }}
+                                              className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-[12px] font-semibold transition-all duration-200 ${
+                                                active
+                                                  ? "bg-white text-black ring-1 ring-black/10"
+                                                  : "text-gray-500 hover:text-white hover:bg-black/[0.05]"
+                                              }`}
+                                            >
+                                              <span>{m.label}</span>
+                                              {active && (
+                                                <div className="w-2 h-2 rounded-full bg-[#070907] shadow-[0_0_6px_rgba(74,222,128,0.8)] flex-shrink-0" />
+                                              )}
+                                            </motion.button>
+                                          );
+                                        })}
+                                      </div>
+                                    </motion.div>
+                                  )}
+                                </AnimatePresence>
+                              </div>
+
+                            </div>
+                          </motion.div>
+                        )}
+                      </AnimatePresence>
+                    </div>
+                  )}
+
+
+
+              {/* Формат кадра */}
+              {mediaMode === "photo" ? (
+                <div className="relative">
+                  <button
+                    type="button"
+                    onClick={() => setPhotoAspectOpen((v) => !v)}
+                    aria-haspopup="listbox"
+                    aria-expanded={photoAspectOpen}
+                    className="inline-flex h-9 items-center gap-2 rounded-full border border-[var(--hub-border-strong)] px-3.5 text-[14px] font-semibold text-[var(--hub-text)] outline-none transition-colors hover:border-[#070907]"
+                  >
+                    <span
+                      className="inline-block rounded-[3px] border-[1.6px] border-current"
+                      style={{ width: slideAspectRatio === "4:3" ? 18 : slideAspectRatio === "1:1" ? 15 : slideAspectRatio === "3:4" ? 13 : 10, height: slideAspectRatio === "4:3" ? 13 : slideAspectRatio === "9:16" ? 18 : slideAspectRatio === "1:1" ? 15 : 17 }}
+                      aria-hidden
+                    />
+                    {slideAspectRatio}
+                    <ChevronDown className="h-3.5 w-3.5 text-[var(--hub-text-subtle)]" />
+                  </button>
+                  <AnimatePresence>
+                    {photoAspectOpen ? (
+                      <>
+                        <button type="button" aria-label="Закрыть" onClick={() => setPhotoAspectOpen(false)} className="fixed inset-0 z-40 cursor-default" />
+                        <motion.div
+                          initial={{ opacity: 0, y: 8, scale: 0.97 }}
+                          animate={{ opacity: 1, y: 0, scale: 1 }}
+                          exit={{ opacity: 0, y: 8, scale: 0.97 }}
+                          transition={{ duration: 0.16 }}
+                          className="absolute bottom-full left-0 z-50 mb-2 w-[272px] rounded-[22px] border border-[var(--hub-border-strong)] bg-white p-3 shadow-[0_24px_60px_-24px_rgba(0,0,0,0.35)]"
+                          role="listbox"
+                          aria-label="Формат кадра"
+                        >
+                          <p className="mb-2.5 px-1 text-[12.5px] font-medium text-[var(--hub-text-subtle)]">Формат кадра</p>
+                          <div className="grid grid-cols-4 gap-2">
+                            {(
+                              [
+                                { v: "9:16", w: 14, h: 25, name: "Сторис" },
+                                { v: "3:4", w: 18, h: 24, name: "Карточка" },
+                                { v: "1:1", w: 22, h: 22, name: "Квадрат" },
+                                { v: "4:3", w: 26, h: 20, name: "Альбом" },
+                              ] as const
+                            ).map((o) => {
+                              const on = slideAspectRatio === o.v;
+                              return (
+                                <button
+                                  key={o.v}
+                                  type="button"
+                                  role="option"
+                                  aria-selected={on}
+                                  title={o.name}
+                                  onClick={() => {
+                                    setSlideAspectRatio(o.v);
+                                    setPhotoAspectOpen(false);
+                                  }}
+                                  className={`flex h-[68px] flex-col items-center justify-center gap-1.5 rounded-[14px] border outline-none transition-colors ${
+                                    on ? "border-[#070907] bg-black/[0.05] text-[var(--hub-text)]" : "border-[var(--hub-border-card)] text-[var(--hub-text-muted)] hover:border-[#070907]/50"
+                                  }`}
+                                >
+                                  <span className="rounded-[3px] border-[1.6px] border-current" style={{ width: o.w, height: o.h }} aria-hidden />
+                                  <span className="text-[12.5px] font-semibold leading-none">{o.v}</span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </motion.div>
+                      </>
+                    ) : null}
+                  </AnimatePresence>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setVideoModeOpen(true)}
+                  className="inline-flex h-9 items-center gap-2 rounded-full border border-[var(--hub-border-strong)] px-3.5 text-[14px] font-semibold text-[var(--hub-text)] outline-none transition-colors hover:border-[#070907]"
+                  title="Формат, длительность и качество видео"
+                >
+                  <span
+                    className="inline-block rounded-[3px] border-[1.6px] border-current"
+                    style={{ width: videoAspect === "9:16" ? 10 : videoAspect === "16:9" || videoAspect === "21:9" ? 20 : videoAspect === "4:3" ? 18 : videoAspect === "3:4" ? 13 : 15, height: videoAspect === "9:16" ? 18 : videoAspect === "16:9" ? 12 : videoAspect === "21:9" ? 9 : videoAspect === "4:3" ? 13 : videoAspect === "3:4" ? 17 : 15 }}
+                    aria-hidden
+                  />
+                  {videoMode === "sync" ? "Авто" : videoAspect}
+                  <span className="text-[var(--hub-text-subtle)]">·</span>
+                  <span className="font-medium text-[var(--hub-text-muted)]">{videoMode === "sync" ? "по эталону" : videoDuration ?? ""}</span>
+                </button>
+              )}
+
+              {/* Сколько вариантов за запуск (только фото) */}
+              {mediaMode === "photo" ? (
+                <div className="inline-flex h-9 items-center rounded-full border border-[var(--hub-border-strong)] p-0.5" role="radiogroup" aria-label="Сколько вариантов создать">
+                  {([1, 2, 4] as const).map((n) => (
+                    <button
+                      key={n}
+                      type="button"
+                      role="radio"
+                      aria-checked={photoCount === n}
+                      onClick={() => setPhotoCount(n)}
+                      title={n === 1 ? "Один вариант" : `${n} разных варианта по одному описанию`}
+                      className={`h-8 min-w-[38px] rounded-full px-2.5 text-[13.5px] font-semibold tabular-nums outline-none transition-colors ${
+                        photoCount === n ? "bg-black/[0.08] text-[var(--hub-text)]" : "text-[var(--hub-text-muted)] hover:text-[var(--hub-text)]"
+                      }`}
+                    >
+                      ×{n}
+                    </button>
+                  ))}
+                </div>
+              ) : null}
+
+              <span className="flex-1" />
+
+              {mediaMode === "photo" && photoCount > 1 ? (
+                <span className="whitespace-nowrap text-[13px] text-[var(--hub-text-muted)]" title="Списание кредитов за этот запуск">
+                  {CREDIT_PHOTO_4K * photoCount} кредитов
+                </span>
+              ) : null}
+
+              <button
+                type="button"
+                onClick={toggleVoiceInput}
+                aria-pressed={isListening}
+                aria-label={isListening ? "Остановить голосовой ввод" : "Голосовой ввод"}
+                title={isListening ? "Остановить запись" : "Продиктовать описание голосом"}
+                className={`relative inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border outline-none transition-colors ${
+                  isListening ? "border-transparent bg-[var(--hub-lime)] text-[var(--hub-on-lime)]" : "border-[var(--hub-border-strong)] text-[var(--hub-text-muted)] hover:border-[#070907] hover:text-[var(--hub-text)]"
+                }`}
+              >
+                {isListening ? (
+                  <>
+                    <motion.span
+                      className="absolute inset-0 rounded-full bg-[var(--hub-lime)]"
+                      animate={{ scale: [1, 1.5], opacity: [0.55, 0] }}
+                      transition={{ duration: 1.3, repeat: Infinity, ease: "easeOut" }}
+                      aria-hidden
+                    />
+                    <Square className="relative h-4 w-4" fill="currentColor" />
+                  </>
+                ) : (
+                  <Mic className="h-[18px] w-[18px]" />
+                )}
+              </button>
 
               {mediaMode === "video" && (
                 <div
                   className="shrink-0 pr-0.5"
                   title="Списание кредитов за этот запуск по выбранным настройкам"
                 >
-                  <div className="flex flex-col items-end justify-center gap-0.5 rounded-2xl border border-lime-200/70 bg-gradient-to-br from-lime-50 via-white to-emerald-50/80 px-3 py-2 shadow-[0_2px_12px_rgba(22,101,52,0.08)] ring-1 ring-lime-100/50 min-w-[5.25rem]">
-                    <span className="text-[9px] font-semibold uppercase tracking-[0.14em] text-lime-800/65">
+                  <div className="flex flex-col items-end justify-center gap-0.5 rounded-2xl border border-[var(--hub-border-strong)] px-3 py-2 min-w-[5.25rem]">
+                    <span className="text-[9px] font-semibold uppercase tracking-[0.14em] text-[var(--hub-text-subtle)]">
                       Стоимость
                     </span>
-                    <span className="text-sm font-bold leading-none text-right text-[#14532d] tabular-nums tracking-tight">
+                    <span className="text-sm font-bold leading-none text-right text-[var(--hub-text)] tabular-nums tracking-tight">
                       {generationMode === "for-product"
                         ? productVideoTokenEstimate != null && productVideoTokenEstimate > 0
                           ? String(productVideoTokenEstimate)
@@ -3894,13 +4007,14 @@ export default function FreeGeneration() {
                     {(generationMode === "for-product"
                       ? productVideoTokenEstimate != null && productVideoTokenEstimate > 0
                       : freeVideoTokenEstimate != null && freeVideoTokenEstimate > 0) && (
-                      <span className="text-[10px] font-medium text-lime-800/55 leading-none mt-0.5">
+                      <span className="text-[10px] font-medium text-[var(--hub-text-subtle)] leading-none mt-0.5">
                         кредитов
                       </span>
                     )}
                   </div>
                 </div>
               )}
+
 
               {/* Кнопка запуска генерации */}
               {!user ? (
@@ -3913,7 +4027,9 @@ export default function FreeGeneration() {
               <motion.button
               whileHover={{ scale: 1.05 }}
               whileTap={{ scale: 0.95 }}
+              ref={generateBtnRef}
               onClick={async () => {
+                if (isListening) recognitionRef.current?.stop();
                 const supabaseAuth = createBrowserClient();
                 const {
                   data: { user: verifiedUser },
@@ -3936,7 +4052,7 @@ export default function FreeGeneration() {
                   return;
                 }
                 const isVideoRun = mediaMode === "video";
-                const photoCost = CREDIT_PHOTO_4K;
+                const photoCost = CREDIT_PHOTO_4K * (mediaMode === "photo" ? photoCount : 1);
                 if (!isVideoRun && creditBalance < photoCost) {
                   showToast({
                     type: "error",
@@ -4004,6 +4120,7 @@ export default function FreeGeneration() {
                 // Для видео-режима используем isVideoStarting, не isGeneratingSlide
                 const isVideoMode = mediaMode === "video";
                 if (isVideoMode) {
+                  setVideoGenColor(nextGenColor());
                   setIsVideoStarting(true);
                 } else {
                   setIsGeneratingSlide(true);
@@ -4119,138 +4236,107 @@ export default function FreeGeneration() {
                   }
 
                   if (generationMode === "free") {
-                    // Свободная генерация - просто промпт без системных промптов
-                    setPhotoGenStartedAtMs(Date.now());
-                    const response = await fetch("/api/generate-free", {
-                      method: "POST",
-                      headers: authHeaders,
-                      body: JSON.stringify({
-                        prompt: outboundPrompt,
-                        aspectRatio: slideAspectRatio,
-                        referenceImages,
-                      }),
-                    });
+                    // Свободная генерация: 1, 2 или 4 разных варианта по одному описанию
+                    const total = photoCount;
+                    const aspect = slideAspectRatio;
+                    const [aw, ah] = aspect.split(":").map(Number);
+                    const startedAt = Date.now();
+                    const jobId = `job-${startedAt}`;
+                    const targetSlideId = activeSlideId;
+                    const refs = referenceImages;
+                    setPhotoGenStartedAtMs(startedAt);
+                    setPendingPhotos(
+                      Array.from({ length: total }, (_, i) => ({ key: `${jobId}-${i}`, ratio: aw / ah, color: nextGenColor(), startedAt }))
+                    );
+                    // Запоминаем запуск: после обновления страницы результаты подтянутся из ленты
+                    writeJobs([...readJobs(), { id: jobId, startedAt, total, aspect, prompt: visibleUserPrompt || outboundPrompt.trim() }]);
 
-                    const errorData = await response.json().catch(() => ({}));
-                    if (!response.ok) {
-                      if (
-                        response.status === 403 ||
-                        errorData.code === "INSUFFICIENT_CREDITS" ||
-                        errorData.code === "NO_GENERATIONS_LEFT" ||
-                        errorData.code === "NO_CREATIVE_PLAN"
-                      ) {
-                        setCreditBalance(
-                          typeof errorData.creditBalance === "number"
-                            ? Math.max(0, errorData.creditBalance)
-                            : 0
-                        );
-                        showToast({
-                          type: "error",
-                          title: "Недостаточно кредитов",
-                          message:
-                            errorData.error ||
-                            "Купите пакет кредитов на главной странице (#pricing → Креатив).",
+                    const failures: Array<{ message: string; credits: boolean }> = [];
+                    let succeeded = 0;
+                    let referenceIgnored = false;
+
+                    const runOne = async (i: number) => {
+                      try {
+                        const response = await fetch("/api/generate-free", {
+                          method: "POST",
+                          headers: authHeaders,
+                          body: JSON.stringify({
+                            prompt: outboundPrompt,
+                            visiblePrompt: visibleUserPrompt || null,
+                            aspectRatio: aspect,
+                            referenceImages: refs,
+                            variationIndex: i,
+                            variationTotal: total,
+                            saveToFeed: true,
+                          }),
                         });
-                        return;
-                      }
-                      throw new Error(errorData.error || "Ошибка при запросе к серверу");
-                    }
-
-                    const data = errorData;
-                    if (!data.success) {
-                      if (
-                        data.code === "INSUFFICIENT_CREDITS" ||
-                        data.code === "NO_GENERATIONS_LEFT" ||
-                        data.code === "NO_CREATIVE_PLAN"
-                      ) {
-                        setCreditBalance(
-                          typeof data.creditBalance === "number"
-                            ? Math.max(0, data.creditBalance)
-                            : 0
-                        );
-                        showToast({
-                          type: "error",
-                          title: "Недостаточно кредитов",
-                          message:
-                            data.error ||
-                            "Купите пакет кредитов на главной странице (#pricing → Креатив).",
-                        });
-                        return;
-                      }
-                      throw new Error(data.error || "Ошибка генерации");
-                    }
-
-                    const generatedImageUrl = data.imageUrl;
-                    applyCreditBalanceUpdate(data, setCreditBalance);
-                    if (data.referenceUsed === false && referenceImages.length > 0) {
-                      showToast({
-                        type: "info",
-                        title: "Референс не загрузился",
-                        message: "Изображение сгенерировано только по описанию. Попробуйте фото меньшего размера или повторите позже.",
-                      });
-                    }
-
-                    await saveImageToSupabase({
-                      imageUrl: generatedImageUrl,
-                      prompt: visibleUserPrompt || null,
-                      aspectRatio: slideAspectRatio,
-                      generationMode: "free",
-                      scenario: null,
-                    });
-
-                    setSlides(slides.map(s => {
-                      if (s.id === activeSlideId) {
-                        // Нормализуем существующие варианты перед добавлением нового
-                        const existingVariants: Variant[] = (s.variants || []).map(v => {
-                          if (typeof v === 'object' && 'url' in v && 'aspectRatio' in v) {
+                        const data = await response.json().catch(() => ({}));
+                        if (!response.ok || !data.success) {
+                          const credits =
+                            response.status === 403 ||
+                            data.code === "INSUFFICIENT_CREDITS" ||
+                            data.code === "NO_GENERATIONS_LEFT" ||
+                            data.code === "NO_CREATIVE_PLAN";
+                          if (credits && typeof data.creditBalance === "number") setCreditBalance(Math.max(0, data.creditBalance));
+                          failures.push({ message: data.error || "Ошибка генерации", credits });
+                          return;
+                        }
+                        succeeded += 1;
+                        applyCreditBalanceUpdate(data, setCreditBalance);
+                        if (data.referenceUsed === false && refs.length > 0) referenceIgnored = true;
+                        const url: string = data.imageUrl;
+                        setSlides((prev) =>
+                          prev.map((s) => {
+                            if (s.id !== targetSlideId) return s;
+                            const existing: Variant[] = (s.variants || []).map((v) =>
+                              typeof v === "string" ? { url: v, aspectRatio: s.aspectRatio, prompt: s.prompt ?? "", mediaType: "image" as const } : v
+                            );
+                            if (existing.some((v) => v.url === url)) return s;
                             return {
-                              url: (v as Variant).url,
-                              aspectRatio: (v as Variant).aspectRatio,
-                              prompt: (v as Variant).prompt ?? s.prompt ?? "",
-                              mediaType: (v as Variant).mediaType ?? "image" as const,
+                              ...s,
+                              variants: [{ url, aspectRatio: aspect, prompt: visibleUserPrompt || "", mediaType: "image" as const }, ...existing],
+                              imageUrl: s.imageUrl || url,
+                              prompt: visibleUserPrompt || null,
+                              scenario: null,
+                              aspectRatio: aspect,
                             };
-                          }
-                          if (typeof v === 'string') {
-                            return { url: v, aspectRatio: s.aspectRatio, prompt: s.prompt ?? "", mediaType: "image" as const };
-                          }
-                          return { url: String(v), aspectRatio: s.aspectRatio, prompt: s.prompt ?? "", mediaType: "image" as const };
-                        });
-                        
-                        // Новые изображения добавляем в начало (сверху)
-                        const newVariants = [{ 
-                          url: generatedImageUrl, 
-                          aspectRatio: slideAspectRatio,
-                          prompt: visibleUserPrompt || "",
-                          mediaType: "image" as const,
-                        }, ...existingVariants];
-                        
-                        return {
-                          ...s,
-                          variants: newVariants,
-                          imageUrl: s.imageUrl || generatedImageUrl,
-                          prompt: visibleUserPrompt || null,
-                          scenario: null,
-                          aspectRatio: slideAspectRatio, // Оставляем для обратной совместимости
-                        };
+                          })
+                        );
+                        // Если сервер не смог сохранить сам, сохраняем отсюда
+                        if (!data.saved && !data.mock) {
+                          await saveImageToSupabase({ imageUrl: url, prompt: visibleUserPrompt || null, aspectRatio: aspect, generationMode: "free", scenario: null });
+                        }
+                      } catch (error) {
+                        failures.push({ message: error instanceof Error ? error.message : "Нет связи с сервером", credits: false });
+                      } finally {
+                        setPendingPhotos((prev) => prev.filter((t) => t.key !== `${jobId}-${i}`));
                       }
-                      return s;
-                    }));
+                    };
 
-                    setSlidePrompt("");
-                    // Сбрасываем высоту textarea после небольшой задержки
-                    setTimeout(() => {
-                      const textarea = document.querySelector('textarea[placeholder*="Опишите"]') as HTMLTextAreaElement;
-                      if (textarea) {
-                        textarea.style.height = "48px";
-                        textarea.style.overflowY = "hidden";
-                      }
-                    }, 100);
+                    await Promise.all(Array.from({ length: total }, (_, i) => runOne(i)));
+                    writeJobs(readJobs().filter((j) => j.id !== jobId));
+
+                    if (failures.length > 0) {
+                      const first = failures[0];
+                      showToast({
+                        type: succeeded > 0 ? "info" : "error",
+                        title: succeeded > 0 ? `Готово ${succeeded} из ${total}` : first.credits ? "Недостаточно кредитов" : "Не получилось сгенерировать",
+                        message: `${first.message}${succeeded > 0 ? " За неудачные варианты кредиты не списаны." : ""}`,
+                        durationMs: 7000,
+                      });
+                    } else if (referenceIgnored) {
+                      showToast({ type: "info", title: "Референс не загрузился", message: "Изображение сделано только по описанию. Попробуйте фото меньшего размера." });
+                    }
+
+                    if (succeeded > 0) {
+                      setSlidePrompt("");
+                    }
                   } else {
                     // Режим "Для товара"
                     if (!productPhotoPreview) {
                       showToast({
                         type: "info",
-                        message: "Пожалуйста, загрузите фото товара в левой панели.",
+                        message: "Для сценария нужно фото товара: добавьте его как референс кнопкой «+» рядом с полем.",
                       });
                       setIsGeneratingSlide(false);
                       setIsVideoStarting(false);
@@ -4456,7 +4542,6 @@ export default function FreeGeneration() {
                     message,
                     ...(contentFilter ? { durationMs: 7000 } : {}),
                   });
-                  setSlidePrompt("");
                   setTimeout(() => {
                     const textarea = document.querySelector('textarea[placeholder*="Опишите"]') as HTMLTextAreaElement;
                     if (textarea) {
@@ -4471,185 +4556,147 @@ export default function FreeGeneration() {
                 }
               }}
               disabled={isGeneratingSlide || isVideoStarting || activeSlideId === null}
-              className="aspect-square h-full rounded-xl bg-[#4ADE80] flex items-center justify-center shadow-lg hover:shadow-xl transition-all disabled:opacity-30 disabled:cursor-not-allowed"
-              style={{ minHeight: "48px", minWidth: "48px" }}
+              className="h-11 w-11 shrink-0 rounded-full bg-[var(--hub-lime)] text-[var(--hub-on-lime)] flex items-center justify-center transition-colors hover:bg-[var(--hub-lime-edge)] disabled:opacity-40 disabled:cursor-not-allowed"
+              
             >
               {isGeneratingSlide || isVideoStarting ? (
-                <Loader2 className="w-5 h-5 animate-spin text-white" />
+                <Loader2 className="w-5 h-5 animate-spin" />
               ) : (
-                <ArrowRight className="w-5 h-5 text-white" />
+                <ArrowRight className="w-5 h-5" strokeWidth={2.4} />
               )}
             </motion.button>
               )}
-          </motion.div>
+            </div>
+          </div>
         </motion.div>
       </div>
 
-      {/* Промпт-модал для видео (без картинки) */}
-      <AnimatePresence>
-        {viewingPrompt && !viewingImage && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            onClick={() => setViewingPrompt(null)}
-            className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[200] flex items-center justify-center p-8"
-          >
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95, y: 10 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.95 }}
-              transition={{ duration: 0.2 }}
-              onClick={(e) => e.stopPropagation()}
-              className="relative bg-white rounded-2xl shadow-2xl max-w-lg w-full p-6"
+      {imageMenu ? (
+        <div
+          role="menu"
+          className="fixed z-[300] w-[236px] rounded-[18px] border border-[var(--hub-border-strong)] bg-white p-1.5 shadow-[0_24px_60px_-20px_rgba(0,0,0,0.4)]"
+          style={{ left: imageMenu.x, top: imageMenu.y }}
+          onContextMenu={(e) => e.preventDefault()}
+        >
+          {[
+            { label: "Копировать изображение", Icon: Copy, run: () => void copyImageToClipboard(imageMenu.url, imageMenu.el) },
+            { label: "Скачать", Icon: Download, run: () => void downloadFeedImage(imageMenu.url) },
+            {
+              label: "Взять как референс",
+              Icon: Plus,
+              run: () => {
+                setReferenceImages((prev) => (prev.includes(imageMenu.url) || prev.length >= 4 ? prev : [...prev, imageMenu.url]));
+                showToast({ type: "success", message: "Добавлено в запрос как референс" });
+              },
+            },
+            { label: favoriteImages.includes(imageMenu.url) ? "Убрать из избранного" : "В избранное", Icon: Heart, run: () => void toggleFavorite(imageMenu.url) },
+          ].map(({ label, Icon, run }) => (
+            <button
+              key={label}
+              type="button"
+              role="menuitem"
+              onClick={run}
+              className="flex h-10 w-full items-center gap-3 rounded-[12px] px-3 text-left text-[14px] font-medium text-[var(--hub-text)] outline-none transition-colors hover:bg-black/[0.05] focus-visible:bg-black/[0.05]"
             >
-              <p className="text-xs font-semibold text-gray-400 uppercase tracking-widest mb-3">Промпт</p>
-              <p
-                className="text-sm text-gray-800 leading-relaxed whitespace-pre-wrap break-words"
-                style={{ fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif' }}
-              >
-                {viewingPrompt}
-              </p>
-              <div className="flex items-center gap-2 mt-5">
-                <button
-                  onClick={async (e) => {
-                    e.stopPropagation();
-                    try {
-                      await navigator.clipboard.writeText(viewingPrompt ?? "");
-                      showToast({ type: "success", message: "Промпт скопирован" });
-                    } catch {
-                      showToast({ type: "error", message: "Не удалось скопировать" });
-                    }
-                  }}
-                  className="flex items-center gap-1.5 px-3 py-1.5 bg-gray-100 hover:bg-gray-200 text-gray-700 text-xs font-medium rounded-lg transition-colors"
-                >
-                  <Copy className="w-3.5 h-3.5" />
-                  Скопировать
-                </button>
-              </div>
-              <button
-                onClick={() => setViewingPrompt(null)}
-                className="absolute top-4 right-4 w-8 h-8 bg-gray-100 hover:bg-gray-200 text-gray-600 rounded-full flex items-center justify-center transition-colors"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+              <Icon className="h-[17px] w-[17px]" />
+              {label}
+            </button>
+          ))}
+        </div>
+      ) : null}
 
-      {/* Модальное окно для просмотра изображения */}
-      <AnimatePresence>
-        {viewingImage && (
-          <>
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              onClick={() => {
-                setViewingImage(null);
-                setViewingPrompt(null);
-              }}
-              className="fixed inset-0 bg-black/70 backdrop-blur-sm z-[200] flex items-center justify-center p-8"
-            >
-              <motion.div
-                initial={{ opacity: 0, scale: 0.95 }}
-                animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0, scale: 0.95 }}
-                transition={{ duration: 0.2 }}
-                onClick={(e) => e.stopPropagation()}
-                className="relative max-w-[95vw] max-h-[95vh] flex flex-col"
-              >
-                <div className="flex-1 flex items-center justify-center min-h-0">
-                  <GalleryProxiedImg
-                    remoteUrl={viewingImage}
-                    alt="Просмотр изображения"
-                    serveFilePreviewWidth={GALLERY_LIGHTBOX_SERVE_WIDTH}
-                    className="max-w-full max-h-[88vh] w-auto h-auto object-contain"
-                    loading="eager"
-                    fetchPriority="high"
-                  />
-                </div>
-                {viewingPrompt && (
-                  <div 
-                    className="mt-4 px-4 pb-2 max-w-2xl mx-auto group/prompt relative"
-                  >
-                    <p 
-                      className="text-xs font-semibold text-white/90 mb-1.5 uppercase tracking-wide"
-                      style={{
-                        fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif',
-                        letterSpacing: '0.1em',
-                      }}
-                    >
-                      Промпт
-                    </p>
-                    <p 
-                      className="text-sm text-white leading-relaxed whitespace-pre-wrap break-words line-clamp-3"
-                      style={{
-                        fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif',
-                        letterSpacing: '-0.01em',
-                      }}
-                    >
-                      {viewingPrompt}
-                    </p>
-                    {/* Всплывающее окно: перекрывает нижнюю часть текста (-mb-2), чтобы курсор не «терял» hover в зазоре */}
-                    <div className="absolute left-0 right-0 bottom-full -mb-2 pb-2 opacity-0 pointer-events-none group-hover/prompt:opacity-100 group-hover/prompt:pointer-events-auto transition-opacity duration-150 z-10">
-                      <div className="rounded-xl shadow-2xl bg-white/95 backdrop-blur-sm py-3 px-4 max-h-72 overflow-y-auto flex items-start gap-3 min-w-[min(100%,260px)]">
-                        <p
-                          className="flex-1 min-w-0 text-sm text-gray-700 leading-relaxed whitespace-pre-wrap break-words"
-                          style={{
-                            fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif',
-                            letterSpacing: '-0.01em',
-                            wordBreak: "normal",
-                            overflowWrap: "break-word",
-                          }}
-                        >
-                          {viewingPrompt}
-                        </p>
-                        <button
-                          type="button"
-                          onClick={async (e) => {
-                            e.stopPropagation();
-                            try {
-                              await navigator.clipboard.writeText(viewingPrompt ?? "");
-                              showToast({ type: "success", message: "Промпт скопирован" });
-                            } catch {
-                              showToast({ type: "error", message: "Не удалось скопировать" });
-                            }
-                          }}
-                          className="shrink-0 w-8 h-8 rounded-lg bg-gray-100 hover:bg-gray-200 text-gray-600 flex items-center justify-center"
-                          title="Копировать промпт"
-                        >
-                          <Copy className="w-4 h-4" />
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                )}
-                <button
-                  onClick={() => {
-                    setViewingImage(null);
-                    setViewingPrompt(null);
-                  }}
-                  className="absolute top-4 right-4 w-10 h-10 bg-black/60 hover:bg-black/80 text-white rounded-full flex items-center justify-center transition-all backdrop-blur-sm"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              </motion.div>
-            </motion.div>
-          </>
-        )}
-      </AnimatePresence>
-
+      {/* Крупный просмотр */}
+      {viewingImage
+        ? (() => {
+            const slide = slides.find((s) => s.id === activeSlideId) ?? slides[0];
+            const all: LightboxItem[] = (slide?.variants ?? []).map((v) => {
+              if (typeof v === "string") return { url: v, prompt: slide?.prompt ?? "", mediaType: "image" as const, aspectRatio: slide?.aspectRatio ?? "1:1" };
+              const it = v as { url: string; prompt?: string | null; mediaType?: "image" | "video"; aspectRatio: string };
+              return { url: it.url, prompt: it.prompt ?? "", mediaType: it.mediaType ?? "image", aspectRatio: it.aspectRatio };
+            });
+            const visible = all.filter(
+              (v) =>
+                (activeLibraryTab !== "favorites" || favoriteImages.includes(v.url)) &&
+                (feedFilter === "all" || (feedFilter === "video" ? v.mediaType === "video" : v.mediaType !== "video"))
+            );
+            let items = visible;
+            let index = items.findIndex((v) => v.url === viewingImage);
+            if (index < 0) {
+              items = [all.find((v) => v.url === viewingImage) ?? { url: viewingImage, prompt: viewingPrompt ?? "", mediaType: "image", aspectRatio: "1:1" }];
+              index = 0;
+            }
+            const item = items[index];
+            const [aw, ah] = item.aspectRatio.split(":").map(Number);
+            const ratio = mediaRatios[item.url] ?? (aw > 0 && ah > 0 ? aw / ah : 1);
+            const close = () => {
+              setViewingImage(null);
+              setViewingPrompt(null);
+            };
+            const busyKey = `lightbox::${item.url}`;
+            const focusPrompt = () => setTimeout(() => (document.querySelector('textarea[placeholder*="Опишите"]') as HTMLTextAreaElement | null)?.focus(), 80);
+            return (
+              <CreativeLightbox
+                items={items}
+                index={index}
+                ratio={ratio}
+                isFavorite={favoriteImages.includes(item.url)}
+                downloading={mediaDownloadBusyKeys.includes(busyKey)}
+                onRatio={reportRatio}
+                onNavigate={(url) => setViewingImage(url)}
+                onImageMenu={(e) => openImageMenu(e, item.url)}
+                onClose={close}
+                onFavorite={() => void toggleFavorite(item.url)}
+                onCopy={() => {
+                  navigator.clipboard
+                    .writeText(item.prompt)
+                    .then(() => showToast({ type: "success", message: "Описание скопировано" }))
+                    .catch(() => showToast({ type: "error", message: "Не удалось скопировать" }));
+                }}
+                onDownload={async () => {
+                  setMediaDownloadBusyKeys((prev) => [...prev, busyKey]);
+                  try {
+                    await triggerDownloadFromRemoteUrl({ url: item.url, mediaType: item.mediaType, filenameBase: `karto-${item.mediaType === "video" ? "video" : "creative"}-${Date.now()}` });
+                    showToast({ type: "success", message: "Файл сохранён", durationMs: 2200 });
+                  } catch (error) {
+                    showToast({ type: "error", message: error instanceof Error ? error.message : "Не удалось скачать. Попробуйте ещё раз." });
+                  } finally {
+                    setMediaDownloadBusyKeys((prev) => prev.filter((k) => k !== busyKey));
+                  }
+                }}
+                onRepeat={() => {
+                  setSlidePrompt(item.prompt);
+                  setMediaMode(item.mediaType === "video" ? "video" : "photo");
+                  if (item.mediaType !== "video" && (item.aspectRatio === "3:4" || item.aspectRatio === "4:3" || item.aspectRatio === "9:16" || item.aspectRatio === "1:1")) {
+                    setSlideAspectRatio(item.aspectRatio);
+                  }
+                  close();
+                  focusPrompt();
+                }}
+                onSimilar={() => {
+                  setMediaMode("photo");
+                  setReferenceImages([item.url]);
+                  setSlidePrompt(item.prompt);
+                  close();
+                  focusPrompt();
+                  showToast({ type: "info", message: "Работа добавлена как референс. Поправьте описание и запустите.", durationMs: 3500 });
+                }}
+                onAnimate={() => {
+                  setMediaMode("video");
+                  setReferenceImages([item.url]);
+                  setSlidePrompt("");
+                  close();
+                  focusPrompt();
+                  showToast({ type: "info", message: "Кадр добавлен как основа. Опишите движение и запустите.", durationMs: 3500 });
+                }}
+              />
+            );
+          })()
+        : null}
 
       <VideoGenerationGuideModal
         isOpen={isVideoGuideOpen}
         onClose={() => setIsVideoGuideOpen(false)}
-        contextLabel={
-          generationMode === "for-product"
-            ? "Для товара · Видео"
-            : kartoStudioFreeModeLabel("video")
-        }
+        contextLabel="Видео"
       />
       <PhotoGenerationGuideModal
         isOpen={isPhotoGuideOpen}
@@ -4658,13 +4705,41 @@ export default function FreeGeneration() {
     </div>
 
     {user ? (
-      <div className="fixed top-6 right-6 z-[110] flex w-max max-w-[min(22rem,calc(100vw-2rem))] flex-col items-center gap-3 pointer-events-auto">
+      <div className="pointer-events-auto fixed right-6 top-5 z-[110] flex items-center gap-3">
+        <button
+          type="button"
+          onClick={mediaMode === "video" ? handleOpenVideoGuide : handleOpenPhotoGuide}
+          className="relative flex h-10 items-center gap-2 rounded-full border border-[var(--hub-border-strong)] px-4 text-[14px] font-semibold text-[var(--hub-text)] outline-none transition-colors hover:border-[#070907]"
+          style={{ backgroundColor: "var(--hub-canvas)" }}
+        >
+          <span className="flex h-5 w-5 items-center justify-center rounded-full border border-[var(--hub-text-subtle)] text-[12px] font-semibold text-[var(--hub-text-muted)]">?</span>
+          Перед генерацией
+          {(mediaMode === "video" ? shouldHighlightVideoGuide : shouldHighlightPhotoGuide) ? (
+            <span className="absolute -right-0.5 -top-0.5 h-3 w-3 rounded-full bg-[var(--hub-lime)] ring-2 ring-[var(--hub-canvas)]" aria-hidden />
+          ) : null}
+        </button>
+
+        <div
+          className="flex h-10 items-center gap-2 rounded-full border border-[var(--hub-border-strong)] px-4"
+          style={{ backgroundColor: "var(--hub-canvas)" }}
+          title="Кредиты на балансе. Ими оплачиваются фото и видео"
+        >
+          <span className="text-[13px] text-[var(--hub-text-subtle)]">Кредиты</span>
+          <span className={`text-[16px] font-semibold tabular-nums ${creditBalance > 0 ? "text-[var(--hub-text)]" : "text-red-600"}`}>
+            {creditBalance > 9999 ? `${Math.round(creditBalance / 100) / 10}k` : creditBalance}
+          </span>
+          {creditCap > 0 ? (
+            <span className="text-[13px] text-[var(--hub-text-muted)]">из {creditCap > 9999 ? `${Math.round(creditCap / 100) / 10}k` : creditCap}</span>
+          ) : null}
+        </div>
+
         <div className="profile-menu-container relative flex flex-col items-center">
           <ProfileAvatarNewTag show={Boolean(profileUpdateBadge)}>
             <button
               type="button"
               onClick={() => setShowProfileMenu(!showProfileMenu)}
-              className="relative flex h-10 w-10 items-center justify-center rounded-full border-2 border-[#2E5A43] transition-colors hover:bg-gray-100"
+              className="relative flex h-10 w-10 items-center justify-center rounded-full border border-[var(--hub-border-strong)] outline-none transition-colors hover:border-[#070907]"
+              style={{ backgroundColor: "var(--hub-canvas)" }}
               aria-label="Меню личного кабинета"
               title={profileUpdateBadge ? "Новое в личном кабинете" : undefined}
             >
@@ -4706,86 +4781,14 @@ export default function FreeGeneration() {
             )}
           </AnimatePresence>
         </div>
-        <div className="flex flex-row items-end gap-3">
-          <div
-            className="w-fit px-1 py-1"
-            style={{
-              background: "transparent",
-              border: "none",
-              boxShadow: "none",
-            }}
-          >
-            <div className="flex flex-col items-center gap-1">
-              <span
-                className="text-[10px] font-semibold tracking-wide uppercase"
-                style={{ color: "rgba(0, 0, 0, 0.55)" }}
-              >
-                Кредиты
-              </span>
-              <div
-                className="relative w-7 h-24 rounded-full overflow-hidden"
-                style={{
-                  background:
-                    "linear-gradient(180deg, rgba(226,232,240,0.9) 0%, rgba(203,213,225,0.65) 100%)",
-                  border: "1px solid rgba(163, 230, 53, 0.35)",
-                  boxShadow:
-                    "inset 0 2px 6px rgba(255,255,255,0.6), inset 0 -4px 10px rgba(101,163,13,0.15)",
-                }}
-              >
-                <div
-                  className="absolute inset-x-0 bottom-0 transition-all duration-500"
-                  style={{
-                    height: `${creditBalance <= 0 ? 0 : Math.min(100, Math.round((creditBalance / Math.max(1, creditCap)) * 100))}%`,
-                    background:
-                      creditBalance > 0
-                        ? "linear-gradient(180deg, #D9F99D 0%, #84CC16 55%, #65A30D 100%)"
-                        : "linear-gradient(180deg, rgba(248,113,113,0.35) 0%, rgba(239,68,68,0.5) 100%)",
-                    boxShadow:
-                      "inset 0 1px 6px rgba(255,255,255,0.45), 0 0 10px rgba(132,204,22,0.35)",
-                  }}
-                />
-                <div className="absolute inset-0 flex items-center justify-center px-0.5">
-                  <span
-                    className="text-[10px] font-bold leading-none text-center"
-                    style={{ color: creditBalance > 0 ? "#14532d" : "#7f1d1d" }}
-                  >
-                    {creditBalance > 9999
-                      ? `${Math.round(creditBalance / 100) / 10}k`
-                      : creditBalance}
-                  </span>
-                </div>
-              </div>
-              <span
-                className="text-[9px] font-semibold leading-none text-center max-w-[4.5rem]"
-                style={{ color: "#4d7c0f", opacity: 0.95 }}
-              >
-                {creditCap > 0
-                  ? `из ${creditCap > 9999 ? `${Math.round(creditCap / 100) / 10}k` : creditCap}`
-                  : "кредиты"}
-              </span>
-            </div>
-          </div>
-        </div>
-        {mediaMode === "video" && (
-          <VideoGenerationGuideTrigger
-            onOpen={handleOpenVideoGuide}
-            highlight={shouldHighlightVideoGuide}
-          />
-        )}
-        {mediaMode === "photo" && (
-          <PhotoGenerationGuideTrigger
-            onOpen={handleOpenPhotoGuide}
-            highlight={shouldHighlightPhotoGuide}
-          />
-        )}
       </div>
     ) : (
       <Link
         href="/login"
-        className="fixed top-6 right-6 z-[110] flex h-10 w-10 shrink-0 items-center justify-center rounded-full border-2 border-[#2E5A43] transition-colors hover:bg-gray-100"
+        className="fixed right-6 top-5 z-[110] flex h-10 items-center gap-2 rounded-full bg-[var(--hub-lime)] px-5 text-[14px] font-semibold text-[var(--hub-on-lime)] transition-colors hover:bg-[var(--hub-lime-edge)]"
         aria-label="Войти"
       >
-        <User className="w-5 h-5 text-foreground" />
+        Войти
       </Link>
     )}
     </>

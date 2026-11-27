@@ -42,24 +42,19 @@ export function StageMenu({
     { id: "price" as const, label: "Цена" },
   ];
 
-  const positionClass = position === "left" ? "left-8" : "right-8";
+  const positionClass = position === "left" ? "left-6" : "right-6";
+  const currentIndex = stages.findIndex((st) => st.id === currentStage);
   const fillPercent = visualQuota
     ? Math.max(0, Math.min(100, (visualQuota.remaining / Math.max(1, visualQuota.limit)) * 100))
     : 0;
 
   return (
-    <div className={`fixed top-8 ${positionClass} z-50`} suppressHydrationWarning>
+    <div className={`fixed top-5 ${positionClass} z-50`} suppressHydrationWarning>
       <div className="relative w-fit">
-        <div className="flex items-center gap-4 px-6 py-3 rounded-full" suppressHydrationWarning style={{
-          background: "rgba(255, 255, 255, 0.9)",
-          backdropFilter: "blur(20px)",
-          WebkitBackdropFilter: "blur(20px)",
-          border: "1px solid rgba(0, 0, 0, 0.1)",
-          boxShadow: "0 4px 16px rgba(0, 0, 0, 0.1)",
-        }}>
+        <nav aria-label="Этапы Потока" className="flex items-center gap-1" suppressHydrationWarning>
           {isDemo ? (
             <span
-              className="shrink-0 rounded-md border border-[#2E5A43]/25 bg-[#2E5A43]/08 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[#2E5A43]"
+              className="mr-2 shrink-0 rounded-full border border-[var(--hub-forest)]/30 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[var(--hub-forest)]"
               title="Демо-поток"
             >
               Демо
@@ -67,53 +62,41 @@ export function StageMenu({
           ) : null}
           {stages.map((stage, index) => {
             const isActive = currentStage === stage.id;
+            const isDone = index < currentIndex;
             return (
               <Fragment key={stage.id}>
                 <Link
                   href={STUDIO_HREF[stage.id]}
-                  className="flex items-center gap-2 rounded-full px-1.5 py-0.5 -mx-0.5 transition-colors outline-none hover:bg-black/[0.04] focus-visible:ring-2 focus-visible:ring-[#2E5A43]/35 focus-visible:ring-offset-1"
                   aria-current={isActive ? "step" : undefined}
+                  title={stage.label}
                   suppressHydrationWarning
+                  className={`group relative flex h-9 items-center gap-2 px-2.5 text-[14px] outline-none transition-colors focus-visible:rounded-md focus-visible:ring-2 focus-visible:ring-[var(--hub-lime-ring)]/50 ${
+                    isActive
+                      ? "font-semibold text-[var(--hub-text)]"
+                      : "font-medium text-[var(--hub-text-subtle)] hover:text-[var(--hub-text)]"
+                  }`}
                 >
-                  <div
-                    className="w-2 h-2 rounded-full transition-all shrink-0"
-                    suppressHydrationWarning
-                    style={{
-                      backgroundColor: isActive
-                        ? "#2E5A43"
-                        : "rgba(0, 0, 0, 0.2)",
-                      boxShadow: isActive
-                        ? "0 0 8px rgba(46, 90, 67, 0.4)"
-                        : "none",
-                    }}
-                  />
                   <span
-                    className="text-sm font-medium transition-all whitespace-nowrap"
-                    suppressHydrationWarning
-                    style={{
-                      color: isActive
-                        ? "#2E5A43"
-                        : "rgba(0, 0, 0, 0.6)",
-                      fontSize: isActive ? "15px" : "14px",
-                    }}
+                    className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold leading-none transition-colors ${
+                      isActive
+                        ? "bg-[var(--hub-lime)] text-[var(--hub-on-lime)]"
+                        : isDone
+                          ? "bg-[#070907] text-[var(--hub-lime)]"
+                          : "border border-[var(--hub-border-strong)]"
+                    }`}
                   >
-                    {stage.label}
+                    {isDone ? "✓" : index + 1}
                   </span>
+                  <span className={isActive ? "" : "hidden lg:inline"}>{stage.label}</span>
+                  {isActive ? <span className="absolute inset-x-2.5 -bottom-px h-[2px] rounded-full bg-[var(--hub-forest)]" aria-hidden /> : null}
                 </Link>
-                {index < stages.length - 1 && (
-                  <div
-                    className="w-8 h-px mx-2 shrink-0"
-                    suppressHydrationWarning
-                    style={{ backgroundColor: "rgba(0, 0, 0, 0.1)" }}
-                    aria-hidden
-                  />
-                )}
+                {index < stages.length - 1 ? <span className="h-px w-3 shrink-0 bg-[var(--hub-border-strong)] lg:w-5" aria-hidden /> : null}
               </Fragment>
             );
           })}
-        </div>
+        </nav>
         {isDemo && currentStage === "visual" ? (
-          <div className="absolute left-0 top-full mt-2 whitespace-nowrap rounded-full border border-[#2E5A43]/15 bg-white/90 px-4 py-2 text-xs font-medium text-gray-600 shadow-sm backdrop-blur-xl">
+          <div className="absolute left-0 top-full mt-2 whitespace-nowrap rounded-full border border-black/10 bg-white/90 px-4 py-2 text-xs font-medium text-gray-600">
             Демо: {demoFlowCreditsLabelRu()} · Полный Поток: 1 250 кред. и видео
           </div>
         ) : null}
@@ -135,19 +118,17 @@ export function StageMenu({
               <div
                 className="relative w-6 h-20 rounded-full overflow-hidden"
                 style={{
-                  background: "linear-gradient(180deg, rgba(226,232,240,0.9) 0%, rgba(203,213,225,0.65) 100%)",
-                  border: "1px solid rgba(15, 23, 42, 0.15)",
-                  boxShadow: "inset 0 2px 6px rgba(255,255,255,0.6), inset 0 -4px 10px rgba(15,23,42,0.12)",
+                  background: "rgba(0,0,0,0.05)",
+                  border: "1px solid rgba(0,0,0,0.14)",
+                  boxShadow: "none",
                 }}
               >
                 <div
                   className="absolute inset-x-0 bottom-0 transition-all duration-500"
                   style={{
                     height: `${fillPercent}%`,
-                    background: visualQuota.remaining > 0
-                      ? "linear-gradient(180deg, rgba(74,222,128,0.95) 0%, rgba(46,90,67,0.95) 100%)"
-                      : "linear-gradient(180deg, rgba(248,113,113,0.9) 0%, rgba(239,68,68,0.95) 100%)",
-                    boxShadow: "inset 0 1px 6px rgba(255,255,255,0.35), 0 0 8px rgba(46,90,67,0.25)",
+                    background: visualQuota.remaining > 0 ? "#B9FF4B" : "#E5534B",
+                    boxShadow: "none",
                   }}
                 />
                 <div
@@ -161,7 +142,7 @@ export function StageMenu({
                   }}
                 />
               </div>
-              <span className="text-[11px] font-semibold leading-none text-center" style={{ color: "#2E5A43" }}>
+              <span className="text-[11px] font-semibold leading-none text-center" style={{ color: "#141413" }}>
                 {creditsRemaining != null
                   ? `${creditsRemaining} кр.`
                   : visualQuota

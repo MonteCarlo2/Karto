@@ -33,6 +33,7 @@ function normalizeReferenceImage(raw: Partial<TrainingReferenceImage>): Training
     name: String(raw.name).slice(0, 200),
     sizeBytes: typeof raw.sizeBytes === "number" ? raw.sizeBytes : 0,
     uploadedAt: raw.uploadedAt ?? new Date().toISOString(),
+    description: raw.description ? String(raw.description).slice(0, 1_500) : undefined,
   };
 }
 

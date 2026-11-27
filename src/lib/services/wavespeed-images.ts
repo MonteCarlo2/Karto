@@ -1,12 +1,9 @@
 /**
- * WaveSpeed AI — REST v3 для свободного творчества (/api/generate-free).
+ * Изображения на WaveSpeed (REST v3): Поток, Креатив, логотип.
  *
- * Nano Banana 2 Text-to-Image (без референсов): POST .../google/nano-banana-2/text-to-image
- * Nano Banana 2 Edit (есть изображения): POST .../google/nano-banana-2/edit
- *
- * По желанию `enable_sync_mode` (вкл.: WAVESPEED_ENABLE_SYNC_MODE=true — на коротком лимите хостинга возможен timeout).
- *
- * Док: submit-task / get-result, модели см. docs-api google nano-banana-2.*
+ * Основная модель — GPT Image 2.5 Sunburst (качество medium), запасная — Nano Banana 2.1.
+ * Цены на 26.11.2026 за 4K: GPT $0.085 + $0.015 за каждое фото сверх первого; Nano $0.1215 + $0.0018 за фото.
+ * Переключить основную модель без кода: WAVESPEED_IMAGE_FAMILY=nano. Качество GPT: WAVESPEED_IMAGE_QUALITY.
  */
 
 import { readFlowImageBuffer, isWaveSpeedReadyReferenceUrl } from "@/lib/flow/resolve-flow-reference";
@@ -33,8 +30,12 @@ async function fetchWithTimeout(
 
 const DEFAULT_ORIGIN = "https://api.wavespeed.ai";
 
-const DEFAULT_TEXT_PATH = "google/nano-banana-2/text-to-image";
-const DEFAULT_EDIT_PATH = "google/nano-banana-2/edit";
+const DEFAULT_TEXT_PATH = "google/nano-banana-2.1/text-to-image";
+const DEFAULT_EDIT_PATH = "google/nano-banana-2.1/edit";
+const GPT_TEXT_PATH = "openai/gpt-image-2.5-sunburst/text-to-image";
+const GPT_EDIT_PATH = "openai/gpt-image-2.5-sunburst/edit";
+
+type ImageFamily = "gpt" | "nano";
 
 function getWsApiKey(): string {
   const k = process.env.WAVESPEED_API_KEY?.trim();
@@ -126,7 +127,18 @@ function looksLikeImageBase64(base64: string): boolean {
 }
 
 async function materializeWaveSpeedOutput(output: string): Promise<string> {
-  if (/^https?:\/\//i.test(output)) return output;
+  if (/^https?:\/\//i.test(output)) {
+    // Ссылки WaveSpeed временные: забираем файл к себе. Не вышло — отдаём ссылку как есть.
+    try {
+      const res = await fetchWithTimeout(output, {}, 90_000);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const bytes = Buffer.from(await res.arrayBuffer()).toString("base64");
+      return getPublicUrl(await saveBase64Image(`data:image/png;base64,${bytes}`));
+    } catch (e) {
+      console.warn("[WaveSpeed] не удалось скачать результат:", e instanceof Error ? e.message : e);
+      return output;
+    }
+  }
   // Ответ WaveSpeed в base64 весит 15–30 МБ. Регулярные выражения на такой строке на сервере падали
   // с «Maximum call stack size exceeded», поэтому префикс режем вручную, а корректность проверяем по самим байтам.
   let base64 = output;
@@ -412,6 +424,14 @@ function detectUploadMime(buffer: Buffer): { mime: string; filename: string } {
   ) {
     return { mime: "image/webp", filename: "ref.webp" };
   }
+  if (buffer.length >= 12 && buffer.toString("ascii", 4, 8) === "ftyp") {
+    return buffer.toString("ascii", 8, 12).startsWith("qt")
+      ? { mime: "video/quicktime", filename: "ref.mov" }
+      : { mime: "video/mp4", filename: "ref.mp4" };
+  }
+  if (buffer.length >= 4 && buffer[0] === 0x1a && buffer[1] === 0x45 && buffer[2] === 0xdf && buffer[3] === 0xa3) {
+    return { mime: "video/webm", filename: "ref.webm" };
+  }
   return { mime: "image/jpeg", filename: "ref.jpg" };
 }
 
@@ -437,7 +457,7 @@ export async function uploadBufferToWaveSpeedMedia(
       headers: { Authorization: `Bearer ${apiKey}` },
       body: form,
     },
-    60_000
+    detected.mime.startsWith("video/") ? 180_000 : 60_000
   );
 
   const text = await response.text();
@@ -523,11 +543,54 @@ export type WavespeedNanoGenerationResult = {
   referenceUsed: boolean;
 };
 
+/** GPT Image не знает самых вытянутых форматов Nano — берём ближайший. */
+function gptAspectRatio(ar: string): string {
+  if (ar === "1:4" || ar === "1:8") return "1:3";
+  if (ar === "4:1" || ar === "8:1") return "3:1";
+  return ar;
+}
+
+function buildRequest(
+  family: ImageFamily,
+  prompt: string,
+  aspect: string,
+  imageUrls: string[] | null,
+  resolutionOverride?: string
+): { pathRel: string; body: Record<string, unknown> } {
+  const nano = commonNanoBody(prompt, aspect, resolutionOverride);
+  if (nano.resolution === "0.5k") nano.resolution = "1k";
+  const images = imageUrls && imageUrls.length > 0 ? { images: imageUrls } : {};
+
+  if (family === "nano") {
+    return { pathRel: imageUrls ? wsEditModelPath() : wsTextModelPath(), body: { ...images, ...nano } };
+  }
+  return {
+    pathRel: imageUrls ? GPT_EDIT_PATH : GPT_TEXT_PATH,
+    body: {
+      ...images,
+      prompt: nano.prompt,
+      aspect_ratio: gptAspectRatio(aspect),
+      resolution: nano.resolution,
+      quality: process.env.WAVESPEED_IMAGE_QUALITY?.trim() || "medium",
+      output_format: nano.output_format,
+      enable_sync_mode: nano.enable_sync_mode,
+      enable_base64_output: nano.enable_base64_output,
+    },
+  };
+}
+
+async function runImageModel(pathRel: string, body: Record<string, unknown>): Promise<string> {
+  console.log(`🎨 [WaveSpeed] ${pathRel}, aspect_ratio=${body.aspect_ratio}, resolution=${body.resolution}`);
+  const { taskId, pollUrlHint, immediateUrl } = await submitWsPrediction(pathRel, body);
+  const output = immediateUrl ? immediateUrl : await pollUntilImageUrl(taskId, pollUrlHint);
+  return materializeWaveSpeedOutput(output);
+}
+
 /**
- * Nano Banana 2 на WaveSpeed: text-to-image или edit с референсами (URL через WaveSpeed CDN).
+ * Картинка на WaveSpeed: text-to-image или edit с референсами (URL через WaveSpeed CDN).
  * @param resolutionOverride — напр. "2k" для демо-потока; иначе env / 4k
  */
-export async function generateWithWaveSpeedNanoBanana2(
+export async function generateWaveSpeedImage(
   prompt: string,
   imageInput: string[] | undefined,
   aspectRatio: string,
@@ -547,38 +610,25 @@ export async function generateWithWaveSpeedNanoBanana2(
     }
   }
 
-  let pathRel: string;
-  let body: Record<string, unknown>;
-
-  if (imageUrls && imageUrls.length > 0) {
-    pathRel = wsEditModelPath();
-    body = {
-      images: imageUrls.slice(0, 14),
-      ...commonNanoBody(prompt, ar, resolutionOverride),
-    };
-    console.log(
-      `🍌 [WaveSpeed] Edit (${pathRel}), refs=${imageUrls.length}, aspect_ratio=${ar}, resolution=${body.resolution}`
-    );
-  } else {
-    if (hasReferenceInput) {
-      throw new Error(
-        "Референс передан, но WaveSpeed edit не получил images — генерация без фото запрещена"
-      );
-    }
-    pathRel = wsTextModelPath();
-    body = commonNanoBody(prompt, ar, resolutionOverride);
-    console.log(
-      `🍌 [WaveSpeed] Text-to-image (${pathRel}), aspect_ratio=${ar}, resolution=${body.resolution}`
-    );
+  const urls = imageUrls ? imageUrls.slice(0, 4) : null;
+  if (hasReferenceInput && !urls) {
+    throw new Error("Референс передан, но модель не получила фото — генерация без фото запрещена");
   }
 
-  const { taskId, pollUrlHint, immediateUrl } = await submitWsPrediction(pathRel, body);
-  console.log(`⏱️ [WaveSpeed] submit/handshake за ${Date.now() - t0} ms`);
-
-  const output = immediateUrl
-    ? immediateUrl
-    : await pollUntilImageUrl(taskId, pollUrlHint);
-  const imageUrl = await materializeWaveSpeedOutput(output);
+  const family: ImageFamily = process.env.WAVESPEED_IMAGE_FAMILY?.trim().toLowerCase() === "nano" ? "nano" : "gpt";
+  const primary = buildRequest(family, prompt, ar, urls, resolutionOverride);
+  let imageUrl: string;
+  try {
+    imageUrl = await runImageModel(primary.pathRel, primary.body);
+  } catch (error) {
+    // Долгое ожидание не повторяем: клиент ждал бы вдвое дольше
+    const message = error instanceof Error ? error.message : String(error);
+    // Пустой баланс и неверный ключ запасная модель не исправит
+    if (message.includes("Превышено время ожидания") || /insufficient|unauthorized|POST 401/i.test(message)) throw error;
+    console.warn("⚠️ [WaveSpeed] основная модель не справилась, пробуем запасную:", message.slice(0, 300));
+    const spare = buildRequest(family === "gpt" ? "nano" : "gpt", prompt, ar, urls, resolutionOverride);
+    imageUrl = await runImageModel(spare.pathRel, spare.body);
+  }
 
   console.log(`⏱️ [WaveSpeed] всего до URL: ${Date.now() - t0} ms`);
 

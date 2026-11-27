@@ -73,29 +73,6 @@ export async function seedFlowSessionCredits(
   return state;
 }
 
-/**
- * При upsert visual_state не перезаписываем кредиты устаревшим снимком
- * (гонка persist карточек vs consumeFlowSessionCredits после батча).
- */
-export function mergeVisualStatePreservingCredits(
-  existing: Record<string, unknown>,
-  patch: Record<string, unknown>,
-  credits: FlowCreditsState | null
-): Record<string, unknown> {
-  const next: Record<string, unknown> = { ...existing, ...patch };
-  if (!credits || credits.credits_total <= 0) return next;
-  next.credits_remaining = credits.credits_remaining;
-  next.credits_total = credits.credits_total;
-  next.credits_spent = credits.credits_spent;
-  if (credits.generation_used != null) {
-    next.generation_used = credits.generation_used;
-  }
-  if (credits.generation_limit != null) {
-    next.generation_limit = credits.generation_limit;
-  }
-  return next;
-}
-
 export async function getFlowSessionCredits(
   supabase: SupabaseClient,
   sessionId: string
@@ -122,59 +99,36 @@ export async function consumeFlowSessionCredits(
     return { ok: true, state: cur ?? undefined };
   }
 
-  const current = await getFlowSessionCredits(supabase, sessionId);
-  if (!current) {
-    return { ok: false, error: "no_flow_credits_state" };
-  }
-  if (current.credits_remaining < amount) {
+  // Проверка остатка и списание — одна команда в базе: параллельные запросы не потратят лишнего.
+  const { data, error } = await supabase.rpc("consume_flow_credits", {
+    p_session: sessionId,
+    p_amount: amount,
+    p_units: Math.max(1, opts?.generationUnits ?? 1),
+  });
+  if (error) return { ok: false, error: error.message };
+  if (!data) {
+    const current = await getFlowSessionCredits(supabase, sessionId);
+    if (!current) return { ok: false, error: "no_flow_credits_state" };
     return { ok: false, error: "insufficient_flow_credits", state: current };
   }
-
-  const units = Math.max(1, opts?.generationUnits ?? 1);
-
-  const next: FlowCreditsState = {
-    ...current,
-    credits_remaining: current.credits_remaining - amount,
-    credits_spent: current.credits_spent + amount,
-    generation_used: (current.generation_used ?? 0) + units,
-  };
-
-  const { error } = await supabase
-    .from("visual_data")
-    .update({ visual_state: next })
-    .eq("session_id", sessionId);
-
-  if (error) {
-    return { ok: false, error: error.message, state: current };
-  }
-  return { ok: true, state: next };
+  return { ok: true, state: parseFlowCreditsState(data as Record<string, unknown>) };
 }
 
-/** Возврат кредитов при сбое генерации (например, не удалось создать видео-задачу). */
+/** Возврат кредитов при сбое генерации. */
 export async function refundFlowSessionCredits(
   supabase: SupabaseClient,
   sessionId: string,
-  amount: number
-): Promise<void> {
-  if (amount <= 0) return;
-
-  const current = await getFlowSessionCredits(supabase, sessionId);
-  if (!current) return;
-
-  const next: FlowCreditsState = {
-    ...current,
-    credits_remaining: Math.min(
-      current.credits_total,
-      current.credits_remaining + amount
-    ),
-    credits_spent: Math.max(0, current.credits_spent - amount),
-    generation_used: Math.max(0, (current.generation_used ?? 0) - 1),
-  };
-
-  await supabase
-    .from("visual_data")
-    .update({ visual_state: next })
-    .eq("session_id", sessionId);
+  amount: number,
+  generationUnits = 1
+): Promise<FlowCreditsState | null> {
+  if (amount <= 0) return null;
+  const { data, error } = await supabase.rpc("refund_flow_credits", {
+    p_session: sessionId,
+    p_amount: amount,
+    p_units: generationUnits,
+  });
+  if (error) console.error("[flow-credits] не удалось вернуть кредиты:", sessionId, amount, error.message);
+  return data ? parseFlowCreditsState(data as Record<string, unknown>) : null;
 }
 
 /** Сжигание остатка при завершении Потока. */
@@ -183,13 +137,21 @@ export async function burnFlowSessionCredits(
   sessionId: string
 ): Promise<void> {
   const current = await getFlowSessionCredits(supabase, sessionId);
-  if (!current) return;
-  const next: FlowCreditsState = {
-    ...current,
-    credits_remaining: 0,
-  };
-  await supabase
-    .from("visual_data")
-    .update({ visual_state: next })
-    .eq("session_id", sessionId);
+  if (!current || current.credits_remaining <= 0) return;
+  await consumeFlowSessionCredits(supabase, sessionId, current.credits_remaining, { generationUnits: 1 });
+}
+
+/** Состояние этапа «Визуал» сохраняется поверх имеющегося; поля кредитов извне изменить нельзя. */
+export async function mergeFlowVisualState(
+  supabase: SupabaseClient,
+  sessionId: string,
+  patch: Record<string, unknown>,
+  remove: string[] = []
+): Promise<{ error: { message: string } | null }> {
+  const { error } = await supabase.rpc("merge_flow_visual_state", {
+    p_session: sessionId,
+    p_patch: patch,
+    p_remove: remove,
+  });
+  return { error };
 }

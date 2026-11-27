@@ -89,24 +89,11 @@ export function WorkspaceShell({
     <div className="flex min-h-full flex-col" style={{ ...wsSans, backgroundColor: panel.canvas }}>
       <div className="flex-1 px-6 pb-10 pt-8 sm:px-8 sm:pt-9 lg:px-10 lg:pb-12 lg:pt-10">
         <div className="mb-9 flex flex-col gap-4 sm:mb-10 lg:flex-row lg:items-start lg:justify-between lg:gap-6">
-          <nav aria-label="Разделы настроек" className="min-w-0 overflow-x-auto">
-            <div
-              className="inline-flex min-w-max rounded-[1.2rem] border p-1.5"
-              style={{
-                borderColor: panel.borderStrong,
-                backgroundColor: panel.track,
-              }}
-            >
-              <div className="flex gap-1">
-                {WORKSPACE_TABS.map((tab) => (
-                  <TabButton
-                    key={tab.id}
-                    tab={tab}
-                    active={navKey === tab.id}
-                    onClick={() => onNavChange(tab.id)}
-                  />
-                ))}
-              </div>
+          <nav aria-label="Разделы настроек" className="min-w-0">
+            <div className="flex min-w-0 flex-wrap gap-x-1 gap-y-1">
+              {WORKSPACE_TABS.map((tab) => (
+                <TabButton key={tab.id} tab={tab} active={navKey === tab.id} onClick={() => onNavChange(tab.id)} />
+              ))}
             </div>
           </nav>
 
@@ -114,12 +101,8 @@ export function WorkspaceShell({
             <button
               type="button"
               onClick={onOpenIntegration}
-              className="inline-flex shrink-0 items-center gap-2.5 self-start rounded-[0.95rem] border px-4 py-2.5 text-left transition hover:brightness-[1.02]"
-              style={{
-                borderColor: "rgba(46,90,67,0.16)",
-                backgroundColor: "rgba(255,255,255,0.72)",
-                boxShadow: "0 10px 28px -16px rgba(46,90,67,0.28), inset 0 1px 0 rgba(255,255,255,0.75)",
-              }}
+              className="inline-flex shrink-0 items-center gap-2.5 self-start rounded-[16px] border px-3.5 py-2 text-left transition-colors hover:bg-black/[0.03]"
+              style={{ borderColor: panel.borderStrong }}
             >
               <span
                 className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[0.75rem]"
@@ -160,14 +143,6 @@ export function WorkspaceShell({
               >
                 {section.title}
               </h2>
-              {navKey === "training" ? (
-                <span
-                  className="rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.14em]"
-                  style={{ backgroundColor: panel.salad, color: panel.text }}
-                >
-                  AI
-                </span>
-              ) : null}
             </div>
             <p
               className={`mt-3 text-[15px] leading-[1.65] sm:text-[16px] ${navKey === "training" ? "max-w-[52rem]" : "max-w-[42rem]"}`}
@@ -195,9 +170,7 @@ function InboxCompactShell({ children }: { children: ReactNode }) {
 function AnalyticsCompactShell({ children }: { children: ReactNode }) {
   return (
     <div className="flex min-h-full flex-col" style={{ ...wsSans, backgroundColor: panel.canvas }}>
-      <div className="flex-1 px-5 pb-10 pt-6 sm:px-7 sm:pt-7 lg:px-9 lg:pb-12">
-        {children}
-      </div>
+      <div className="flex flex-1 flex-col">{children}</div>
     </div>
   );
 }
@@ -234,50 +207,24 @@ function WorkspaceAreaShell({
   );
 }
 
-function TabButton({
-  tab,
-  active,
-  onClick,
-}: {
-  tab: WorkspaceTab;
-  active: boolean;
-  onClick: () => void;
-}) {
+function TabButton({ tab, active, onClick }: { tab: WorkspaceTab; active: boolean; onClick: () => void }) {
   return (
     <button
       type="button"
       onClick={onClick}
-      className="relative shrink-0 rounded-[0.95rem] px-4 py-3 sm:px-5 sm:py-3.5"
+      aria-current={active ? "page" : undefined}
+      className="relative shrink-0 rounded-[10px] px-3.5 py-2.5 outline-none transition-colors hover:bg-black/[0.04] focus-visible:ring-2 focus-visible:ring-[#6FC21D]"
     >
+      <span className="text-[15px] font-semibold tracking-[-0.01em]" style={{ color: active ? panel.text : panel.textMuted }}>
+        {tab.label}
+      </span>
       {active ? (
         <motion.span
           layoutId="ws-settings-tab"
-          className="absolute inset-0 rounded-[0.95rem]"
-          style={{
-            backgroundColor: "rgba(185,255,75,0.34)",
-            boxShadow:
-              "0 0 0 1px rgba(46,90,67,0.16), 0 8px 22px -12px rgba(46,90,67,0.35)",
-          }}
+          className="absolute inset-x-3.5 -bottom-0.5 h-[3px] rounded-full bg-[#011408]"
           transition={{ type: "spring", stiffness: 420, damping: 36 }}
         />
       ) : null}
-      <span
-        className="relative z-10 inline-flex items-center gap-2 text-[15px] font-semibold tracking-[-0.02em] sm:text-[16px]"
-        style={{ color: active ? panel.text : panel.textMuted }}
-      >
-        {tab.label}
-        {tab.badge ? (
-          <span
-            className="rounded-full px-2 py-0.5 text-[9px] font-bold uppercase tracking-[0.12em]"
-            style={{
-              backgroundColor: active ? panel.green : panel.greenSoft,
-              color: active ? panel.saladSoft : panel.green,
-            }}
-          >
-            {tab.badge}
-          </span>
-        ) : null}
-      </span>
     </button>
   );
 }

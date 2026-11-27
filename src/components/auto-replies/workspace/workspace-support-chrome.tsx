@@ -21,7 +21,7 @@ export function WorkspaceSupportChrome({
         type="button"
         onClick={() => setBugOpen(true)}
         title="Нашли дефект?"
-        className={`fixed z-[45] flex items-center justify-center rounded-lg border border-[#c9c1b6]/90 bg-[#F7F4ED]/95 p-2.5 text-[#5f5a52] shadow-md transition hover:bg-white hover:text-[#0a0a0a] ${
+        className={`fixed z-[45] flex items-center justify-center rounded-lg border border-[#E1E7E2]/90 bg-[#FFFFFF]/95 p-2.5 text-[#4C5A52] shadow-md transition hover:bg-white hover:text-[#011408] ${
           inboxTop ? "right-5 top-5 sm:right-6 sm:top-6" : "bottom-6 right-6"
         }`}
       >

@@ -1,10 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { generateFlowImage, isFlowImageProviderConfigured } from "@/lib/services/flow-image-generation";
-import { KieAiContentFilteredError, kieErrorToClient } from "@/lib/services/kie-ai-errors";
+import { ContentFilteredError, generationErrorToClient } from "@/lib/services/generation-errors";
 import { createServerClient } from "@/lib/supabase/server";
 import { getVisualQuota } from "@/lib/services/visual-generation-quota";
 import {
   consumeFlowSessionCredits,
+  refundFlowSessionCredits,
   getFlowSessionCredits,
 } from "@/lib/flow/flow-session-credits";
 import { photoCreditCost } from "@/lib/credits-pricing";
@@ -29,6 +30,8 @@ export const maxDuration = 600;
  * Использует тот же товар (референс из первого слайда), но с новой обстановкой/сценарием
  */
 export async function POST(request: NextRequest) {
+  // Возврат списанного, если генерация не удалась.
+  let refund: (() => Promise<unknown>) | null = null;
   // Проверяем наличие API ключа
   if (!isFlowImageProviderConfigured()) {
     return NextResponse.json({
@@ -232,6 +235,7 @@ export async function POST(request: NextRequest) {
       case "studio":
         scenarioPrompt = `СТУДИЙНЫЙ ПОДИУМ: Товар "${productName}" находится на профессиональном студийном подиуме или стенде. Фон - чистый студийный фон (белый, серый или черный). Профессиональное студийное освещение с мягкими тенями. Товар один, без дополнительных предметов. Стиль профессиональной студийной съемки для каталога.`;
         break;
+      case "lifestyle":
       case "living-space":
         scenarioPrompt = `ЖИЛОЕ ПРОСТРАНСТВО: Товар "${productName}" находится в домашней обстановке, в жилом пространстве. Реалистичная домашняя обстановка с соответствующими предметами интерьера, мебелью, декором. Естественное освещение, уютная атмосфера. Товар органично вписан в интерьер, выглядит естественно в домашней обстановке.`;
         break;
@@ -380,7 +384,7 @@ ${scenarioPrompt}${environmentReference}${userDescription}
         console.log(`✅ [slide] ${attemptLabel} готово (CDN)`);
         return { url: result.imageUrl };
       } catch (error: unknown) {
-        if (error instanceof KieAiContentFilteredError) throw error;
+        if (error instanceof ContentFilteredError) throw error;
         const msg = error instanceof Error ? error.message : String(error);
         console.error(`❌ [slide] ${attemptLabel}:`, msg);
         return {
@@ -389,6 +393,21 @@ ${scenarioPrompt}${environmentReference}${userDescription}
         };
       }
     };
+
+    const consumed = await consumeFlowSessionCredits(supabase as any, sessionId, photoCost);
+    if (!consumed.ok) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "Недостаточно кредитов Потока.",
+          code: "insufficient_flow_credits",
+          credits_remaining: consumed.state?.credits_remaining ?? 0,
+          credits_total: consumed.state?.credits_total ?? 0,
+        },
+        { status: 403 }
+      );
+    }
+    refund = () => refundFlowSessionCredits(supabase as any, sessionId, photoCost);
 
     const { url: generatedLocalUrl, errors: slideErrors } = await runSlideGenerationRace(
       runWaveSpeedOnce
@@ -404,10 +423,7 @@ ${scenarioPrompt}${environmentReference}${userDescription}
 
     console.log(`✅ Слайд сгенерирован: ${generatedLocalUrl}`);
 
-    const consumed = await consumeFlowSessionCredits(supabase as any, sessionId, photoCost);
-    if (!consumed.ok) {
-      console.warn("[slide] consume credits after success failed:", consumed.error);
-    }
+    refund = null;
     const quotaAfter = await getVisualQuota(supabase as any, sessionId);
 
     return NextResponse.json({
@@ -423,6 +439,7 @@ ${scenarioPrompt}${environmentReference}${userDescription}
 
   } catch (error: any) {
     console.error("❌ Ошибка генерации слайда:", error);
+    await refund?.();
     const errorString = String(error?.message ?? error);
     let status = 500;
 
@@ -445,7 +462,7 @@ ${scenarioPrompt}${environmentReference}${userDescription}
       );
     }
 
-    const payload = kieErrorToClient(error);
+    const payload = generationErrorToClient(error);
     if (payload.code === "CONTENT_FILTER") status = 422;
     return NextResponse.json(
       { success: false, error: payload.message, ...(payload.code ? { code: payload.code } : {}) },
