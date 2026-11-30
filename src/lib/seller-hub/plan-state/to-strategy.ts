@@ -25,38 +25,51 @@ function programAction(step: Step, product: PlanProduct, plan: WrittenPlan): Pla
     const percent = from && to ? priceStep(from, to) : null;
     return percent ? { type: "price", direction: step.id === "price_up" ? "raise" : "lower", stepPercent: percent, reason } : null;
   }
+  // Выход из акции кнопкой сбрасывает скидку продавца целиком: при большом скачке цены это делает человек.
+  if (step.id === "promo_exit" && product.basePrice != null && product.input.priceBuyer != null && product.basePrice > product.input.priceBuyer * 1.1) return null;
   if (step.id === "promo_join" || step.id === "promo_exit") {
     const promo = product.input.promos.find((p) => step.text.includes(`«${p.name}»`));
     return promo ? { type: step.id, promoId: promo.id, reason } : null;
   }
-  if (step.id === "ad_pause") {
-    const campaign = product.campaigns.find((c) => c.active);
-    return campaign ? { type: campaign.onlyThis ? "ads_pause" : "ads_remove_nm", campaignId: campaign.campaignId, reason } : null;
-  }
   if (step.id === "ad_test") return { type: "ads_create_test", reason, capRub: plan.skeleton.money?.profit && plan.skeleton.money.profit > 0 ? plan.skeleton.money.profit : 300 };
   return null;
 }
+
+const stop = (c: PlanProduct["campaigns"][number], reason: string): PlanAction => ({ type: c.onlyThis ? "ads_pause" : "ads_remove_nm", campaignId: c.campaignId, reason });
+const PRICE_IDS = ["price_up", "price_down", "price_back"];
 
 const FLOW: Partial<Record<Step["id"], StrategyStep["flow"]>> = { photos: "visual", main_photo: "visual", description: "description", reply_questions: "auto_replies", reply_reviews: "auto_replies" };
 
 export function toStrategy(plan: WrittenPlan, product: PlanProduct): Strategy {
   const s: Schedule = plan.schedule;
   const steps: StrategyStep[] = [];
+  /** Номер последнего ценового шага программы: от него зависят следующий шаг и возврат цены. */
+  let priced: number | null = null;
+  const orders = product.input.orders28 ?? 0;
   for (const step of s.steps) {
     const day = step.day - 1;
     const when = day === 0 ? "сразу" : `на ${step.day}-й день`;
     // Возврат цены: программа предложит его, только если заказы так и не выросли.
     if (step.id === "follow_up" && step.text.includes("вернуть цену")) {
-      const priced = s.steps.filter((x) => x.id === "price_down" || x.id === "price_back" || x.id === "promo_join");
-      const [from, to] = priced.length === 1 ? amounts(priced[0]!.text) : [];
-      const percent = from && to && priced[0]!.id !== "promo_join" ? priceStep(from, to) : null;
-      const action: PlanAction | null = percent ? { type: "price", direction: "raise", stepPercent: percent, reason: step.why } : null;
-      steps.push({ step: step.text, by: action ? "program" : "human", day, when, action, ...(action ? { onlyIf: { metric: "orders_28d", op: "<=", value: product.input.orders28 ?? 0 } } : {}) });
+      const lowered = s.steps.filter((x) => x.id === "price_down" || x.id === "price_back");
+      const [from, to] = lowered.length === 1 ? amounts(lowered[0]!.text) : [];
+      const percent = from && to ? priceStep(from, to) : null;
+      const action: PlanAction | null = percent && priced != null ? { type: "price", direction: "raise", stepPercent: percent, reason: step.why } : null;
+      steps.push({ step: step.text, by: action ? "program" : "human", day, when, action, ...(action ? { after: { step: priced!, days: plan.skeleton.pause }, onlyIf: { metric: "orders_28d" as const, op: "<=" as const, value: orders } } : {}) });
+      continue;
+    }
+    // Остановку пробной рекламы по расходу делает программа сама: отдельного шага для этого нет.
+    if (step.id === "follow_up" && s.steps.some((x) => x.id === "ad_test") && step.text.includes("остановить её")) continue;
+    if (step.id === "ad_pause") {
+      for (const c of product.campaigns.filter((x) => x.active)) steps.push({ step: step.text, by: "program", day, when, action: stop(c, step.why) });
       continue;
     }
     const action = step.id === "follow_up" ? null : programAction(step, product, plan);
     const flow = action || step.id === "follow_up" ? undefined : FLOW[step.id];
-    steps.push({ step: step.text, by: action ? "program" : "human", day, when, action, ...(flow ? { flow } : {}) });
+    const isPrice = action != null && PRICE_IDS.includes(step.id);
+    const second = isPrice && priced != null;
+    steps.push({ step: step.text, by: action ? "program" : "human", day, when, action, ...(flow ? { flow } : {}), ...(second ? { after: { step: priced!, days: plan.skeleton.pause }, ...(step.id === "price_down" ? { onlyIf: { metric: "orders_28d" as const, op: "<=" as const, value: orders } } : {}) } : {}) });
+    if (isPrice) priced = steps.length - 1;
     if (step.id === "ad_test" && action) {
       steps.push({ step: "Пополните созданную кампанию и запустите её. Когда она заработает, программа остановит её по пределу расхода, если заказов не будет.", by: "human", day, when, action: null });
     }
@@ -71,5 +84,6 @@ export function toStrategy(plan: WrittenPlan, product: PlanProduct): Strategy {
     reviewAfterDays: s.durationDays,
     failNote: "",
     fallback: "",
+    graceDays: 7,
   };
 }

@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
+import { isOutdatedPlan } from "@/lib/seller-hub/plan-state/decide";
+import { PLAN_VERSION } from "@/lib/seller-hub/plan-state/write";
 import { requireSellerHubUser } from "@/lib/seller-hub/access";
 import { syncAgentProposals } from "@/lib/seller-hub/agent/repository";
 import { composeSnapshot } from "@/lib/seller-hub/sync/derive";
@@ -41,9 +43,11 @@ export async function GET(request: NextRequest) {
       .eq("marketplace_id", MARKETPLACE)
       .eq("status", "open")
       .order("last_seen_at", { ascending: false })
-      .limit(50);
+      .limit(300);
     if (error) throw error;
-    return NextResponse.json({ ok: true, findings: data ?? [] });
+    // Планы прежней версии не показываем: они обновятся при следующем пересчёте.
+    const current = (data ?? []).filter((r) => !isOutdatedPlan(r, PLAN_VERSION));
+    return NextResponse.json({ ok: true, findings: current });
   } catch {
     return NextResponse.json({ ok: false, error: "Находки ИИ не прочитались" }, { status: 502 });
   }

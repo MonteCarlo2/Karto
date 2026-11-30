@@ -3,6 +3,8 @@ import { requireSellerHubUser } from "@/lib/seller-hub/access";
 import { FINDING_KIND_LABEL } from "@/lib/seller-hub/agent/ai-observer";
 import { unifyFeed, type FeedFinding } from "@/lib/seller-hub/agent/feed";
 import { normalizeStoredStrategy } from "@/lib/seller-hub/agent/strategy";
+import { isOutdatedPlan } from "@/lib/seller-hub/plan-state/decide";
+import { PLAN_VERSION } from "@/lib/seller-hub/plan-state/write";
 import { listSellerHubTasks } from "@/lib/seller-hub/task-engine/repository";
 import { createServerClient } from "@/lib/supabase/server";
 
@@ -17,10 +19,10 @@ export async function GET(request: NextRequest) {
     const db = createServerClient();
     const [tasks, found] = await Promise.all([
       listSellerHubTasks(auth.user.id, "wildberries"),
-      db.from("seller_hub_ai_findings").select("id, nm_id, kind, severity, title, what, why_now, human_advice, evidence, second_opinion, second_reason, action, origin, task_id, task_ids, verdict, strategy, strategy_state, algorithm_view, status, owner_accepted, autopilot, action_note").eq("user_id", auth.user.id).eq("marketplace_id", "wildberries").in("status", ["open", "not_problem"]).limit(200),
+      db.from("seller_hub_ai_findings").select("id, nm_id, kind, severity, title, what, why_now, human_advice, evidence, second_opinion, second_reason, action, origin, task_id, task_ids, verdict, strategy, strategy_state, algorithm_view, status, owner_accepted, autopilot, action_note").eq("user_id", auth.user.id).eq("marketplace_id", "wildberries").in("status", ["open", "not_problem"]).order("last_seen_at", { ascending: false }).limit(400),
     ]);
     if (found.error) throw found.error;
-    const rows = found.data ?? [];
+    const rows = (found.data ?? []).filter((r) => !isOutdatedPlan(r, PLAN_VERSION));
     const notProblem = new Map(rows.filter((r) => r.status === "not_problem").flatMap((r) => (Array.isArray(r.task_ids) ? (r.task_ids as string[]) : []).map((id) => [id, { title: String(r.title), diagnosis: String(r.what ?? "") }] as const)));
     const findings: FeedFinding[] = rows.filter((r) => r.status === "open").map((r) => ({
       id: String(r.id),

@@ -139,6 +139,8 @@ export type ContentEditAction = { type: "content_edit"; field: "title" | "descri
 export type PlanAction = PriceAction | AdsPauseAction | AdsResumeAction | AdsBidAction | AdsCreateTestAction | ContentEditAction | PromoExitAction | AdsRemoveNmAction | AdsAddNmAction | AdsDepositAction | ClubDiscountAction | PromoJoinAction | AdsMinusPhrasesAction | AdsPlacementsAction | AdsDailyLimitAction | CharacteristicsEditAction;
 
 export type StrategyStep = {
+  /** Шаг имеет смысл только после выполненного шага цены: предлагается не раньше чем через days дней после него. */
+  after?: { step: number; days: number };
   /** Условие-триггер: шаг программы предлагается, только когда наступил его день и условие выполнено по свежим данным («остаток ≤ 14 дней до нуля»). Нет условия: по дню. */
   onlyIf?: Criterion;
   step: string;
@@ -160,6 +162,8 @@ export type CheckLook = { metric: CriteriaMetric; expect: "up" | "down" | "hold"
 export type StrategyCheck = { day: number; label: string; look: CheckLook[] };
 
 export type Strategy = {
+  /** Сколько дней сверх срока ждать, пока владелец выполнит доступный шаг программы. */
+  graceDays?: number;
   goal: string;
   steps: StrategyStep[];
   /** Контрольные точки, которые задаёт ИИ под ситуацию (может не быть). */
@@ -500,7 +504,7 @@ export function evaluateStrategy(strategy: Strategy, state: StrategyState, facts
   };
   if (guardBroken && elapsedDays >= Math.min(firstCheck, 3)) end("not_worked", "нарушен ограничитель плана: " + strategy.guards.filter((c) => facts[c.metric] != null && !criterionMet(facts, c)).map(describeCriterion).join("; "));
   else if (successMet && elapsedDays >= firstCheck) end("worked");
-  else if (strategy.reviewAfterDays != null && elapsedDays >= strategy.reviewAfterDays) {
+  else if (strategy.reviewAfterDays != null && elapsedDays >= strategy.reviewAfterDays && !(elapsedDays < strategy.reviewAfterDays + (strategy.graceDays ?? 0) && strategy.steps.some((s, i) => s.by === "program" && s.action && !next.doneSteps?.includes(i) && (!s.after || next.doneSteps?.includes(s.after.step))))) {
     if (strategy.success.length === 0) end("observed");
     else end("not_worked", "срок итога вышел, критерии успеха не выполнены");
   }
@@ -537,7 +541,7 @@ export function stepProgress(strategy: Strategy, state: StrategyState, nowMs: nu
     if (kind === "program") status = state.doneSteps?.includes(index) ? "done" : "upcoming";
     else status = state.humanSteps?.[String(index)]?.status ?? "upcoming";
     // Шаг с условием-триггером не «ждёт отметки», пока условие не сработало: он наготове.
-    if (status === "upcoming" && Number.isFinite(acceptedMs) && nowMs >= acceptedMs + step.day * DAY_MS && !(kind === "program" && step.onlyIf)) status = "due";
+    if (status === "upcoming" && Number.isFinite(acceptedMs) && nowMs >= acceptedMs + step.day * DAY_MS && !(kind === "program" && (step.onlyIf || step.after))) status = "due";
     return { index, step, kind, status };
   });
 }
@@ -545,7 +549,7 @@ export function stepProgress(strategy: Strategy, state: StrategyState, nowMs: nu
 /** Сводка по исполнению плана: сколько сделано, пропущено, ждёт. Нужна для честной оценки результата («план выполнен не полностью») и для следующей попытки. */
 export function stepCompliance(strategy: Strategy, state: StrategyState, nowMs: number): { total: number; done: number; skipped: number; waiting: number; text: string } {
   // Шаги-триггеры, которые не понадобились (условие не наступило), в исполнение плана не входят.
-  const list = stepProgress(strategy, state, nowMs).filter((x) => !(x.step.onlyIf && x.kind === "program" && x.status === "upcoming"));
+  const list = stepProgress(strategy, state, nowMs).filter((x) => !((x.step.onlyIf || x.step.after) && x.kind === "program" && x.status === "upcoming"));
   const done = list.filter((x) => x.status === "done").length;
   const skipped = list.filter((x) => x.status === "skipped").length;
   const waiting = list.filter((x) => x.status === "due").length;
@@ -576,6 +580,9 @@ export function dueProgramSteps(strategy: Strategy, input: { doneSteps: number[]
     if (input.doneSteps.includes(ref.index)) continue;
     const forced = input.forced?.includes(ref.index) === true;
     if (!forced && input.nowMs < input.acceptedAtMs + ref.step.day * DAY_MS) continue;
+    // Возврат цены или второй шаг без выполненного первого не имеют смысла.
+    const after = ref.step.after;
+    if (after && (!input.doneSteps.includes(after.step) || (!forced && (input.lastPriceDoneAtMs == null || input.nowMs < input.lastPriceDoneAtMs + after.days * DAY_MS)))) continue;
     if (!forced && ref.step.onlyIf && !(input.current?.[ref.step.onlyIf.metric] != null && criterionMet(input.current, ref.step.onlyIf))) continue;
     if (PRICE_LIKE.has(ref.step.action.type)) {
       // Цена меняется не чаще раза в сутки и по одному шагу за раз: следующий шаг цены ждёт, пока выполнен предыдущий.

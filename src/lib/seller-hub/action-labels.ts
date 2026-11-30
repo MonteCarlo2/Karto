@@ -3,6 +3,7 @@
 export const ACTION_LABEL: Record<string, string> = {
   ad_deposit: "Пополнение бюджета кампании",
   ad_pause: "Пауза кампании",
+  ad_guard: "Предел расхода пробной рекламы",
   ad_start: "Запуск кампании",
   ad_minus: "Минус-фразы в кампанию",
   ad_bid: "Изменение ставки",

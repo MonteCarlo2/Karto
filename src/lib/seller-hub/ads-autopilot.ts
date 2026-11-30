@@ -4,6 +4,7 @@ import { parseAdDepositRequest } from "@/lib/seller-hub/ads-deposit";
 import { evaluateSpendGuard, parseSpendGuards, type SpendGuard } from "@/lib/seller-hub/ads-spend-guard";
 import { moscowDateKey } from "@/lib/seller-hub/complete-days";
 import { openSellerHubWbToken } from "@/lib/seller-hub/wb-token";
+import { isSandboxOn } from "@/lib/seller-hub/sandbox";
 import { supabaseSellerHubSecretDb } from "@/lib/seller-hub/wb-token-store";
 import { fetchWbAdsSnapshot, fetchWbAdsStats } from "@/lib/services/wildberries/advert-client";
 import { depositWbAdBudget, toggleWbAdCampaign } from "@/lib/services/wildberries/ads-write-client";
@@ -135,6 +136,11 @@ export async function runSpendGuardForUser(userId: string, dry: boolean): Promis
     const rule = rules?.[0];
     const guards = rule?.enabled === true ? parseSpendGuards(rule.params) : [];
     if (guards.length === 0) return out;
+    // В песочнице ничего в WB не меняем.
+    if (await isSandboxOn(supabase, userId)) {
+      out.skipped.push("Включена песочница");
+      return out;
+    }
     const opened = await openSellerHubWbToken(userId, supabaseSellerHubSecretDb(supabase));
     if (!opened.ok) {
       out.skipped.push("Кабинет Wildberries не подключён или токен недоступен");

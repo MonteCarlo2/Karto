@@ -6,7 +6,7 @@ import { extractJson } from "@/lib/seller-hub/llm";
 import { checkText, frame, schedule, type ActionId, type Choice, type Plan, type Schedule } from "./composer";
 import type { PlanProduct } from "./from-snapshot";
 
-export const PLAN_VERSION = "p1";
+export const PLAN_VERSION = "p2";
 export const PLAN_AUTHOR_MODEL = process.env.SELLER_HUB_PLAN_AUTHOR || "openai/gpt-6.1-terra";
 export const PLAN_CHECKER_MODEL = process.env.SELLER_HUB_PLAN_CHECKER || "anthropic/claude-sonnet-5.5";
 
@@ -58,7 +58,7 @@ export type WrittenPlan = {
 
 type Answer = { title?: unknown; causes?: unknown; actions?: Array<{ id?: unknown }> };
 
-export async function writePlan(product: PlanProduct, skeleton: Plan, ask: PlanAsk, render: (title: string, causes: string[], s: Schedule) => string): Promise<WrittenPlan | null> {
+export async function writePlan(product: PlanProduct, skeleton: Plan, ask: PlanAsk, render: (title: string, causes: string[], s: Schedule) => string): Promise<WrittenPlan> {
   const payload = JSON.stringify({
     facts: { ...product.facts, broken: skeleton.broken, money_per_sale: skeleton.money },
     candidates: skeleton.candidates.map((x) => ({ id: x.id, what: x.label, detail: x.detail, always_in_plan: Boolean(x.required) })),
@@ -98,7 +98,8 @@ export async function writePlan(product: PlanProduct, skeleton: Plan, ask: PlanA
     if (blockers.length === 0) break;
     feedback = `\n\nПроверяющий запретил этот план: ${blockers.join("; ")}. Исправь причины и выбор действий и верни полный JSON.`;
   }
-  return last ? { ...last, costUsd, calls } : null;
+  if (last) return { ...last, costUsd, calls };
+  return { title: "План не составлен", causes: [], skeleton, schedule: schedule(skeleton, []), blockers: ["автор не дал годного ответа"], advice: [], costUsd, calls };
 }
 
 export { frame };

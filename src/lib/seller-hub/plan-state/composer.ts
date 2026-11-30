@@ -47,6 +47,13 @@ export type ComposeInput = {
   adSpend: number;
   adOrders: number;
   promos: Promo[];
+  /** Что владелец запретил трогать. */
+  forbid?: Array<"prices" | "ads" | "cards">;
+  /** Пределы цены из настроек: запас над безубыточной (доля), своя нижняя цена, наибольший шаг (%), нижняя маржа (%). */
+  floorCushion?: number;
+  minPrice?: number | null;
+  maxStepPct?: number | null;
+  minMarginPct?: number;
 };
 
 export const RULES = {
@@ -56,6 +63,8 @@ export const RULES = {
   costRise: 0.15,
   priceStepUp: PRICE_STEP_UP,
   priceStepDown: 0.03,
+  /** Ниже безубыточной с этим запасом цену не опускаем: тот же предел, что у кнопки на сайте. */
+  floorCushion: 0.05,
   /** Вернуть прежнюю цену можно не дальше этой доли от нынешней. */
   maxPriceBack: 0.1,
   /** Сколько заказов должно успеть пройти, чтобы увидеть реакцию на новую цену: от этого зависит пауза между шагами. */
@@ -199,6 +208,7 @@ export function frame(input: ComposeInput): Frame {
   const pause = pauseDays(orders);
   const problem = (dropped || noSales || stuckInCart) && !season;
 
+  if (input.stock == null) return { kind: "observe", text: "Остаток не загрузился: не советуем ничего, пока не увидим его." };
   if (stock === 0) return { kind: "observe", text: "Товара нет в наличии: сначала поставка. Планы по цене и рекламе вернутся, когда он появится." };
   if (!losing && !problem && !low && !adBad && !lossPromo && input.questions === 0 && !weak) {
     return {
@@ -231,16 +241,27 @@ export function frame(input: ComposeInput): Frame {
   // Цену снижаем, когда мешает она: не кладут в корзину, не доходят до заказа или остаток лежит. Если просто реже открывают, дело не в ней.
   const priceIsSuspect = broken.includes("cart") || broken.includes("order") || ((noSales || dropped) && broken.length === 0 && !unseen);
 
+  const mayPrice = !input.forbid?.includes("prices");
+  const allowed = (percent: number) => [5, 3, 2, 1].find((x) => x <= Math.min(percent, input.maxStepPct ?? percent)) ?? 1;
+  const stepUp = allowed(RULES.priceStepUp * 100) / 100;
+  const stepDown = allowed(RULES.priceStepDown * 100) / 100;
+  // Самая низкая цена, которую программа вправе предложить.
+  let floor = m ? Math.ceil(m.breakEven * (1 + (input.floorCushion ?? RULES.floorCushion))) : 0;
+  if (input.minPrice != null) floor = Math.max(floor, Math.ceil(input.minPrice));
+  if (m && price != null && (input.minMarginPct ?? 0) > 0) {
+    const share = m.payout / price - input.minMarginPct! / 100;
+    floor = Math.max(floor, share > 0 ? Math.ceil((m.spent + m.cost) / share) : Number.MAX_SAFE_INTEGER);
+  }
   // Цена вверх: либо каждая продажа в убыток, либо остаток надо растянуть до поставки. Тому, что не берут, цену не поднимаем.
   const hopeless = m != null && price != null && losing && m.payout < m.spent && m.breakEven > price * (1 + RULES.hopelessGap);
-  if (hopeless && !noSales) {
+  if (hopeless && !noSales && mayPrice) {
     add("sellout", "user", `Решить: поставить цену не ниже ${rub(m!.breakEven)} или снять товар с продажи`, 2, `сейчас ${rub(price!)}, и каждая продажа забирает деньги даже без учёта себестоимости`, true);
   }
-  if (m && price != null && !noSales && !hopeless && (losing || (critical && profitable))) {
+  if (mayPrice && m && price != null && !noSales && !hopeless && (losing || (critical && profitable))) {
     // Тот же первый шаг, что советует задача.
-    const first = firstPriceStep(price);
+    const first = stepUp === RULES.priceStepUp ? firstPriceStep(price) : Math.round(price * (1 + stepUp));
     // Второй шаг нужен, только если после первого товар всё ещё в убытке.
-    const second = Math.round(price * (1 + 2 * RULES.priceStepUp));
+    const second = Math.round(price * (1 + 2 * stepUp));
     prices = losing && pause <= RULES.twoStepPause && first < m.breakEven ? [first, second] : [first];
     add("price_up", "program",
       prices.length > 1 ? `Поднять цену: ${rub(price)} → ${rub(first)}, затем → ${rub(second)}` : `Поднять цену: ${rub(price)} → ${rub(first)}`,
@@ -254,21 +275,21 @@ export function frame(input: ComposeInput): Frame {
     add("sellout", "user", "Решить судьбу остатка: вывезти со склада или распродать и не пополнять", 2, `по нынешней цене каждая продажа в убыток, в ноль выходит цена около ${rub(m!.breakEven)}, а товар и так не берут`, true);
   }
 
-  if (m && price != null && maySell && problem) {
+  if (mayPrice && m && price != null && maySell && problem) {
     const was = input.avgPricePrev ?? 0;
     const now = input.avgPrice ?? 0;
     const rose = was > 0 && now >= was * 1.05;
-    const back = rose ? Math.max(m.breakEven, Math.ceil(price * Math.max(1 - RULES.maxPriceBack, was / now))) : null;
+    const back = rose ? Math.max(floor, Math.ceil(price * Math.max(1 - RULES.maxPriceBack, was / now))) : null;
     if (back != null && back < price && (broken.includes("order") || broken.includes("cart"))) {
       prices = [back];
-      add("price_back", "program", `Вернуть цену ближе к прежней: ${rub(price)} → ${rub(back)}`, Math.max(pause, RULES.shortDays), `заказы шли по более низкой цене; не ниже безубыточной ${rub(m.breakEven)}`);
+      add("price_back", "program", `Вернуть цену ближе к прежней: ${rub(price)} → ${rub(back)}`, Math.max(pause, RULES.shortDays), `заказы шли по более низкой цене; безубыточная ${rub(m.breakEven)}`);
     } else if (priceIsSuspect) {
-      const first = Math.round(price * (1 - RULES.priceStepDown));
+      const first = Math.round(price * (1 - stepDown));
       const costs = (value: number) => (price - value) * (m.payout / price) <= m.profit * RULES.maxProfitCut;
-      if (first >= m.breakEven && first < price && costs(first)) {
-        const second = Math.max(m.breakEven, Math.round(price * (1 - 2 * RULES.priceStepDown)));
+      if (first >= floor && first < price && costs(first)) {
+        const second = Math.max(floor, Math.round(price * (1 - 2 * stepDown)));
         prices = second < first && costs(second) && pause <= RULES.twoStepPause ? [first, second] : [first];
-        add("price_down", "program", prices.length > 1 ? `Снизить цену: ${rub(price)} → ${rub(first)}, затем → ${rub(second)}` : `Снизить цену: ${rub(price)} → ${rub(first)}`, pause * prices.length, `не ниже безубыточной ${rub(m.breakEven)}`);
+        add("price_down", "program", prices.length > 1 ? `Снизить цену: ${rub(price)} → ${rub(first)}, затем → ${rub(second)}` : `Снизить цену: ${rub(price)} → ${rub(first)}`, pause * prices.length, `безубыточная ${rub(m.breakEven)}`);
       }
     }
   }
@@ -304,8 +325,8 @@ export function frame(input: ComposeInput): Frame {
   const own = input.sellerWarehouse === true;
   if (losing && m!.spentBefore != null) {
     add("warehouses", "user", own ? "Проверить тариф доставки этого товара и склад, с которого вы отгружаете" : "Проверить склады и тариф доставки этого товара", 2, "доставка подорожала", true);
-  } else if (problem && !losing && broken.includes("order")) {
-    add("warehouses", "user", own ? "Проверить, за сколько дней вы отгружаете заказы" : "Проверить, на каких складах лежит товар", 2, own ? "товар на вашем складе: долгая отгрузка удлиняет доставку" : "долгая доставка в крупные регионы мешает дойти до заказа");
+  } else if (problem && broken.includes("order")) {
+    add("warehouses", "user", own ? "Проверить, за сколько дней вы отгружаете заказы" : "Проверить, на каких складах лежит товар", 2, own ? "товар на вашем складе: долгая отгрузка удлиняет доставку" : "долгая доставка в крупные регионы мешает дойти до заказа", losing);
   }
   if (noSales && input.opens28 === 0) add("visibility", "user", "Проверить, находится ли товар на сайте по артикулу и не скрыт ли он", 1, "за 28 дней карточку не открыли ни разу", true);
 
@@ -318,12 +339,17 @@ export function frame(input: ComposeInput): Frame {
     const seenLess = problem && (broken.includes("opens") || unseen);
     if (weak || seenLess) {
       // Если товар не открывают, без поиска не обойтись: характеристики и название обязательны.
-      if (weak) add("characteristics", "program", "Заполнить пустые характеристики", RULES.contentDays, score, unseen || broken.includes("opens"));
-      add("title", "program", "Обновить название (покажем «было → станет»)", RULES.contentDays, score, unseen && weak);
+      if (weak) add("characteristics", "user", "Заполнить пустые характеристики в карточке", RULES.contentDays, score, unseen || broken.includes("opens"));
+      add("title", "user", "Обновить название в карточке", RULES.contentDays, score, unseen && weak);
     }
-    if (weak && !unseen) add("description", "program", "Обновить описание (покажем «было → станет»)", RULES.contentDays, score);
+    if (weak && !unseen) add("description", "user", "Обновить описание (черновик можно подготовить в «Мастерской»)", RULES.contentDays, score);
     if (problem && (broken.includes("opens") || broken.includes("cart"))) add("main_photo", "user", "Заменить главное фото (варианты можно подготовить в «Потоке»)", RULES.contentDays, "его видят первым, по нему решают, открывать ли и брать ли", broken.includes("opens"));
     if (need && (weak || problem)) add("photos", "user", "Добавить фото и видео (фото можно подготовить в «Потоке»)", RULES.contentDays, need);
+  }
+  const area = (id: ActionId) => (PRICE_LIKE.includes(id) || id === "promo_exit" ? "prices" : id.startsWith("ad_") ? "ads" : CARD.includes(id) ? "cards" : null);
+  for (let i = candidates.length - 1; i >= 0; i -= 1) {
+    const a = area(candidates[i]!.id);
+    if (a && input.forbid?.includes(a)) candidates.splice(i, 1);
   }
   if (candidates.length === 0) {
     return { kind: "observe", text: losing ? "Каждая продажа в убыток, и менять цену не на чем: решите, пополнять ли этот товар." : "Подходящего действия сейчас нет. Наблюдаем и вернёмся, если что-то изменится." };
@@ -417,7 +443,7 @@ export function schedule(f: Plan, chosen: Choice[]): Schedule {
       const after = priceStart + f.prices.length * f.pause;
       end = Math.max(end, after);
       if (c.id !== "price_up") {
-        followUps.push({ day: after, id: "follow_up", who: "program", text: `Если заказы не выросли: вернуть цену ${rub(f.priceNow)}`, why: "не терять деньги на каждой продаже без эффекта" });
+        followUps.push({ day: after, id: "follow_up", who: f.prices.length === 1 ? "program" : "user", text: `Если заказы не выросли: вернуть цену ${rub(f.priceNow)}`, why: "не терять деньги на каждой продаже без эффекта" });
       } else if (f.losing && f.money && f.money.breakEven > f.prices.at(-1)! && !has("sellout")) {
         followUps.push({ day: after, id: "follow_up", who: "user", text: `Решить по остатку: поднимать цену дальше (в ноль около ${rub(f.money.breakEven)}) или ${f.money.payout < f.money.spent ? "вывезти товар со склада" : "распродать"} и не пополнять`, why: "убыток стал меньше, но решение о товаре за вами" });
       }
