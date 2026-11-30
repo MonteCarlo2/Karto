@@ -97,10 +97,12 @@ export function planProducts(snapshot: SellerCatalogSnapshot, tasks: PlanTask[],
 
     // Колебание средней цены меньше 5% — не причина: ИИ его не видит.
     const avgMoved = Math.abs((input.avgPrice ?? 0) / (input.avgPricePrev || 1) - 1) >= 0.05;
+    // На нескольких корзинах доля заказов случайна: ИИ её не видит, чтобы не строить на ней выводы.
+    const fewCarts = ((input.opens28 ?? 0) * (input.cartPct ?? 0)) / 100 < 10;
     const facts: Record<string, unknown> = {
       name: item.title, price, warehouse: input.sellerWarehouse ? "склад продавца" : "склад WB",
       orders_28d: input.orders28, orders_prev_28d: input.ordersPrev28, opens_28d: input.opens28, opens_prev_28d: input.opensPrev28,
-      cart_pct: input.cartPct, cart_pct_prev: input.cartPctPrev, cart_to_order_pct: input.orderPct, cart_to_order_pct_prev: input.orderPctPrev,
+      cart_pct: input.cartPct, cart_pct_prev: input.cartPctPrev, ...(fewCarts ? {} : { cart_to_order_pct: input.orderPct, cart_to_order_pct_prev: input.orderPctPrev }),
       ...(avgMoved ? { avg_order_price: input.avgPrice, avg_order_price_prev: input.avgPricePrev } : {}),
       stock: input.stock, rating: fb?.ratingAvg ?? null, unanswered_questions: input.questions, recent_negative_reviews: input.negatives,
       content_score: input.contentScore, photos: input.photos, video: input.hasVideo,

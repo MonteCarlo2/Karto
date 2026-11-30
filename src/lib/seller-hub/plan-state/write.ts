@@ -21,6 +21,7 @@ const PLAYBOOK = `Как рассуждает сильный менеджер:
 export const AUTHOR_SYSTEM = `Ты опытный менеджер по продажам на Wildberries. Программа уже посчитала деньги и список возможных действий с конкретными ценами. Тебе нужно:
 1. Назвать 1–3 самые вероятные причины проблемы простыми словами, как предположения («возможно…», «похоже…»), строго по фактам.
 Не называй причиной падения вопросы без ответа или отсутствие видео, если broken этого не показывает. Не придумывай, что покупателям что-то непонятно: причина должна следовать из фактов. Если broken пуст и проблема только в деньгах или остатке, назови именно это.
+Если в broken есть order, одна из причин обязана быть про то, что из корзины реже доходят до заказа (предположение о цене или сроке доставки). Это нужно и тогда, когда товар убыточный. Но если в этом плане цена растёт, не называй цену причиной: говори о сроке доставки, фото или отзывах.
 2. Выбрать из candidates действия, которые вместе решают проблему. Каждое действие должно отвечать на названную причину. Не называй причину, на которую в плане нет действия. Не меняй всё сразу без нужды.
 Правила:
 - Пиши коротко и обычными словами. Никаких цифр: их покажет программа.
@@ -38,9 +39,11 @@ blockers — только то, из-за чего план показывать
 4) в тексте обещано то, чего в плане нет.
 advice — всё остальное: что можно было бы добавить или сделать иначе.
 Строки с «>» в начале — пояснения программы, а не обещанные шаги.
-Не считай блокером: то, что задано программой (шаг цены 5% и суммарно 10%, срок не длиннее 14 дней, дни шагов, формулировки действий и пометок), малое число заказов, отсутствие действия, которого нет в available_actions, предположения со словами «возможно» и «похоже», если они не противоречат фактам, и шаги «проверить».
+Не считай блокером: пробную рекламу с пределом расхода для товара без продаж (это правило программы), то, что задано программой (шаг цены 5% и суммарно 10%, срок не длиннее 14 дней, дни шагов, формулировки действий и пометок), малое число заказов, отсутствие действия, которого нет в available_actions, предположения со словами «возможно» и «похоже», если они не противоречат фактам, и шаги «проверить».
 ${PLAYBOOK}
-Ответ только JSON: {"blockers":["коротко и конкретно"],"advice":["…"]}`;
+Не считай блокером и то, что убыточному товару поднимают цену при падающих заказах: это правило программы, риск оговорён в пометке.
+Не больше трёх пунктов в каждом списке, каждый одним коротким предложением.
+Ответ только JSON: {"blockers":["…"],"advice":["…"]}`;
 
 export type PlanAsk = (system: string, user: string, model: string) => Promise<{ text: string; costUsd: number }>;
 
@@ -86,11 +89,16 @@ export async function writePlan(product: PlanProduct, skeleton: Plan, ask: PlanA
     }
     const chosen: Choice[] = actions.map((a) => ({ id: String(a.id) as ActionId, why: "" }));
     const plan = schedule(skeleton, chosen);
-    const second = await ask(CHECKER_SYSTEM, JSON.stringify({ facts: { ...product.facts, broken: skeleton.broken, money_per_sale: skeleton.money }, available_actions: skeleton.candidates.map((x) => x.label), plan: render(title, causes, plan) }), PLAN_CHECKER_MODEL);
-    costUsd += second.costUsd;
-    calls += 1;
+    const question = JSON.stringify({ facts: { ...product.facts, broken: skeleton.broken, money_per_sale: skeleton.money }, available_actions: skeleton.candidates.map((x) => x.label), plan: render(title, causes, plan) });
+    let verdict: { blockers?: unknown; advice?: unknown } | null = null;
+    // Нечитаемый ответ проверяющего спрашиваем ещё раз: из-за сбоя формата план не должен пропадать.
+    for (let tries = 0; tries < 2 && !Array.isArray(verdict?.blockers); tries += 1) {
+      const second = await ask(CHECKER_SYSTEM, question, PLAN_CHECKER_MODEL);
+      costUsd += second.costUsd;
+      calls += 1;
+      verdict = extractJson(second.text) as { blockers?: unknown; advice?: unknown } | null;
+    }
     checked += 1;
-    const verdict = extractJson(second.text) as { blockers?: unknown; advice?: unknown } | null;
     const strings = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
     // Нечитаемый ответ проверяющего — это не «всё хорошо».
     const blockers = verdict && Array.isArray(verdict.blockers) ? strings(verdict.blockers) : ["проверяющий не ответил"];

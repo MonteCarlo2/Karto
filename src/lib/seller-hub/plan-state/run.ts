@@ -31,7 +31,7 @@ const ACTIVE = 9;
 const busy = new Set<string>();
 const failedAt = new Map<string, number>();
 
-export const planAsk: PlanAsk = async (system, user, model) => askHubModel({ system, user, model, maxTokens: 3000, timeoutMs: 150_000 });
+export const planAsk: PlanAsk = async (system, user, model) => askHubModel({ system, user, model, maxTokens: 6000, timeoutMs: 150_000 });
 
 export type PlanTaskInput = { taskId: string; nmId: string | null; title: string; severity: string; type: string; evidence: Record<string, unknown> };
 

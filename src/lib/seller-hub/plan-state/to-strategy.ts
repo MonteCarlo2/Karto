@@ -48,7 +48,8 @@ export function toStrategy(plan: WrittenPlan, product: PlanProduct): Strategy {
   const orders = product.input.orders28 ?? 0;
   for (const step of s.steps) {
     const day = step.day - 1;
-    const when = day === 0 ? "сразу" : `на ${step.day}-й день`;
+    // Дни на сайте считаются от принятия: метка шага и подпись должны совпадать.
+    const when = day === 0 ? "сразу" : `через ${day} дн.`;
     // Возврат цены: программа предложит его, только если заказы так и не выросли.
     if (step.id === "follow_up" && step.text.includes("вернуть цену")) {
       const lowered = s.steps.filter((x) => x.id === "price_down" || x.id === "price_back");
@@ -78,7 +79,7 @@ export function toStrategy(plan: WrittenPlan, product: PlanProduct): Strategy {
   return {
     goal: plan.title,
     steps: steps.slice(0, 10),
-    checks: s.checks.map((c) => ({ day: c.day, label: c.text, look: sales ? [{ metric: "orders_28d" as const, expect: "up" as const }, { metric: "cart_pct" as const, expect: "up" as const }, { metric: "opens_28d" as const, expect: "up" as const }] : [] })),
+    checks: s.checks.map((c) => ({ day: Math.max(1, c.day - 1), label: c.text, look: sales ? [{ metric: "orders_28d" as const, expect: "up" as const }, { metric: "cart_pct" as const, expect: "up" as const }, { metric: "opens_28d" as const, expect: "up" as const }] : [] })),
     success: [],
     guards: [],
     reviewAfterDays: s.durationDays,

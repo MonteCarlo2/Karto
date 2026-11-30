@@ -306,7 +306,7 @@ export function frame(input: ComposeInput): Frame {
     add("ad_pause", "program", "Поставить рекламу этого товара на паузу", RULES.shortDays, `${spent}. ${why}`, true);
     if (input.adOrders > 0) notes.push(`Вместе с рекламой уйдут и заказы, которые она давала (${input.adOrders} за 7 дней): они обходились дороже, чем приносили.`);
   } else if (mayPush && problem) {
-    if (input.adSpend === 0) {
+    if (input.adSpend === 0 && m!.profit >= RULES.deadAdCap) {
       add("ad_test", "program", "Запустить тестовую рекламу", RULES.contentDays, `остановим, если потратит ${rub(m!.profit)} (прибыль с одной продажи) без единого заказа`, unseen);
     } else if (adMatters && cpo != null && cpo <= m!.profit) {
       add("ad_up", "user", "Поднять дневной бюджет рекламы", RULES.contentDays, `реклама окупается: заказ из неё стоит ${rub(cpo)} при прибыли ${rub(m!.profit)} с продажи`, broken.includes("opens"));
@@ -323,10 +323,11 @@ export function frame(input: ComposeInput): Frame {
   const negatives = input.negatives ?? 0;
   if (negatives > 0 && problem) add("reply_reviews", "draft", `Ответить на свежие плохие отзывы (${negatives})`, 2, "их читают перед заказом");
   const own = input.sellerWarehouse === true;
-  if (losing && m!.spentBefore != null) {
+  const ateProfit = m?.spentBefore != null && m.profit < m.spent - m.spentBefore;
+  if (losing ? m!.spentBefore != null : ateProfit) {
     add("warehouses", "user", own ? "Проверить тариф доставки этого товара и склад, с которого вы отгружаете" : "Проверить склады и тариф доставки этого товара", 2, "доставка подорожала", true);
   } else if (problem && broken.includes("order")) {
-    add("warehouses", "user", own ? "Проверить, за сколько дней вы отгружаете заказы" : "Проверить, на каких складах лежит товар", 2, own ? "товар на вашем складе: долгая отгрузка удлиняет доставку" : "долгая доставка в крупные регионы мешает дойти до заказа", losing);
+    add("warehouses", "user", own ? "Проверить, за сколько дней вы отгружаете заказы" : "Проверить, на каких складах лежит товар", 2, own ? "товар лежит у вас, и долгая отгрузка удлиняет доставку" : "долгая доставка в крупные регионы мешает дойти до заказа", losing);
   }
   if (noSales && input.opens28 === 0) add("visibility", "user", "Проверить, находится ли товар на сайте по артикулу и не скрыт ли он", 1, "за 28 дней карточку не открыли ни разу", true);
 
@@ -340,7 +341,7 @@ export function frame(input: ComposeInput): Frame {
     if (weak || seenLess) {
       // Если товар не открывают, без поиска не обойтись: характеристики и название обязательны.
       if (weak) add("characteristics", "user", "Заполнить пустые характеристики в карточке", RULES.contentDays, score, unseen || broken.includes("opens"));
-      add("title", "user", "Обновить название в карточке", RULES.contentDays, score, unseen && weak);
+      add("title", "user", "Обновить название в карточке", RULES.contentDays, weak ? score : unseen ? "карточку почти не открывают" : "карточку стали открывать реже", unseen && weak);
     }
     if (weak && !unseen) add("description", "user", "Обновить описание (черновик можно подготовить в «Мастерской»)", RULES.contentDays, score);
     if (problem && (broken.includes("opens") || broken.includes("cart"))) add("main_photo", "user", "Заменить главное фото (варианты можно подготовить в «Потоке»)", RULES.contentDays, "его видят первым, по нему решают, открывать ли и брать ли", broken.includes("opens"));
