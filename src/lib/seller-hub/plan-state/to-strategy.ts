@@ -6,6 +6,7 @@ import type { PlanAction, Strategy, StrategyStep } from "@/lib/seller-hub/agent/
 import { PRICE_STEP_UP } from "@/lib/seller-hub/fresh-expenses";
 import type { Schedule, Step } from "./composer";
 import type { PlanProduct } from "./from-snapshot";
+import { planGoal } from "./goal";
 import type { WrittenPlan } from "./write";
 
 /** Изменение цены, которое программа умеет делать: 3 или 5%. Остальное человек вводит сам по названным числам. */
@@ -77,7 +78,7 @@ export function toStrategy(plan: WrittenPlan, product: PlanProduct): Strategy {
   }
   const sales = !s.checks.at(-1)?.text.includes("шаги выполнены");
   return {
-    goal: plan.title,
+    goal: planGoal(plan.skeleton, product),
     steps: steps.slice(0, 10),
     checks: s.checks.map((c) => ({ day: Math.max(1, c.day - 1), label: c.text, look: sales ? [{ metric: "orders_28d" as const, expect: "up" as const }, { metric: "cart_pct" as const, expect: "up" as const }, { metric: "opens_28d" as const, expect: "up" as const }] : [] })),
     success: [],
