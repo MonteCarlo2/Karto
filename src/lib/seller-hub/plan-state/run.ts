@@ -13,6 +13,7 @@ import { moscowDateKey } from "@/lib/seller-hub/complete-days";
 import { shortHash } from "@/lib/seller-hub/data-cache";
 import { askHubModel } from "@/lib/seller-hub/llm";
 import type { SellerCatalogSnapshot } from "@/lib/seller-hub/types";
+import { loadCardQuality } from "./card-facts";
 import { frame, type Plan, type Schedule } from "./composer";
 import { decidePlan, isRunning, type PlanMeta, type StoredPlan } from "./decide";
 import { planTitle } from "./goal";
@@ -132,7 +133,7 @@ export async function runPlans(input: { db: SupabaseClient; userId: string; snap
   busy.add(userId);
   try {
     const ask = input.ask ?? planAsk;
-    const products = planProducts(snapshot, input.tasks, await ownerLimits(db, userId));
+    const products = planProducts(snapshot, input.tasks, await ownerLimits(db, userId), await loadCardQuality(db, userId, snapshot.items));
     const nowIso = new Date(nowMs).toISOString();
 
     const { data: rows, error } = await db.from("seller_hub_ai_findings").select("id, task_id, signal_fp, status, owner_accepted, strategy_state, last_seen_at, algorithm_view").eq("user_id", userId).eq("marketplace_id", MARKETPLACE).eq("origin", "signal");

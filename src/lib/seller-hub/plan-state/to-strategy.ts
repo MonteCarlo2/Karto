@@ -32,6 +32,7 @@ function programAction(step: Step, product: PlanProduct, plan: WrittenPlan): Pla
     const promo = product.input.promos.find((p) => step.text.includes(`«${p.name}»`));
     return promo ? { type: step.id, promoId: promo.id, reason } : null;
   }
+  if (step.id === "fill_fields" && product.input.knownFields?.length) return { type: "characteristics_edit", changes: product.input.knownFields.slice(0, 5).map((f) => ({ charcId: f.charcId, value: f.value })), reason };
   if (step.id === "ad_test") return { type: "ads_create_test", reason, capRub: plan.skeleton.money?.profit && plan.skeleton.money.profit > 0 ? plan.skeleton.money.profit : 300 };
   return null;
 }

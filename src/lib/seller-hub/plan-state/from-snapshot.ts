@@ -1,4 +1,5 @@
 /** Данные для плана по одному товару из снимка кабинета. Те же источники и формулы, что у задач. */
+import { knownFields, siblings, type CardQuality } from "./card-facts";
 import { contentScore } from "@/lib/seller-hub/product-signal";
 import { productUnitSaleEconomics } from "@/lib/seller-hub/product-unit-sale";
 import { promoOffersForItem } from "@/lib/seller-hub/task-engine/promo";
@@ -25,7 +26,7 @@ const ACTIVE = 9;
 
 export type OwnerLimits = Pick<ComposeInput, "forbid" | "floorCushion" | "minPrice" | "maxStepPct" | "minMarginPct">;
 
-export function planProducts(snapshot: SellerCatalogSnapshot, tasks: PlanTask[], limits: OwnerLimits = {}): PlanProduct[] {
+export function planProducts(snapshot: SellerCatalogSnapshot, tasks: PlanTask[], limits: OwnerLimits = {}, quality: Map<string, CardQuality> = new Map()): PlanProduct[] {
   const funnel = snapshot.funnel;
   const all = Object.values(funnel?.byNm ?? {});
   const total = (key: "selected" | "past") => all.reduce((a, x) => a + (x?.[key]?.orderCount ?? 0), 0);
@@ -92,6 +93,10 @@ export function planProducts(snapshot: SellerCatalogSnapshot, tasks: PlanTask[],
       adSpend: running.reduce((a, c) => a + c.spend, 0),
       adOrders: running.reduce((a, c) => a + c.orders, 0),
       promos,
+      photoScore: quality.get(nm)?.photo ?? null,
+      textScore: quality.get(nm)?.text ?? null,
+      siblings: siblings(snapshot.items, item),
+      knownFields: knownFields(item),
       ...limits,
     };
 
@@ -105,7 +110,7 @@ export function planProducts(snapshot: SellerCatalogSnapshot, tasks: PlanTask[],
       cart_pct: input.cartPct, cart_pct_prev: input.cartPctPrev, ...(fewCarts ? {} : { cart_to_order_pct: input.orderPct, cart_to_order_pct_prev: input.orderPctPrev }),
       ...(avgMoved ? { avg_order_price: input.avgPrice, avg_order_price_prev: input.avgPricePrev } : {}),
       stock: input.stock, rating: fb?.ratingAvg ?? null, unanswered_questions: input.questions, recent_negative_reviews: input.negatives,
-      content_score: input.contentScore, photos: input.photos, video: input.hasVideo,
+      card_fill_score: input.contentScore, photo_quality_score: input.photoScore, text_quality_score: input.textScore, same_product_variants: input.siblings, photos: input.photos, video: input.hasVideo,
       ad_spend_7d: input.adSpend, ad_orders_7d: input.adOrders, promotions_available: promos, signals: mine.map((t) => t.title),
     };
     return [{ nmId: nm, title: item.title || nm, input, basePrice: item.price ?? null, campaigns, facts }];

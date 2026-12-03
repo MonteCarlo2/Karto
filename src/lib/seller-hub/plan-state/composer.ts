@@ -47,6 +47,13 @@ export type ComposeInput = {
   adSpend: number;
   adOrders: number;
   promos: Promo[];
+  /** Оценки фото и текста из раздела карточек; null — разбора ещё нет. */
+  photoScore?: number | null;
+  textScore?: number | null;
+  /** Другие варианты того же товара («3 шт.», «10 шт.»): фото и тексты меняют во всех сразу. */
+  siblings?: string[];
+  /** Пустые поля, значения которых написаны в названии. */
+  knownFields?: Array<{ charcId: number; name: string; value: string | number }>;
   /** Что владелец запретил трогать. */
   forbid?: Array<"prices" | "ads" | "cards">;
   /** Пределы цены из настроек: запас над безубыточной (доля), своя нижняя цена, наибольший шаг (%), нижняя маржа (%). */
@@ -95,6 +102,10 @@ export const RULES = {
   dropChance: 0.1,
   dropShare: 0.35,
   goodContentScore: 70,
+  /** Ниже этого фото или текст по разбору раздела карточек считаются слабыми. */
+  goodCard: 58,
+  /** Ниже этой заполненности просим дозаполнить поля руками. */
+  poorFill: 50,
   /** Меньший расход рекламы ещё ничего не значит. */
   adSpendMin: 100,
   /** Столько потрачено и ни одного заказа — деньги уходят впустую. */
@@ -142,7 +153,7 @@ export function stages(input: ComposeInput): Stage[] {
 
 export type ActionId =
   | "price_up" | "price_down" | "price_back" | "promo_join" | "promo_exit" | "ad_test" | "ad_up" | "ad_pause" | "supply" | "sellout"
-  | "warehouses" | "visibility" | "characteristics" | "title" | "description" | "photos" | "main_photo" | "reply_questions" | "reply_reviews";
+  | "warehouses" | "visibility" | "fill_fields" | "characteristics" | "title" | "description" | "photos" | "main_photo" | "reply_questions" | "reply_reviews";
 /** required — действие входит в план независимо от выбора ИИ. */
 export type Candidate = { id: ActionId; who: "program" | "user" | "draft"; label: string; days: number; detail: string; required?: boolean };
 
@@ -333,22 +344,31 @@ export function frame(input: ComposeInput): Frame {
   }
   if (noSales && input.opens28 === 0) add("visibility", "user", "Проверить, находится ли товар на сайте по артикулу и не скрыт ли он", 1, "за 28 дней карточку не открыли ни разу", true);
 
-  const need = [input.photos < 6 ? `фото сейчас ${input.photos}` : "", input.hasVideo ? "" : "видео нет"].filter(Boolean).join(", ");
+  const missing = [input.photos < 6 ? `фото сейчас ${input.photos}` : "", input.hasVideo ? "" : "видео нет"].filter(Boolean).join(", ");
   // Убыток закрывается небольшим подорожанием, а в корзину кладут всё реже: фото стоят дёшево и помогают удержать спрос.
-  if (losing && need && broken.includes("cart") && price != null && m!.breakEven <= price * 1.15) add("photos", "user", "Добавить фото и видео (фото можно подготовить в «Потоке»)", RULES.contentDays, need, true);
+  if (losing && missing && broken.includes("cart") && price != null && m!.breakEven <= price * 1.15 && input.photoScore != null && input.photoScore < RULES.goodCard) add("photos", "user", "Добавить фото и видео (фото можно подготовить в «Потоке»)", RULES.contentDays, missing, true);
+  // Фото и тексты трогаем только там, где раздел карточек сам считает их слабыми: иначе два раздела спорили бы друг с другом.
+  const photoWeak = input.photoScore != null && input.photoScore < RULES.goodCard;
+  const textWeak = input.textScore != null && input.textScore < RULES.goodCard;
+  const family = input.siblings?.length ? `; сделайте то же в вариантах ${input.siblings.join(", ")}` : "";
+  // Заполнить то, что прямо написано в названии, программа может сама: дёшево и без выдумок.
+  if (input.knownFields?.length) {
+    add("fill_fields", "program", `Заполнить пустые поля: ${input.knownFields.map((f) => `${f.name} — ${f.value}`).join(", ")}`, RULES.contentDays, "значения взяты из названия товара", true);
+  }
   // В остальном вкладываться в карточку убыточного товара незачем: сначала убыток.
   if (!losing) {
-    const score = input.contentScore != null ? `оценка карточки ${input.contentScore} из 100` : "карточку давно не меняли";
     const seenLess = problem && (broken.includes("opens") || unseen);
-    // Название и поля карточки трогаем, только когда товар перестали находить: «просто улучшить» никто не делает.
-    if (seenLess) {
-      // Если товар не открывают, без поиска не обойтись: характеристики и название обязательны.
-      if (weak) add("characteristics", "user", "Заполнить пустые характеристики в карточке", RULES.contentDays, score, unseen || broken.includes("opens"));
-      add("title", "user", "Обновить название в карточке", RULES.contentDays, weak ? score : unseen ? "карточку почти не открывают" : "карточку стали открывать реже", unseen && weak);
+    if (seenLess && textWeak) add("title", "user", "Обновить название в карточке", RULES.contentDays, `разбор названия и описания: ${input.textScore} из 100${family}`, unseen);
+    if (seenLess && !input.knownFields?.length && input.contentScore != null && input.contentScore < RULES.poorFill) {
+      add("characteristics", "user", "Дозаполнить поля карточки", RULES.contentDays, `карточка заполнена на ${input.contentScore} из 100`);
     }
-    if (weak && !unseen && problem && broken.includes("cart")) add("description", "user", "Обновить описание (черновик можно подготовить в «Мастерской»)", RULES.contentDays, score);
-    if (problem && (broken.includes("opens") || broken.includes("cart"))) add("main_photo", "user", "Заменить главное фото (варианты можно подготовить в «Потоке»)", RULES.contentDays, "его видят первым, по нему решают, открывать ли и брать ли", broken.includes("opens"));
-    if (need && (problem || ateProfit)) add("photos", "user", "Добавить фото и видео (фото можно подготовить в «Потоке»)", RULES.contentDays, need);
+    if (problem && broken.includes("cart") && textWeak) add("description", "user", "Обновить описание (черновик можно подготовить в «Мастерской»)", RULES.contentDays, `разбор названия и описания: ${input.textScore} из 100${family}`);
+    if (problem && photoWeak && (broken.includes("opens") || broken.includes("cart"))) add("main_photo", "user", "Заменить главное фото (варианты можно подготовить в «Потоке»)", RULES.contentDays, `разбор фото: ${input.photoScore} из 100${family}`, broken.includes("opens"));
+    const need = [input.photos < 6 ? `фото сейчас ${input.photos}` : "", input.hasVideo ? "" : "видео нет"].filter(Boolean).join(", ");
+    if (need && problem && (photoWeak || (input.photoScore == null && input.photos < 3))) add("photos", "user", "Добавить фото и видео (фото можно подготовить в «Потоке»)", RULES.contentDays, need + family);
+    if (problem && input.photoScore != null && !photoWeak && input.textScore != null && !textWeak) {
+      notes.push(`Фото и тексты карточки по разбору в порядке (фото ${input.photoScore}, тексты ${input.textScore} из 100): их менять не нужно.`);
+    }
   }
   const area = (id: ActionId) => (PRICE_LIKE.includes(id) || id === "promo_exit" ? "prices" : id.startsWith("ad_") ? "ads" : CARD.includes(id) ? "cards" : null);
   for (let i = candidates.length - 1; i >= 0; i -= 1) {
@@ -380,6 +400,7 @@ const WHY: Record<ActionId, string> = {
   warehouses: "срок доставки влияет на решение о заказе",
   reply_questions: "покупатели ждут ответа",
   reply_reviews: "ответ снимает часть сомнений у следующих покупателей",
+  fill_fields: "по этим полям товар находят в фильтрах",
   characteristics: "по характеристикам товар находят в поиске и фильтрах",
   title: "по названию товар находят в поиске",
   description: "описание помогает решиться на заказ",
@@ -390,11 +411,11 @@ const WHY: Record<ActionId, string> = {
 
 /** Действия, меняющие цену для покупателя: в одном плане только одно из них. */
 const PRICE_LIKE: ActionId[] = ["price_up", "price_down", "price_back", "promo_join"];
-const CARD: ActionId[] = ["characteristics", "title", "description", "photos", "main_photo"];
+const CARD: ActionId[] = ["fill_fields", "characteristics", "title", "description", "photos", "main_photo"];
 /** Чем лечится каждое место поломки, по убыванию предпочтения. */
 const STAGE_ACTIONS: Record<Stage, ActionId[]> = {
-  opens: ["title", "main_photo", "characteristics", "ad_up", "ad_test"],
-  cart: ["photos", "main_photo", "price_back", "price_down", "promo_join", "description"],
+  opens: ["fill_fields", "title", "main_photo", "characteristics", "ad_up", "ad_test"],
+  cart: ["fill_fields", "photos", "main_photo", "price_back", "price_down", "promo_join", "description"],
   order: ["price_back", "price_down", "promo_join", "warehouses"],
 };
 

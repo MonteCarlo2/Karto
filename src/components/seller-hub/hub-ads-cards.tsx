@@ -307,7 +307,7 @@ export function HubAdsCards({ snapshot, adsByNm, campaigns, onCampaignsUpdate, o
                   <PillarCell label="Трафик" pillar={v.traffic} />
                   <PillarCell label="Конверсия" pillar={v.conversion} />
                   <PillarCell label="Выкуп" pillar={v.buyout} />
-                  <PillarCell label="Контент" pillar={v.content} />
+                  <PillarCell label="Заполненность" pillar={v.content} />
                   <PillarCell label="Рейтинг" pillar={v.rating} />
                 </div>
 

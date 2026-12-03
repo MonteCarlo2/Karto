@@ -120,7 +120,7 @@ describe("humanizeText: служебные слова не доходят до �
       task("TASK_LOW_CONTENT_SCORE", { content_score: 46, photo_count: 3, content_gaps: "Фото: 3, добавьте ещё 4 (+11 баллов)\nОписание короткое" }),
     );
     assert.ok(story);
-    assert.equal(story.fact, "Карточку можно улучшить: она набрала 46 из 100 баллов.");
+    assert.match(story.fact, /^Карточка заполнена на 46 из 100\./);
     assert.equal(story.action, "Добавьте фото и дополните описание карточки.");
     assert.ok((story.todo ?? []).some((row) => row.text === "Описание короткое"));
   });

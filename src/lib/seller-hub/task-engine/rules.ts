@@ -1609,7 +1609,7 @@ export function ruleContent(fact: TaskFact, thresholds: TaskThresholds): TaskDra
       severityFloor: "opportunity",
       severityCeiling: "opportunity",
       title: "Карточка имеет потенциал для улучшения",
-      description: `${fact.title}: контент ${fact.contentScore} из 100 при продажах ${pieces(fact.salesQty!)}.${gaps}`,
+      description: `${fact.title}: карточка заполнена на ${fact.contentScore} из 100 при продажах ${pieces(fact.salesQty!)}.${gaps}`,
       reason: `Контент ниже ${thresholds.lowContentScore}, и в отчёте есть продажи. Рост продаж от правки не обещается.`,
       evidence: {
         content_score: fact.contentScore,
@@ -1633,8 +1633,8 @@ export function ruleContent(fact: TaskFact, thresholds: TaskThresholds): TaskDra
     baseSeverity: "opportunity",
     severityFloor: "opportunity",
     severityCeiling: "opportunity",
-    title: "Контент карточки ниже порога",
-    description: `${fact.title}: контент ${fact.contentScore} из 100.${gaps}`,
+    title: "Карточка заполнена не полностью",
+    description: `${fact.title}: карточка заполнена на ${fact.contentScore} из 100.${gaps}`,
     reason: `Контент-скор ниже ${thresholds.lowContentScore}. Без оценки влияния в рублях важность не выше «Возможности».`,
     evidence: {
       content_score: fact.contentScore,

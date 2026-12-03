@@ -250,7 +250,7 @@ const EVIDENCE_FIELDS: Array<{ key: string; label: string; format: EvidenceForma
   { key: "margin_percent", label: "Маржа, %", format: "percent" },
   { key: "previous_margin_percent", label: "Прошлая маржа", format: "percent" },
   { key: "margin_drop_points", label: "Падение маржи", format: "points" },
-  { key: "content_score", label: "Контент", format: "score" },
+  { key: "content_score", label: "Заполненность", format: "score" },
   { key: "photo_count", label: "Фото", format: "count" },
   { key: "age_days", label: "Возраст карточки", format: "days" },
   { key: "unanswered_feedbacks", label: "Отзывы без ответа", format: "count" },

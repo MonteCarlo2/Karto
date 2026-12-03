@@ -23,7 +23,7 @@ type Kind = { id: string; types: TaskType[]; title: string; problem: string; act
 
 const KINDS: Kind[] = [
   { id: "excess", types: ["TASK_EXCESS_STOCK"], title: "Лишний запас", problem: "Товара лежит намного больше, чем продаётся.", action: "Не заказывайте новую поставку, пока остаток не разойдётся." },
-  { id: "content", types: ["TASK_LOW_CONTENT_SCORE", "TASK_CONTENT_OPPORTUNITY", "TASK_LOW_PHOTO_COUNT"], title: "Слабые карточки", problem: "Карточкам не хватает фото, видео и заполненных полей.", action: "Начните с товаров, которые уже продаются." },
+  { id: "content", types: ["TASK_LOW_CONTENT_SCORE", "TASK_CONTENT_OPPORTUNITY", "TASK_LOW_PHOTO_COUNT"], title: "Карточки заполнены не полностью", problem: "Не хватает фото, видео или заполненных полей. Качество фото и текста смотрите в разделе карточек.", action: "Начните с товаров, которые уже продаются." },
   { id: "answers", types: ["TASK_UNANSWERED_QUESTION", "TASK_UNANSWERED_QUESTIONS", "TASK_UNANSWERED_REVIEWS", "TASK_UNANSWERED_NEGATIVE_REVIEW", "TASK_UNANSWERED_POSITIVE_REVIEWS"] as TaskType[], title: "Покупатели ждут ответа", problem: "Есть вопросы и отзывы без ответа.", action: "Ответьте в «Автоответах»: черновики готовит программа." },
 ];
 

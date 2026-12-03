@@ -87,7 +87,7 @@ describe("логика действий", () => {
 });
 
 describe("лечим то место воронки, которое сломалось", () => {
-  const funnel = { ...good, orders28: 20, ordersPrev28: 60, opens28: 1000, opensPrev28: 1000, cartPct: 10, cartPctPrev: 10, orderPct: 20, orderPctPrev: 20, contentScore: 90, photos: 8, hasVideo: true, questions: 0 };
+  const funnel = { ...good, orders28: 20, ordersPrev28: 60, opens28: 1000, opensPrev28: 1000, cartPct: 10, cartPctPrev: 10, orderPct: 20, orderPctPrev: 20, contentScore: 90, photos: 8, hasVideo: true, questions: 0, photoScore: 40, textScore: 40 };
   it("реже открывают: поиск, фото и реклама, а не цена", () => {
     const f = plan({ ...funnel, opens28: 400 });
     assert.deepEqual(stages({ ...funnel, opens28: 400 }), ["opens"]);

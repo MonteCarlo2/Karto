@@ -7,6 +7,7 @@ import { findingProposals } from "@/lib/seller-hub/agent/ai-finding-proposals";
 import { loadScenarioProducts } from "@/lib/seller-hub/agent/scenario-inputs";
 import { adsStepProposal } from "@/lib/seller-hub/agent/strategy-step-proposals";
 import { programSteps, type Strategy } from "@/lib/seller-hub/agent/strategy";
+import { loadCardQuality } from "@/lib/seller-hub/plan-state/card-facts";
 import { frame, schedule } from "@/lib/seller-hub/plan-state/composer";
 import { planProducts } from "@/lib/seller-hub/plan-state/from-snapshot";
 import { ownerLimits } from "@/lib/seller-hub/plan-state/run";
@@ -28,7 +29,7 @@ async function main() {
   if (tasksQuery.error) throw new Error(tasksQuery.error.message);
   const tasks = (tasksQuery.data ?? []).map((t) => ({ nmId: (t.nm_id as string | null) ?? null, title: String(t.title), evidence: (t.evidence ?? {}) as Record<string, unknown> }));
   // Планы строятся заново тем же кодом, что на сервере, но без ИИ: тексты причин на выполнение не влияют.
-  const data = planProducts(composed.snapshot, tasks, await ownerLimits(db, userId)).flatMap((p) => {
+  const data = planProducts(composed.snapshot, tasks, await ownerLimits(db, userId), await loadCardQuality(db, userId, composed.snapshot.items)).flatMap((p) => {
     if (!tasks.some((t) => t.nmId === p.nmId)) return [];
     const skeleton = frame(p.input);
     if (skeleton.kind !== "plan") return [];

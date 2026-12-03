@@ -504,7 +504,7 @@ export function evaluateStrategy(strategy: Strategy, state: StrategyState, facts
   };
   if (guardBroken && elapsedDays >= Math.min(firstCheck, 3)) end("not_worked", "нарушен ограничитель плана: " + strategy.guards.filter((c) => facts[c.metric] != null && !criterionMet(facts, c)).map(describeCriterion).join("; "));
   else if (successMet && elapsedDays >= firstCheck) end("worked");
-  else if (strategy.reviewAfterDays != null && elapsedDays >= strategy.reviewAfterDays && !(elapsedDays < strategy.reviewAfterDays + (strategy.graceDays ?? 0) && strategy.steps.some((s, i) => s.by === "program" && s.action && !next.doneSteps?.includes(i) && (!s.after || next.doneSteps?.includes(s.after.step))))) {
+  else if (strategy.reviewAfterDays != null && elapsedDays >= strategy.reviewAfterDays && !(elapsedDays < strategy.reviewAfterDays + (strategy.graceDays ?? 0) && strategy.steps.some((s, i) => (s.by === "program" && s.action ? !next.doneSteps?.includes(i) && (!s.after || next.doneSteps?.includes(s.after.step)) : !next.humanSteps?.[String(i)])))) {
     if (strategy.success.length === 0) end("observed");
     else end("not_worked", "срок итога вышел, критерии успеха не выполнены");
   }

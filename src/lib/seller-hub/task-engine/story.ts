@@ -338,7 +338,7 @@ function buildStory(task: SellerTask): TaskStory | null {
         .map((line) => line.trim())
         .filter(Boolean);
       return {
-        fact: `Карточку можно улучшить: она набрала ${intFmt.format(score)} из 100 баллов.`,
+        fact: `Карточка заполнена на ${intFmt.format(score)} из 100. Это про фото, видео и поля, а не про качество: его показывает раздел карточек.`,
         cause: null,
         action: "Добавьте фото и дополните описание карточки.",
         todo: parseContentTodo(gaps),
@@ -464,7 +464,7 @@ const TITLE_BY_SEVERITY: Record<string, Partial<Record<TaskSeverity, string>>> =
   TASK_LOW_MARGIN: { critical: "Маржа сильно ниже целевой", important: "Маржа ниже целевой", opportunity: "Маржа немного ниже целевой" },
   TASK_MARGIN_DETERIORATION: { critical: "Маржа резко ухудшилась", important: "Маржа ухудшилась", opportunity: "Маржа немного просела" },
   TASK_NO_SALES: { critical: "Товар совсем не продаётся", important: "Товар не продаётся", opportunity: "Товар продаётся слабо" },
-  TASK_LOW_CONTENT_SCORE: { critical: "Контент карточки слабый", important: "Контент карточки ниже порога", opportunity: "Контент можно улучшить" },
+  TASK_LOW_CONTENT_SCORE: { critical: "Карточка почти не заполнена", important: "Карточка заполнена не полностью", opportunity: "Карточку можно дозаполнить" },
   TASK_UNANSWERED_REVIEWS: { critical: "Много отзывов без ответа", important: "Есть отзывы без ответа", opportunity: "Остались отзывы без ответа" },
   TASK_UNANSWERED_QUESTIONS: { critical: "Много вопросов без ответа", important: "Есть вопросы без ответа", opportunity: "Остались вопросы без ответа" },
 };

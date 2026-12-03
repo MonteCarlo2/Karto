@@ -6,6 +6,7 @@ import { hub, hubSans, hubSerif } from "./hub-ui";
 
 const DOT = { critical: hub.danger, important: hub.warn, opportunity: "#3b82f6" } as const;
 const PAGE = 8;
+const LIME = "#a5e83a";
 
 /** Объединённые одинаковые задачи: сначала проблема, затем что делать; товары раскрываются. */
 export function TaskGroupRow({ title, problem, action, level, count, children }: { title: string; problem: string; action: string; level: keyof typeof DOT; count: number; children: (limit: number) => ReactNode }) {
@@ -41,16 +42,20 @@ export function TaskGroupRow({ title, problem, action, level, count, children }:
   );
 }
 
-/** Задачи того же товара под его планом: свёрнуты, чтобы товар был виден один раз. */
+/** Задачи того же товара под его планом. Лаймовая линия идёт от плана к ним: видно, что это всё один товар. */
 export function PlanTasksFold({ count, children }: { count: number; children: ReactNode }) {
   const [open, setOpen] = useState(false);
   return (
-    <li className="!mt-1">
-      <button type="button" aria-expanded={open} onClick={() => setOpen((v) => !v)} className="ml-6 inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-[13px] font-medium outline-none hover:bg-[var(--hub-surface-muted)] focus-visible:shadow-[0_0_0_2px_var(--hub-lime-ring)]" style={{ ...hubSans, color: hub.textMuted }}>
-        Что ещё замечено по этому товару: {count}
-        <ChevronDown className={`h-4 w-4 transition-transform ${open ? "rotate-180" : ""}`} strokeWidth={1.75} />
-      </button>
-      {open ? <ul className="ml-6 mt-2 space-y-3 border-l pl-4" style={{ borderColor: hub.borderSoft }}>{children}</ul> : null}
+    <li className="!mt-0 pl-7">
+      <div className="relative border-l-[3px] pl-5 pt-2.5" style={{ borderColor: LIME }}>
+        <span aria-hidden className="absolute left-0 top-[27px] h-[3px] w-4 -translate-y-1/2" style={{ backgroundColor: LIME }} />
+        <button type="button" aria-expanded={open} onClick={() => setOpen((v) => !v)} className="inline-flex items-center gap-2.5 rounded-full border py-1.5 pl-4 pr-3 text-[14px] font-semibold outline-none transition-colors hover:bg-[var(--hub-surface-muted)] focus-visible:shadow-[0_0_0_2px_var(--hub-lime-ring)]" style={{ ...hubSans, color: hub.text, borderColor: LIME, backgroundColor: hub.limeWash }}>
+          Что ещё замечено по этому товару
+          <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[12px]" style={{ backgroundColor: LIME }}>{count}</span>
+          <ChevronDown className={`h-4 w-4 transition-transform ${open ? "rotate-180" : ""}`} strokeWidth={1.75} />
+        </button>
+        {open ? <ul className="mt-3 space-y-3 pb-1">{children}</ul> : null}
+      </div>
     </li>
   );
 }

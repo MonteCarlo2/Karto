@@ -29,7 +29,7 @@ describe("список задач", () => {
   it("непродающиеся и слабые карточки объединены; деньги считаются по товару один раз", () => {
     const feed = buildTaskFeed(tasks, [plan("1")], { grouped: true });
     const groups = feed.flatMap((e) => (e.kind === "group" ? [e] : []));
-    assert.deepEqual(groups.map(groupTitle), ["Не продаются: 3 товара", "Слабые карточки: 3 товара"]);
+    assert.deepEqual(groups.map(groupTitle), ["Не продаются: 3 товара", "Карточки заполнены не полностью: 3 товара"]);
     assert.match(groups[0]!.problem, /3\s?000/);
     assert.equal(feed.length, 5);
   });

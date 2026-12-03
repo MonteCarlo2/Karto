@@ -18,6 +18,7 @@ function fakeDb() {
       neq: (k: string, v: unknown) => (filters.push((r) => r[k] !== v), q),
       in: (k: string, v: unknown[]) => (filters.push((r) => v.includes(r[k])), q),
       gte: () => q,
+      like: () => q,
       lt: () => q,
       lte: () => q,
       order: () => q,
