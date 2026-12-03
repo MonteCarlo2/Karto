@@ -126,7 +126,7 @@ export type AgentAction =
   /** Выход товара из акции WB (календарной): прежние условия участия вернуть через API нельзя, повторный вход делается вручную на странице акции. */
   | { type: "promo_exit"; promoId: string; promoName: string; nmId: string }
   /** Правка характеристик карточки: replace по идентификатору. previous нужен для показа «было → станет» и отката (null: характеристика была пустой). */
-  | { type: "characteristics"; nmId: string; changes: Array<{ charcId: number; name: string; value: string | number; numeric: boolean; previous: string | null }> }
+  | { type: "characteristics"; nmId: string; changes: Array<{ charcId: number; name: string; value: string | number; numeric: boolean; previous: string | null; remove?: boolean }> }
   /** Минус-фразы кампании по товару: показы по этим запросам прекращаются. */
   | { type: "minus_phrases"; advertId: string; nmId: string; queries: string[] }
   /** Где показывается реклама кампании: в поиске и/или в рекомендациях. previous нужен для отката. */

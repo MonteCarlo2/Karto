@@ -17,6 +17,9 @@ import { parsePlanAction } from "./strategy";
 import { charcMeta } from "./ai-solver";
 import { CHAT_FACT_CHECK_SYSTEM, EMPTY_REPLY, campaignOptions, asksWbRules, planLead, CHAT_PLAN_SYSTEM, CHAT_SYSTEM, CHAT_WEB_SYSTEM, MAX_QUESTION_ROUNDS, chatGroups, chatPayload, chatTitle, defaultSuggestions, stripLinks, ensureAnalyticsBlocks, ensureCampaignActions, ensureEventsBlocks, ensureInfoBlocks, ensurePriceEditBlocks, filterArticleBlocks, ensureProductBlocks, ensureTaskBlocks, orderGaps, smartOrderOptions, leadText, parseChatBlocks, parseChatTurn, parsePlanForProduct, planProductPayload, type ChatMessage, type ChatProduct } from "./chat";
 import type { ScenarioProduct } from "./scenario-run";
+import { daysWord, promoReminderAsk, type PromoReminderAsk } from "@/lib/seller-hub/orders/promo-remind";
+import { validateOrderInput } from "@/lib/seller-hub/orders/types";
+import type { ChatBlock } from "./chat";
 
 const MARKETPLACE = "wildberries";
 
@@ -34,6 +37,15 @@ export async function loadChat(db: SupabaseClient, userId: string, chatId: strin
 export async function listChats(db: SupabaseClient, userId: string): Promise<Array<Pick<ChatRecord, "id" | "title" | "state" | "updatedAt">>> {
   const { data } = await db.from("seller_hub_ai_chats").select("id, title, state, updated_at").eq("user_id", userId).eq("marketplace_id", MARKETPLACE).eq("channel", "web").order("updated_at", { ascending: false }).limit(12);
   return (data ?? []).map((r) => ({ id: String(r.id), title: String(r.title ?? ""), state: r.state as ChatRecord["state"], updatedAt: String(r.updated_at) }));
+}
+
+/** Ответ на просьбу о напоминании перед акцией: карточка поручения, а если время не названо, один вопрос о нём. */
+export function promoReminderReply(ask: PromoReminderAsk): { text: string; blocks?: ChatBlock[]; questions?: string[]; questionOptions?: string[][] } {
+  const before = `за ${ask.daysBefore} ${daysWord(ask.daysBefore)} до начала любой акции Wildberries`;
+  if (!ask.time) return { text: `Буду предупреждать ${before}. Осталось выбрать время.`, questions: ["Во сколько по Москве присылать уведомление?"], questionOptions: [["В 8:00", "В 12:00", "В 18:00"]] };
+  const checked = validateOrderInput({ title: `Уведомление ${before.replace("начала любой акции Wildberries", "акции")}`, kind: "remind", params: { promoDaysBefore: ask.daysBefore }, schedule: { type: "daily", time: ask.time }, mode: "ask", createdFrom: "chat" });
+  if (!checked.ok) return { text: checked.error };
+  return { text: `Подготовил поручение: каждый день в ${ask.time} по Москве проверяю акции и предупреждаю ${before}. Нажмите «Создать», и оно заработает.`, blocks: [{ type: "order", input: checked.value }] };
 }
 
 export async function runChatTurn(input: {
@@ -74,6 +86,15 @@ export async function runChatTurn(input: {
   const save = async (patch: Record<string, unknown>) => {
     await db.from("seller_hub_ai_chats").update({ messages, updated_at: nowIso, ...patch }).eq("id", chat!.id).eq("user_id", userId);
   };
+
+  // «За 2 дня до акции присылай уведомление в 8:00»: простая просьба выполняется всегда и без нейросети.
+  const promo = promoReminderAsk(messages.filter((m) => m.role === "user").map((m) => m.text));
+  if (promo) {
+    const reply = promoReminderReply(promo);
+    messages.push({ role: "assistant", at: nowIso, ...reply });
+    await save({ state: promo.time ? chat.state : "asking" });
+    return { chat: { ...chat, messages }, planIds: [], costUsd: 0 };
+  }
 
   // Месячный потолок на ИИ и суточный предел: без них ИИ не отвечает, но сообщение владельца сохраняется.
   const spent = await monthSpend(db, userId, nowMs);
@@ -220,6 +241,8 @@ export async function runChatTurn(input: {
     const hit = searchArticles(KB_ARTICLES, message, { limit: 1 })[0];
     if (hit && hit.score >= 26) blocks = [...blocks, { type: "article" as const, id: hit.article.id, title: hit.article.title, summary: hit.article.summary, branch: hit.article.branch === "wb" ? ("wb" as const) : ("karto" as const) }].slice(0, 2);
   }
+  // Под карточкой нового поручения посторонние ленты и сводки не нужны: они подставляются по словам вроде «уведомление».
+  if (blocks.some((b) => b.type === "order")) blocks = blocks.filter((b) => b.type === "order");
   // График, добавленный моделью «для красоты», уместен только при ответе на вопрос. Под просьбой что-то сделать (план, задача, действие) он лишний и не должен превращать её в ответ.
   if (turn.mode !== "answer" && blocks.some((b) => b.type === "analytics") && ensureAnalyticsBlocks([], message, blockProducts).length === 0) blocks = blocks.filter((b) => b.type !== "analytics");
   // Общий ответ без данных кабинета и без поиска проверяется вторым взглядом: определения, расшифровки, формулы, правила WB.

@@ -35,6 +35,8 @@ const product = (ctx: CardCtx, nm: string, fallback?: string) => {
 };
 
 export function actionLabel(a: TgAction): string {
+  if (a.type === "plan_step") return ACTION_SPECS[a.action.type].label;
+  if (a.type === "plan_undo") return "Вернуть как было";
   if (a.type === "price_edit") return a.field === "discount" ? "Изменить скидку продавца" : "Изменить цену";
   if (a.type === "order_create") return a.replaceId ? "Изменить поручение" : "Создать поручение";
   if (a.type === "order_delete") return "Удалить поручение";
@@ -44,6 +46,22 @@ export function actionLabel(a: TgAction): string {
 /** Подробности действия: заголовок объекта и строки «было → станет». */
 function facts(a: TgAction, ctx: CardCtx): { subject: string; lines: string[] } {
   switch (a.type) {
+    case "plan_step":
+      return facts(a.action, ctx);
+    case "plan_undo":
+      return { subject: "", lines: ["Прежнее значение вернётся, план встанет на паузу"] };
+    case "characteristics":
+      return { subject: product(ctx, a.nmId), lines: a.changes.slice(0, 10).map((c) => `${escapeHtml(clip(c.name, 60))}: ${arrow(c.previous ?? "не заполнено", c.remove ? "очистить" : String(c.value))}`) };
+    case "content":
+      return { subject: product(ctx, a.nmId), lines: [a.field === "title" ? "Новое название:" : "Новое описание:", escapeHtml(clip(a.text, 400))] };
+    case "promo_join":
+      return { subject: product(ctx, a.nmId), lines: [`Акция «${escapeHtml(clip(a.promoName, 80))}»`, `Цена в акции: ${bold(rub(a.planPrice))}`] };
+    case "promo_exit":
+      return { subject: product(ctx, a.nmId), lines: [`Выйти из акции «${escapeHtml(clip(a.promoName, 80))}»`] };
+    case "create_campaign":
+      return { subject: product(ctx, a.nmId), lines: ["Создать кампанию без запуска и без списания денег"] };
+    case "placements":
+      return { subject: campaign(ctx, a.advertId), lines: [`Поиск: ${a.search ? "да" : "нет"}, рекомендации: ${a.recommendations ? "да" : "нет"}`] };
     case "price": {
       const lines = [`Цена для покупателя: ${arrow(rub(a.currentRub), rub(a.targetRub))}`];
       if (a.currentBaseRub != null) lines.push(`Цена до скидки: ${arrow(rub(a.currentBaseRub), rub(a.baseRub))}`);
@@ -91,14 +109,14 @@ function facts(a: TgAction, ctx: CardCtx): { subject: string; lines: string[] } 
 
 /** Карточка целиком: заголовок, объект, «было → станет», риск и признак «можно вернуть». extra: пояснение агента (зачем это делаем). */
 export function actionCardHtml(a: TgAction, ctx: CardCtx, opts: { sandbox?: boolean; why?: string | null } = {}): string {
-  const spec = a.type === "price_edit" ? ACTION_SPECS.price : a.type === "order_create" || a.type === "order_delete" ? ORDER_SPEC : ACTION_SPECS[a.type];
+  const spec = a.type === "price_edit" ? ACTION_SPECS.price : a.type === "order_create" || a.type === "order_delete" ? ORDER_SPEC : a.type === "plan_step" ? ACTION_SPECS[a.action.type] : a.type === "plan_undo" ? ORDER_SPEC : ACTION_SPECS[a.type];
   const f = facts(a, ctx);
   const parts = [`⚡ ${bold(actionLabel(a))}\n${italic("Нужно ваше подтверждение")}`];
   if (f.subject) parts.push(f.subject);
   if (f.lines.length) parts.push(quote(f.lines.join("\n\n")));
   if (opts.why) parts.push(`💡 ${escapeHtml(clip(opts.why, 260))}`);
   parts.push(`${spec.risk === "high" ? "⚠️" : "ℹ️"} ${escapeHtml(clip(spec.note, 220))}`);
-  parts.push(italic(inverseAction(a) || a.type === "order_create" ? "↩ Это можно будет отменить кнопкой" : "Отменить это действие кнопкой нельзя"));
+  parts.push(italic(inverseAction(a.type === "plan_step" ? a.action : a) || a.type === "order_create" ? "↩ Это можно будет отменить" : "Отменить это действие кнопкой нельзя"));
   if (opts.sandbox) parts.push(`🧪 ${italic("Тестовый режим: в кабинет ничего не уйдёт, это проверка")}`);
   return parts.join("\n\n");
 }

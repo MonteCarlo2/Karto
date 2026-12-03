@@ -11,6 +11,9 @@ import { depositWbAdBudget } from "@/lib/services/wildberries/ads-write-client";
 import { fetchPricesByNmIds } from "@/lib/services/wildberries/content-client";
 import { updateWbPrices } from "@/lib/services/wildberries/prices-write-client";
 import { computeNextRun } from "./schedule";
+import { duePromos, promoReminderText, type PromoLike } from "./promo-remind";
+import { composeSnapshot } from "@/lib/seller-hub/sync/derive";
+import { SyncStore } from "@/lib/seller-hub/sync/store";
 import { toOrder } from "./repository";
 import { notifyOrderRun } from "@/lib/seller-hub/notify/sources";
 import { supabaseCacheStore } from "@/lib/seller-hub/data-cache";
@@ -42,6 +45,10 @@ export type ExecutorDeps = {
   depositedToday: (order: Order, nowMs: number) => Promise<number>;
   lastReminderAt: (order: Order) => Promise<number>;
   firedToday: (order: Order, nowMs: number) => Promise<number>;
+  /** Календарь акций из последней загрузки кабинета; null — ещё не загружен. */
+  promotions: (userId: string) => Promise<PromoLike[] | null>;
+  /** Акции, о которых это поручение уже писало. */
+  toldPromos: (order: Order) => Promise<Set<string>>;
 };
 
 /** Заказы по дням (без отменённых) из серверного кэша отчёта «Заказы»; только полные сутки по Москве, самые свежие в конце. */
@@ -76,6 +83,14 @@ export function realDeps(db: SupabaseClient): ExecutorDeps {
       const { data } = await db.from("seller_hub_order_runs").select("at").eq("order_id", order.id).eq("status", "reminder").order("at", { ascending: false }).limit(1).maybeSingle();
       return data ? Date.parse((data as { at: string }).at) : 0;
     },
+    promotions: async (userId) => {
+      const built = await composeSnapshot(new SyncStore(db), db, { userId, marketplaceId: "wildberries" });
+      return built?.snapshot.promotions ?? null;
+    },
+    toldPromos: async (order) => {
+      const { data } = await db.from("seller_hub_order_runs").select("detail").eq("order_id", order.id).eq("status", "reminder").order("at", { ascending: false }).limit(200);
+      return new Set(((data ?? []) as Array<{ detail: { promoIds?: unknown } | null }>).flatMap((r) => (Array.isArray(r.detail?.promoIds) ? (r.detail.promoIds as unknown[]).map(String) : [])));
+    },
     firedToday: async (order, nowMs) => {
       const { count } = await db.from("seller_hub_order_runs").select("id", { count: "exact", head: true }).eq("order_id", order.id).gte("at", dayStart(nowMs)).in("status", ["done", "simulated", "reminder"]);
       return count ?? 0;
@@ -83,9 +98,16 @@ export function realDeps(db: SupabaseClient): ExecutorDeps {
   };
 }
 
-async function runRemind(order: Order): Promise<RunOutcome> {
-  return { status: "reminder", summary: (order.params as RemindParams).text };
+async function runRemind(deps: ExecutorDeps, userId: string, order: Order, nowMs: number): Promise<RunOutcome> {
+  const p = order.params as RemindParams;
+  if (!p.promoDaysBefore) return { status: "reminder", summary: p.text };
+  const promos = await deps.promotions(userId);
+  if (!promos) return { status: "skipped", summary: "Календарь акций ещё не загружен" };
+  const due = duePromos(promos, p.promoDaysBefore, await deps.toldPromos(order), nowMs);
+  return due.length > 0 ? { status: "reminder", summary: promoReminderText(due), detail: { promoIds: due.map((d) => d.id) } } : { status: "skipped", summary: "Новых акций, которые скоро начнутся, нет" };
 }
+
+const isPromoWatch = (order: Order) => order.kind === "remind" && Boolean((order.params as RemindParams).promoDaysBefore);
 
 async function runAdsDeposit(deps: ExecutorDeps, userId: string, order: Order, nowMs: number): Promise<RunOutcome> {
   const p = order.params as AdsDepositParams;
@@ -193,7 +215,7 @@ async function runWhenOrders(deps: ExecutorDeps, userId: string, order: Order, n
 /** Выполняет одно поручение (без записи результата). Любая ошибка превращается в понятный запуск «Ошибка». */
 export async function executeOrder(deps: ExecutorDeps, order: Order, userId: string, nowMs: number): Promise<RunOutcome> {
   try {
-    if (order.kind === "remind") return await runRemind(order);
+    if (order.kind === "remind") return await runRemind(deps, userId, order, nowMs);
     if (order.kind === "ads_deposit") return await runAdsDeposit(deps, userId, order, nowMs);
     if (order.kind === "when_orders") return await runWhenOrders(deps, userId, order, nowMs);
     return await runPriceStep(deps, userId, order);
@@ -229,12 +251,12 @@ export async function runDueOrders(db: SupabaseClient, nowMs = Date.now()): Prom
       // Проверочные запуски («условие не наступило») в историю не пишем, чтобы она не заполнялась пустыми строками; остальное пишем.
       const isCheck = order.schedule.type === "check";
       // «Условие не наступило» у сценария по заказам тоже не пишем, даже если он проверяет раз в день в выбранное время.
-      if (!((isCheck || order.kind === "when_orders") && outcome.status === "skipped")) {
+      if (!((isCheck || order.kind === "when_orders" || isPromoWatch(order)) && outcome.status === "skipped")) {
         await db.from("seller_hub_order_runs").insert({ order_id: order.id, user_id: row.user_id, status: outcome.status, summary: outcome.summary.slice(0, 500), detail: outcome.detail ?? null });
         // Результат запуска идёт и в Telegram, если владелец подключил его и не выключил такие уведомления. Сбой доставки запуск не ломает.
         await notifyOrderRun(db, row.user_id, { id: `${order.id}:${nowMs}`, orderTitle: order.title, status: outcome.status, summary: outcome.summary, at: new Date(nowMs).toISOString() });
       }
-      const counted = outcome.status === "skipped" && isCheck ? order.runsCount : order.runsCount + 1;
+      const counted = outcome.status === "skipped" && (isCheck || isPromoWatch(order)) ? order.runsCount : order.runsCount + 1;
       const next = computeNextRun(order.schedule, nowMs, counted);
       await db
         .from("seller_hub_orders")

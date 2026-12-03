@@ -4,6 +4,7 @@ import { eventReadingsFromSnapshot } from "@/lib/seller-hub/event-engine";
 import { reconcileSellerHubEventHistory } from "@/lib/seller-hub/event-history-server";
 import { applyCostPricesToSnapshot, loadLatestCostPrices } from "@/lib/seller-hub/cost-history";
 import { measureDueOutcomes, syncAgentProposals } from "@/lib/seller-hub/agent/repository";
+import { askPlanStepsInTelegram } from "@/lib/seller-hub/agent/plan-telegram";
 import { runAutopilot } from "@/lib/seller-hub/agent/autopilot";
 import { runReportRoutine, runRoutines } from "@/lib/seller-hub/agent/routines";
 import { runObserver } from "@/lib/seller-hub/agent/ai-observer-run";
@@ -97,6 +98,8 @@ export async function deriveForCabinet(store: SyncStore, db: SupabaseClient, key
   // Автопилот: безопасные шаги принятых планов, у которых он включён владельцем, выполняются сами в рамках правил и суточных пределов. Сбой не должен ронять пересчёт.
   try {
     const auto = await runAutopilot({ db, userId: key.userId, nowMs: Date.now() });
+    // Что агент сам не делает, спрашиваем в Telegram: «Да, выполни».
+    await askPlanStepsInTelegram(db, key.userId, snapshot, Date.now());
     if (auto.executed > 0 || auto.failed > 0) console.info(`[seller-hub-sync] автопилот: выполнено ${auto.executed}, ошибок ${auto.failed}, пропущено ${auto.skipped.length}`);
   } catch (error) {
     console.error("[seller-hub-sync] автопилот не отработал:", error instanceof Error ? error.message : String(error));

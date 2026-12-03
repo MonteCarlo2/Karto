@@ -20,7 +20,7 @@ export type PendingRow = { id: string; short_id: string; user_id: string; chat_i
 export const newShortId = () => randomBytes(6).toString("base64url").replace(/[-_]/g, "x").slice(0, 8);
 
 type Keyboard = { inline_keyboard: InlineKeyboardButton[][] };
-export const confirmKeyboard = (short: string): Keyboard => ({ inline_keyboard: [[{ text: "✅ Подтвердить", callback_data: `ax:y:${short}` }, { text: "✖ Отмена", callback_data: `ax:n:${short}` }]] });
+export const confirmKeyboard = (short: string, yes = "✅ Подтвердить"): Keyboard => ({ inline_keyboard: [[{ text: yes, callback_data: `ax:y:${short}` }, { text: "✖ Отмена", callback_data: `ax:n:${short}` }]] });
 export const undoKeyboard = (short: string): Keyboard => ({ inline_keyboard: [[{ text: "↩ Отменить действие", callback_data: `ax:u:${short}` }]] });
 const NO_KEYBOARD: Keyboard = { inline_keyboard: [] };
 
@@ -109,7 +109,7 @@ export async function handleActionCallback(db: SupabaseClient, cb: CallbackIn, d
     if (new Date(row.expires_at).getTime() < (deps.now ?? Date.now)()) {
       await db.from(TABLE).update({ status: "expired", resolved_at: nowIso }).eq("short_id", parsed.short).eq("status", "pending");
       void answer("Карточка устарела. Попросите действие заново", true);
-      await showResult(tg, row, chatId, messageId, `${row.summary}\n\n${resultLine(false, "Карточка устарела (15 минут). Попросите это действие заново, данные могли измениться.")}`, NO_KEYBOARD);
+      await showResult(tg, row, chatId, messageId, `${row.summary}\n\n${resultLine(false, "Карточка устарела: данные могли измениться. Попросите это действие заново.")}`, NO_KEYBOARD);
       return true;
     }
     const { data: claimed } = await db.from(TABLE).update({ status: "running" }).eq("short_id", parsed.short).eq("status", "pending").select("short_id");
@@ -124,7 +124,8 @@ export async function handleActionCallback(db: SupabaseClient, cb: CallbackIn, d
     } catch (e) {
       res = { ok: false, message: e instanceof Error ? e.message.slice(0, 200) : "Не удалось выполнить действие" };
     }
-    const undo: TgAction | null = res.ok ? (row.action.type === "order_create" && res.createdId ? { type: "order_delete", orderId: res.createdId, title: row.action.input.title } : inverseAction(row.action)) : null;
+    const planUndo = (res as ExecResult & { canUndo?: boolean }).canUndo === true && row.action.type === "plan_step" ? row.action.undoRef : null;
+    const undo: TgAction | null = res.ok ? (row.action.type === "order_create" && res.createdId ? { type: "order_delete", orderId: res.createdId, title: row.action.input.title } : planUndo ? { type: "plan_undo", ...planUndo } : inverseAction(row.action)) : null;
     // Тестовый режим: действие проверено, но не отправлено. Показываем это явно, а не как ошибку.
     const finalStatus = res.ok ? "done" : res.simulated ? "cancelled" : "failed";
     await db.from(TABLE).update({ status: finalStatus, result: res.message.slice(0, 500), undo, resolved_at: nowIso }).eq("short_id", parsed.short);

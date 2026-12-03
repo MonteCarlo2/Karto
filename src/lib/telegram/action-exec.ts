@@ -6,6 +6,10 @@ import { createOrder, deleteOrder, updateOrder } from "@/lib/seller-hub/orders/r
 import { validateOrderInput, type OrderInput } from "@/lib/seller-hub/orders/types";
 import { depositMinMessage } from "@/lib/seller-hub/wb-rules";
 import { parseAdBidRequest } from "@/lib/seller-hub/ads-bid";
+import { parseAdCreateRequest } from "@/lib/seller-hub/ads-create";
+import { parseAdPlacementsRequest } from "@/lib/seller-hub/ads-placements";
+import { writeWbCard } from "@/lib/seller-hub/card-write";
+import { addToPromotion, removeFromPromotion } from "@/lib/services/wildberries/promotions-write-client";
 import { parseAdDailyLimitRequest } from "@/lib/seller-hub/ads-daily-limit";
 import { parseAdDepositRequest } from "@/lib/seller-hub/ads-deposit";
 import { parseAdMinusRequest } from "@/lib/seller-hub/ads-minus";
@@ -16,7 +20,7 @@ import { openSellerHubWbToken, safeSellerHubMessage } from "@/lib/seller-hub/wb-
 import { supabaseSellerHubSecretDb } from "@/lib/seller-hub/wb-token-store";
 import { invalidateSources } from "@/lib/seller-hub/sync/invalidate";
 import { fetchPricesByNmIds } from "@/lib/services/wildberries/content-client";
-import { addWbAdMinusPhrases, addWbAdNm, changeWbAdBid, depositWbAdBudget, removeWbAdNm, setWbAdDailyLimit, toggleWbAdCampaign } from "@/lib/services/wildberries/ads-write-client";
+import { addWbAdMinusPhrases, addWbAdNm, createWbAdCampaign, setWbAdPlacements, changeWbAdBid, depositWbAdBudget, removeWbAdNm, setWbAdDailyLimit, toggleWbAdCampaign } from "@/lib/services/wildberries/ads-write-client";
 import { updateWbClubDiscount, updateWbPrices, waitForWbPriceUpload } from "@/lib/services/wildberries/prices-write-client";
 
 /**
@@ -33,11 +37,20 @@ export type OrderCreateAction = { type: "order_create"; input: OrderInput; repla
 /** Откат создания поручения: удалить его. */
 export type OrderDeleteAction = { type: "order_delete"; orderId: string; title: string };
 
-export type TgAction = AgentAction | PriceEditAction | OrderCreateAction | OrderDeleteAction;
+/** Шаг принятого плана, присланный в Telegram: «Да, выполни». Выполняется и учитывается так же, как из окна плана. */
+export type PlanStepAction = { type: "plan_step"; proposalId: string; action: AgentAction; undoRef: { findingId: string; stepIndex: number } };
+/** Откат выполненного шага плана. */
+export type PlanUndoAction = { type: "plan_undo"; findingId: string; stepIndex: number };
 
+export type TgAction = AgentAction | PriceEditAction | OrderCreateAction | OrderDeleteAction | PlanStepAction | PlanUndoAction;
+
+/** Виды действий, которые агент может предложить прямо в разговоре. */
 export const TG_ACTION_TYPES: ReadonlyArray<TgAction["type"]> = ["order_create", "order_delete", "price", "price_edit", "pause", "resume", "deposit", "bid", "daily_limit", "club_discount", "remove_nm", "add_nm", "minus_phrases"];
 
 export const isTgAction = (a: { type: string }): a is TgAction => (TG_ACTION_TYPES as readonly string[]).includes(a.type);
+
+/** Что исполнитель умеет выполнить после «да»: действия из разговора и все шаги планов. */
+const EXECUTABLE: ReadonlySet<string> = new Set<string>([...TG_ACTION_TYPES, "characteristics", "content", "promo_join", "promo_exit", "create_campaign", "placements", "plan_step", "plan_undo"]);
 
 export type ExecResult = { ok: boolean; message: string; simulated?: boolean; /** Номер созданного поручения: по нему строится откат. */ createdId?: string };
 
@@ -65,6 +78,19 @@ export function inverseAction(a: TgAction): TgAction | null {
       if (prev == null) return null;
       return { type: "price_edit", nmId: a.nmId, field: a.field, value: prev, prevPrice: a.field === "price" ? a.value : a.prevPrice, prevDiscount: a.field === "discount" ? a.value : a.prevDiscount, title: a.title };
     }
+    case "characteristics":
+      // Пустые до изменения поля очищаются, заполненные получают прежнее значение.
+      return {
+        type: "characteristics",
+        nmId: a.nmId,
+        changes: a.changes.map((c) => ({ charcId: c.charcId, name: c.name, numeric: c.numeric, value: c.previous ?? "", previous: c.remove ? null : String(c.value), ...(c.previous == null ? { remove: true } : {}) })),
+      };
+    case "content":
+      return a.previousText.trim() ? { type: "content", nmId: a.nmId, field: a.field, text: a.previousText, previousText: a.text } : null;
+    case "placements":
+      return a.previousSearch != null && a.previousRecommendations != null ? { type: "placements", advertId: a.advertId, search: a.previousSearch, recommendations: a.previousRecommendations, previousSearch: a.search, previousRecommendations: a.recommendations } : null;
+    case "plan_step":
+      return null;
     case "order_create":
     case "order_delete":
       return null;
@@ -74,10 +100,23 @@ export function inverseAction(a: TgAction): TgAction | null {
 }
 
 /** Какие источники снимка перечитать после записи: цена в «base», реклама ещё и в статистике рекламы. */
-const sourcesFor = (a: TgAction): Array<"base" | "ads_stats"> => a.type === "order_create" || a.type === "order_delete" ? [] : (a.type === "price" || a.type === "price_edit" || a.type === "club_discount" ? ["base"] : ["base", "ads_stats"]);
+const BASE_ONLY = new Set<string>(["price", "price_edit", "club_discount", "characteristics", "content", "promo_join", "promo_exit"]);
+const sourcesFor = (a: TgAction): Array<"base" | "ads_stats"> => (a.type === "order_create" || a.type === "order_delete" ? [] : BASE_ONLY.has(a.type) ? ["base"] : ["base", "ads_stats"]);
 
 const logName = (a: TgAction): { agent: "ads" | "prices"; action: string } => {
   switch (a.type) {
+    case "characteristics":
+      return { agent: "prices", action: "card_characteristics" };
+    case "content":
+      return { agent: "prices", action: "card_text" };
+    case "promo_join":
+      return { agent: "prices", action: "promo_join" };
+    case "promo_exit":
+      return { agent: "prices", action: "promo_exit" };
+    case "create_campaign":
+      return { agent: "ads", action: "ad_create" };
+    case "placements":
+      return { agent: "ads", action: "ad_placements" };
     case "pause":
       return { agent: "ads", action: "ad_pause" };
     case "resume":
@@ -172,6 +211,30 @@ export async function runWbAction(token: string, a: TgAction): Promise<WbResult>
     }
     case "price":
       return applyPrices(token, [{ nmId: Number(a.nmId), price: a.baseRub, discount: a.discount, expected: { price: a.currentBaseRub ?? null, discount: a.discount } }]);
+    case "characteristics":
+      return writeWbCard(token, { nmId: Number(a.nmId), characteristics: a.changes.map((c) => ({ id: c.charcId, value: c.value, numeric: c.numeric, remove: c.remove })) });
+    case "content":
+      return writeWbCard(token, { nmId: Number(a.nmId), ...(a.field === "title" ? { title: a.text } : { description: a.text }) });
+    case "create_campaign": {
+      const parsed = parseAdCreateRequest({ nmId: Number(a.nmId), name: a.name, confirmNmId: Number(a.nmId), ...(a.paymentType === "cpc" ? { paymentType: "cpc" } : {}) });
+      return parsed.ok ? createWbAdCampaign(token, parsed.request) : { ok: false, error: parsed.error };
+    }
+    case "placements": {
+      const parsed = parseAdPlacementsRequest({ advertId: Number(a.advertId), search: a.search, recommendations: a.recommendations, confirm: `${a.search}:${a.recommendations}` });
+      return parsed.ok ? setWbAdPlacements(token, parsed.request) : { ok: false, error: parsed.error };
+    }
+    case "promo_join": {
+      const nm = Number(a.nmId);
+      const res = await addToPromotion(token, Number(a.promoId), [nm], {
+        promoTermsByNmId: { [nm]: { planPrice: a.planPrice, ...(a.planDiscount != null ? { planDiscount: a.planDiscount } : {}) } },
+        catalogByNmId: { [nm]: { basePrice: a.basePrice ?? undefined, discountedPrice: a.discountedPrice ?? undefined, discountPercent: a.discountPercent ?? undefined } },
+      });
+      return { ok: res.ok, error: res.error };
+    }
+    case "promo_exit": {
+      const res = await removeFromPromotion(token, [Number(a.nmId)], Number(a.promoId));
+      return { ok: res.ok, error: res.error };
+    }
     case "price_edit":
       return applyPrices(token, [{ nmId: Number(a.nmId), ...(a.field === "price" ? { price: a.value } : { discount: a.value }), expected: { price: a.prevPrice, discount: a.prevDiscount } }]);
     default:
@@ -184,6 +247,10 @@ export type ExecDeps = {
   token: (db: SupabaseClient, userId: string) => Promise<{ ok: true; token: string } | { ok: false }>;
   run: (token: string, action: TgAction) => Promise<WbResult>;
   log: typeof recordAction;
+  /** Шаг плана и его откат: учёт ведётся в плане. */
+  plan: (db: SupabaseClient, userId: string, action: PlanStepAction | PlanUndoAction) => Promise<ExecResult>;
+  /** Кто запустил: пометка в журнале действий. */
+  via: "telegram" | "site" | "auto";
   /** Создание и удаление поручений: не запись в WB, поэтому тестовый режим и токен не нужны. */
   order: (db: SupabaseClient, userId: string, action: OrderCreateAction | OrderDeleteAction) => Promise<ExecResult>;
   invalidate: (db: SupabaseClient, userId: string, sources: Array<"base" | "ads_stats">) => Promise<unknown>;
@@ -198,6 +265,11 @@ const defaultDeps: ExecDeps = {
   run: runWbAction,
   log: recordAction,
   order: runOrderAction,
+  plan: async (db, userId, action) => {
+    const plan = await import("@/lib/seller-hub/agent/plan-exec");
+    return action.type === "plan_step" ? plan.executePlanProposal(db, userId, action.proposalId, "telegram") : plan.undoPlanStep(db, userId, action.findingId, action.stepIndex, "telegram");
+  },
+  via: "telegram",
   invalidate: (db, userId, sources) => invalidateSources(db, userId, "wildberries", sources),
 };
 
@@ -221,11 +293,14 @@ export async function runOrderAction(db: SupabaseClient, userId: string, action:
   }
 }
 
+const VIA_NOTE = { telegram: "Выполнено через Telegram по подтверждению владельца", site: "Выполнено из плана по подтверждению владельца", auto: "Агент выполнил шаг плана сам" } as const;
+
 /** Выполняет подтверждённое действие. Любой сбой превращается в понятное сообщение; наружу не попадают токены. */
 export async function executeTgAction(db: SupabaseClient, userId: string, action: TgAction, deps: Partial<ExecDeps> = {}): Promise<ExecResult> {
   const d = { ...defaultDeps, ...deps };
-  if (!isTgAction(action)) return { ok: false, message: "Этот вид действия из Telegram выполнить нельзя: откройте сайт." };
+  if (!EXECUTABLE.has(action.type)) return { ok: false, message: "Этот вид действия из Telegram выполнить нельзя: откройте сайт." };
   if (action.type === "order_create" || action.type === "order_delete") return d.order(db, userId, action);
+  if (action.type === "plan_step" || action.type === "plan_undo") return d.plan(db, userId, action);
   if (action.type === "deposit") {
     const tooSmall = depositMinMessage(action.sumRub);
     if (tooSmall) return { ok: false, message: tooSmall };
@@ -244,7 +319,7 @@ export async function executeTgAction(db: SupabaseClient, userId: string, action
     res = { ok: false, error: e instanceof Error ? safeSellerHubMessage(e.message, opened.token) : "Не удалось выполнить действие" };
   }
   const error = res.error ? safeSellerHubMessage(res.error, opened.token) : undefined;
-  await d.log({ userId, agent: name.agent, action: name.action, targetId: Number.isFinite(targetId ?? NaN) ? targetId : null, nmId: Number.isFinite(nmId ?? NaN) ? nmId : null, request: { type: action.type, via: "telegram" }, result: res.ok ? "ok" : "error", message: res.ok ? "Выполнено через Telegram по подтверждению владельца" : (error ?? "Ошибка"), initiator: "user" }).catch(() => undefined);
+  await d.log({ userId, agent: name.agent, action: name.action, targetId: Number.isFinite(targetId ?? NaN) ? targetId : null, nmId: Number.isFinite(nmId ?? NaN) ? nmId : null, request: { type: action.type, via: d.via }, result: res.ok ? "ok" : "error", message: res.ok ? VIA_NOTE[d.via] : (error ?? "Ошибка"), initiator: d.via === "auto" ? "agent" : "user" }).catch(() => undefined);
   // Снимок кабинета устарел и после неудачи тоже: запись могла дойти до WB.
   await d.invalidate(db, userId, sourcesFor(action)).catch(() => undefined);
   return res.ok ? { ok: true, message: "Готово, изменение принято Wildberries." } : { ok: false, message: friendlyWbError(error) };

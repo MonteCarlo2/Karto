@@ -1,7 +1,9 @@
 "use client";
 
 import type { SellerProductEvent } from "@/lib/seller-hub/event-engine/types";
-import { quickAnswers, stripLinks } from "@/lib/seller-hub/agent/chat";
+import { stripLinks } from "@/lib/seller-hub/agent/chat";
+import { QuickAnswers } from "./hub-quick-answers";
+import { composeAnswers } from "@/lib/seller-hub/agent/quick-answers";
 import type { TaskFocus } from "./task-focus";
 import { forwardRef, useCallback, useEffect, useId, useImperativeHandle, useRef, useState } from "react";
 import { AlertCircle, ArrowUp, ArrowUpRight, Check, CircleDollarSign, Copy, Megaphone, MessageSquare, PackageOpen, Tag, TrendingDown, type LucideIcon } from "lucide-react";
@@ -458,6 +460,9 @@ export const HubAiChat = forwardRef<HubAiChatHandle, { titleByNm?: Map<string, s
     el.style.height = `${Math.min(el.scrollHeight, 220)}px`;
   }, [text, hasChat]);
 
+  /** Отмеченные варианты ответов на несколько вопросов: уходят вместе, по любой кнопке отправки. */
+  const [picks, setPicks] = useState<{ at: string; map: Record<number, string> }>({ at: "", map: {} });
+
   async function send(message: string) {
     const typed = message.trim();
     if (!typed || busy) return;
@@ -557,6 +562,10 @@ export const HubAiChat = forwardRef<HubAiChatHandle, { titleByNm?: Map<string, s
   const hasDialog = Boolean(chat && chat.messages.length > 0);
   const lastMessage = chat?.messages[chat.messages.length - 1];
   const answering = chat?.state === "asking" && hasDialog && Boolean(lastMessage?.role === "assistant" && lastMessage.questions && lastMessage.questions.length > 0);
+  const pickedAnswers = answering && picks.at === lastMessage?.at ? picks.map : {};
+  const hasPicks = Object.keys(pickedAnswers).length > 0;
+  /** Отправка из поля ввода: отмеченные варианты не теряются, а уходят вместе с написанным. */
+  const sendTyped = () => void send(hasPicks && lastMessage?.questions ? composeAnswers(lastMessage.questions, pickedAnswers, text) : text);
   const suggestions = lastMessage?.role === "assistant" && !busy ? (lastMessage.suggestions ?? []) : [];
   // Планы привязаны к ответу, в котором они появились. Старые диалоги без привязки показывают планы под последним ответом агента.
   const lastAssistantIdx = chat ? chat.messages.map((m) => m.role).lastIndexOf("assistant") : -1;
@@ -643,25 +652,7 @@ export const HubAiChat = forwardRef<HubAiChatHandle, { titleByNm?: Map<string, s
               </div>
             ) : null}
             {answering && !busy && lastMessage?.questions ? (
-              <div className="-mt-5 space-y-2.5 pl-[56px]" aria-label="Быстрые ответы">
-                {lastMessage.questions.map((q, qi) => {
-                  const given = lastMessage.questionOptions?.[qi];
-                  const opts = given && given.length > 0 ? given : lastMessage.questionOptions ? [] : quickAnswers(q);
-                  if (opts.length === 0) return null;
-                  return (
-                    <motion.div key={q} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.15 + qi * 0.08, duration: 0.35, ease: [0.22, 1, 0.36, 1] }} className="flex flex-wrap items-center gap-2">
-                      <span className="mr-1 max-w-[44ch] truncate text-[12.5px]" style={{ ...hubSans, color: hub.textSubtle }}>
-                        {lastMessage.questions!.length > 1 ? `Вопрос ${qi + 1}` : "Быстрый ответ"}
-                      </span>
-                      {opts.map((o) => (
-                        <button key={o} type="button" onClick={() => void send(`На вопрос «${q.replace(/\?$/, "")}»: ${o}`)} className="inline-flex h-9 items-center rounded-full border px-4 text-[14px] font-semibold outline-none transition-[background-color,transform] duration-150 hover:-translate-y-px hover:bg-white focus-visible:shadow-[0_0_0_2px_var(--hub-canvas),0_0_0_4px_var(--hub-lime-ring)]" style={{ ...hubSans, borderColor: "rgba(1, 20, 8, 0.2)", color: hub.text }}>
-                          {o}
-                        </button>
-                      ))}
-                    </motion.div>
-                  );
-                })}
-              </div>
+              <QuickAnswers key={lastMessage.at} questions={lastMessage.questions} options={lastMessage.questionOptions} picked={pickedAnswers} onPicked={(next) => setPicks({ at: lastMessage.at, map: next })} note={text} onSend={(reply) => void send(reply)} />
             ) : null}
             {suggestions.length > 0 ? (
               <ul className="-mt-5 flex flex-wrap gap-2 pl-[56px]" aria-label="Что сделать дальше">
@@ -711,7 +702,7 @@ export const HubAiChat = forwardRef<HubAiChatHandle, { titleByNm?: Map<string, s
                 onKeyDown={(e) => {
                   if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
                     e.preventDefault();
-                    void send(text);
+                    sendTyped();
                   }
                 }}
                 rows={started ? 1 : 3}
@@ -724,8 +715,8 @@ export const HubAiChat = forwardRef<HubAiChatHandle, { titleByNm?: Map<string, s
               <HubVoiceButton value={text} onChange={setText} disabled={busy} maxLength={2000} className="absolute bottom-2.5 right-14" />
               <button
                 type="button"
-                disabled={!text.trim() || busy}
-                onClick={() => void send(text)}
+                disabled={(!text.trim() && !hasPicks) || busy}
+                onClick={sendTyped}
                 aria-label="Отправить"
                 className="absolute bottom-2.5 right-2.5 flex h-10 w-10 items-center justify-center rounded-[14px] outline-none transition-[transform,opacity] duration-150 hover:-translate-y-px focus-visible:shadow-[0_0_0_2px_#fff,0_0_0_4px_var(--hub-lime-ring)] active:translate-y-0 disabled:translate-y-0 disabled:opacity-35"
                 style={{ backgroundColor: chartColors.lime, color: "#011408" }}

@@ -253,7 +253,7 @@ export function adsStepProposal(input: { ref: ProgramStepRef; findingId: string;
         ...base,
         title: `Изменить характеристики карточки «${product.title.slice(0, 50)}» (${changes.length})`,
         facts: [...base.facts, ...changes.map((c) => `${c.name}: ${c.previous ?? "не заполнено"} → ${c.value}`)],
-        effect: "Характеристики влияют на поиск и фильтры. Прежние значения сохранены: заполненные можно вернуть в один клик.",
+        effect: "Характеристики влияют на поиск и фильтры. Прежние значения сохранены: вернуть можно одной кнопкой.",
         risk: "medium",
         action: { type: "characteristics", nmId, changes },
       },

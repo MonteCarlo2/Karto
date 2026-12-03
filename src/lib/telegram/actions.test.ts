@@ -113,7 +113,7 @@ describe("выполнение действия", () => {
 
   it("неподдерживаемое действие отклоняется до обращения к WB", async () => {
     let touched = false;
-    const r = await executeTgAction(db, "u1", { type: "create_campaign", nmId: "1", name: "x" }, { sandbox: async () => (touched = true, false) });
+    const r = await executeTgAction(db, "u1", { type: "delete_card", nmId: "1" } as unknown as Parameters<typeof executeTgAction>[2], { sandbox: async () => (touched = true, false) });
     assert.equal(r.ok, false);
     assert.equal(touched, false);
   });

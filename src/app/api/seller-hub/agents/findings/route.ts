@@ -2,13 +2,15 @@ import { NextRequest, NextResponse } from "next/server";
 import { isOutdatedPlan } from "@/lib/seller-hub/plan-state/decide";
 import { PLAN_VERSION } from "@/lib/seller-hub/plan-state/write";
 import { requireSellerHubUser } from "@/lib/seller-hub/access";
+import { applyPlanChange, cancelPlanStep, preparePlanStep, setPlanAutopilot } from "@/lib/seller-hub/agent/plan-actions";
+import { executePlanProposal, pendingPlanProposals, undoPlanStep } from "@/lib/seller-hub/agent/plan-exec";
 import { syncAgentProposals } from "@/lib/seller-hub/agent/repository";
 import { composeSnapshot } from "@/lib/seller-hub/sync/derive";
 import { SyncStore } from "@/lib/seller-hub/sync/store";
 import { createServerClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
-export const maxDuration = 20;
+export const maxDuration = 120;
 
 const MARKETPLACE = "wildberries";
 
@@ -57,14 +59,11 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   const auth = await requireSellerHubUser(request);
   if (!auth.user) return NextResponse.json({ ok: false, error: auth.error }, { status: auth.status });
-  const body = (await request.json().catch(() => null)) as { id?: unknown; ids?: unknown; action?: unknown; stepIndex?: unknown; status?: unknown; on?: unknown; startAt?: unknown } | null;
-  // Автопилот плана: включается только у принятого плана с шагами, которые автопилот умеет выполнять; выключить можно всегда.
+  const body = (await request.json().catch(() => null)) as { id?: unknown; ids?: unknown; action?: unknown; stepIndex?: unknown; status?: unknown; on?: unknown; startAt?: unknown; auto?: unknown; proposalId?: unknown } | null;
+  // «Агент делает шаги сам» у плана: включается только у принятого плана; подошедшие шаги выполняются сразу.
   if (body && body.action === "autopilot" && typeof body.id === "string" && typeof body.on === "boolean") {
-    const db1 = createServerClient();
-    let q = db1.from("seller_hub_ai_findings").update({ autopilot: body.on }).eq("id", body.id).eq("user_id", auth.user.id);
-    if (body.on) q = q.eq("owner_accepted", true);
-    const { error: apError } = await q;
-    return apError ? NextResponse.json({ ok: false, error: "Не удалось сохранить" }, { status: 502 }) : NextResponse.json({ ok: true });
+    const res = await setPlanAutopilot(createServerClient(), auth.user.id, body.id, body.on);
+    return NextResponse.json(res, { status: res.ok ? 200 : 409 });
   }
   // Пауза и продолжение плана: на паузе шаги не предлагаются, автопилот не работает, итог не подводится. После продолжения срок плана сдвигается на время паузы.
   if (body && (body.action === "pause" || body.action === "resume") && typeof body.id === "string") {
@@ -94,21 +93,38 @@ export async function POST(request: NextRequest) {
     }
     return NextResponse.json({ ok: true });
   }
-  // «Выполнить шаг сейчас»: шаг программы предлагается сразу, не дожидаясь своего дня и условия. Выполняется всё равно кнопкой «Выполнить» с теми же проверками.
-  if (body && body.action === "step_now" && typeof body.id === "string" && Number.isInteger(body.stepIndex)) {
+  // Шаг программы из окна плана: посчитать «было → станет», выполнить после «да», отложить, вернуть как было.
+  if (body && typeof body.id === "string" && typeof body.action === "string" && body.action.startsWith("step_")) {
     const dbn = createServerClient();
-    const { data: row } = await dbn.from("seller_hub_ai_findings").select("strategy_state").eq("id", body.id).eq("user_id", auth.user.id).eq("owner_accepted", true).maybeSingle();
-    const state = (row?.strategy_state ?? null) as { status?: string; forcedSteps?: number[] } | null;
-    if (!row || !state || state.status !== "running") return NextResponse.json({ ok: false, error: "План сейчас не идёт: сначала примите его" }, { status: 409 });
-    const forcedSteps = [...new Set([...(state.forcedSteps ?? []), body.stepIndex as number])];
-    await dbn.from("seller_hub_ai_findings").update({ strategy_state: { ...state, forcedSteps } }).eq("id", body.id).eq("user_id", auth.user.id);
+    const index = Number.isInteger(body.stepIndex) ? (body.stepIndex as number) : null;
     try {
-      const built = await composeSnapshot(new SyncStore(dbn), dbn, { userId: auth.user.id, marketplaceId: MARKETPLACE });
-      if (built) await syncAgentProposals(dbn, auth.user.id, built.snapshot);
+      if (body.action === "step_pending") return NextResponse.json({ ok: true, proposals: await pendingPlanProposals(dbn, auth.user.id, body.id) });
+      if (body.action === "step_confirm" && typeof body.proposalId === "string") {
+        const own = (await pendingPlanProposals(dbn, auth.user.id, body.id)).some((p) => p.id === body.proposalId);
+        if (!own) return NextResponse.json({ ok: false, error: "Этот шаг уже выполнен или больше не актуален." }, { status: 409 });
+        const res = await executePlanProposal(dbn, auth.user.id, body.proposalId, "you");
+        if (!res.ok) return NextResponse.json({ ok: false, simulated: res.simulated === true, error: res.message }, { status: 200 });
+        await applyPlanChange(dbn, auth.user.id);
+        return NextResponse.json({ ok: true, message: res.message });
+      }
+      if (index == null) return NextResponse.json({ ok: false, error: "Неверный запрос" }, { status: 400 });
+      if (body.action === "step_prepare") {
+        const res = await preparePlanStep(dbn, auth.user.id, body.id, index);
+        return NextResponse.json(res, { status: 200 });
+      }
+      if (body.action === "step_cancel") {
+        await cancelPlanStep(dbn, auth.user.id, body.id, index);
+        return NextResponse.json({ ok: true });
+      }
+      if (body.action === "step_undo") {
+        const res = await undoPlanStep(dbn, auth.user.id, body.id, index, "you");
+        return NextResponse.json({ ok: res.ok, simulated: res.simulated === true, ...(res.ok ? { message: res.message } : { error: res.message }) });
+      }
     } catch (e) {
-      console.error("[seller-hub-agent] пересчёт после «выполнить сейчас» не удался:", e instanceof Error ? e.message : String(e));
+      console.error("[seller-hub-agent] шаг плана:", e instanceof Error ? e.message : String(e));
+      return NextResponse.json({ ok: false, error: "Не получилось выполнить. Попробуйте ещё раз через минуту." }, { status: 502 });
     }
-    return NextResponse.json({ ok: true });
+    return NextResponse.json({ ok: false, error: "Неверный запрос" }, { status: 400 });
   }
   // Отметка шага, который делает человек: «сделал», «пропустил» или сброс. Без этой отметки программа не знает, выполнен ли шаг.
   if (body && body.action === "step" && typeof body.id === "string" && Number.isInteger(body.stepIndex) && (body.status === "done" || body.status === "skipped" || body.status === "reset")) {
@@ -128,20 +144,13 @@ export async function POST(request: NextRequest) {
   // Принятие запускает стратегию с этого момента: срок пересмотра и шаги цены отсчитываются от него. Снятие принятия останавливает ведение.
   const startMs = typeof body.startAt === "string" ? Date.parse(body.startAt) : NaN;
   const scheduled = body.action === "accept" && Number.isFinite(startMs) && startMs > Date.now() + 60_000 && startMs < Date.now() + 60 * 86_400_000;
-  const patch = body.action === "dismiss" ? { status: "dismissed" } : body.action === "restore" ? { status: "open" } : body.action === "accept" ? { owner_accepted: true, strategy_state: scheduled ? { status: "scheduled", scheduledStartAt: new Date(startMs).toISOString() } : { status: "running", acceptedAt: new Date().toISOString() } } : { owner_accepted: false, autopilot: false, strategy_state: {} };
+  const auto = body.action === "accept" && body.auto === true;
+  const patch = body.action === "dismiss" ? { status: "dismissed" } : body.action === "restore" ? { status: "open" } : body.action === "accept" ? { owner_accepted: true, autopilot: auto, strategy_state: { ...(scheduled ? { status: "scheduled", scheduledStartAt: new Date(startMs).toISOString() } : { status: "running", acceptedAt: new Date().toISOString() }), ...(auto ? { autoAllAt: new Date().toISOString() } : {}) } } : { owner_accepted: false, autopilot: false, strategy_state: {} };
   const update = db.from("seller_hub_ai_findings").update(patch).in("id", ids && ids.length > 0 ? ids : [body.id as string]).eq("user_id", auth.user.id);
   // Вернуть можно только скрытую находку: открытую или закрытую по другой причине не трогаем.
   const { error } = await (body.action === "restore" ? update.eq("status", "dismissed") : update);
   if (error) return NextResponse.json({ ok: false, error: "Не удалось сохранить" }, { status: 502 });
-  // Предложение должно появиться сразу, а не через 15 минут: пересчитываем по свежему снимку (сбой не отменяет принятие).
-  let proposalsOpen: number | null = null;
-  {
-    try {
-      const built = await composeSnapshot(new SyncStore(db), db, { userId: auth.user.id, marketplaceId: MARKETPLACE });
-      if (built) proposalsOpen = (await syncAgentProposals(db, auth.user.id, built.snapshot)).open;
-    } catch (e) {
-      console.error("[seller-hub-agent] пересчёт после решения по находке не удался:", e instanceof Error ? e.message : String(e));
-    }
-  }
-  return NextResponse.json({ ok: true, proposalsOpen });
+  // Предложение должно появиться сразу, а не через 15 минут; в режиме «сам» подошедшие шаги выполняются тут же.
+  const applied = await applyPlanChange(db, auth.user.id);
+  return NextResponse.json({ ok: true, proposalsOpen: applied.open, executed: applied.executed, failed: applied.failed });
 }

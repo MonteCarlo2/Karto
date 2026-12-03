@@ -7,6 +7,7 @@ import { orderDetails } from "@/lib/seller-hub/orders/preview";
 import { sampleFeed, sampleOrders } from "@/lib/seller-hub/orders/sample";
 import { AiFindingCard, useAiFindings, type AiFindingsCtx } from "./hub-ai-findings";
 import { ScheduleBadge } from "./hub-schedule-badge";
+import { promoWatchNote } from "@/lib/seller-hub/orders/promo-remind";
 import type { Order, OrderRun } from "@/lib/seller-hub/orders/types";
 import type { SellerCatalogSnapshot } from "@/lib/seller-hub/types";
 import { hub, hubNumeric, hubSans } from "./hub-ui";
@@ -110,7 +111,7 @@ function OrderCard({ o, ctx, onToggle, onEdit, onDelete, onChat, demo, highlight
               {r.label}
             </dt>
             <dd className="mt-1 text-[14.5px] leading-[1.5] [overflow-wrap:anywhere]" style={{ ...hubSans, color: hub.text }}>
-              {r.label === "Когда" ? <ScheduleBadge schedule={o.schedule} showNext={o.status === "active"} size="lg" /> : r.text}
+              {r.label === "Когда" ? <ScheduleBadge schedule={o.schedule} showNext={o.status === "active"} size="lg" note={promoWatchNote(o)} /> : r.text}
             </dd>
           </div>
         ))}

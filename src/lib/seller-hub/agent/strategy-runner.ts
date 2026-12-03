@@ -19,7 +19,8 @@ const MARKETPLACE = "wildberries";
 
 type Row = { id: string; nm_id: string | null; title: string; strategy: Strategy | null; strategy_state: StrategyState | null; attempts: unknown };
 
-export type AdvanceResult = { priceSteps: ActionableFinding[]; proposals: AgentProposal[]; skipped: Array<{ nmId: string; reason: string }> };
+export type PlanStepSkip = { nmId: string; reason: string; findingId?: string; stepIndex?: number };
+export type AdvanceResult = { priceSteps: ActionableFinding[]; proposals: AgentProposal[]; skipped: PlanStepSkip[] };
 
 /** Есть ли у пользователя принятые владельцем находки или решения: тогда для расчёта нужны данные товаров даже без включённых сценариев. */
 export async function hasOwnerAccepted(db: SupabaseClient, userId: string): Promise<boolean> {
@@ -57,7 +58,9 @@ export async function advanceStrategies(db: SupabaseClient, userId: string, prod
     if (state0.status === "scheduled") {
       const startMs = Date.parse(state0.scheduledStartAt ?? "");
       if (!Number.isFinite(startMs) || nowMs < startMs) continue;
-      state0 = { status: "running", acceptedAt: new Date(startMs).toISOString() };
+      const { scheduledStartAt: _was, ...kept } = state0;
+      void _was;
+      state0 = { ...kept, status: "running", acceptedAt: new Date(startMs).toISOString() };
       await db.from("seller_hub_ai_findings").update({ strategy_state: state0 }).eq("id", row.id);
     }
     if (!strategy || !state0.acceptedAt || (state0.status && state0.status !== "running")) continue;
@@ -103,7 +106,7 @@ export async function advanceStrategies(db: SupabaseClient, userId: string, prod
       const fresh = action.type === "ads_minus_phrases" ? ((await loadAdQueries(db, userId, [product], nowMs)).get(row.nm_id) ?? []) : undefined;
       const made = adsStepProposal({ ref, findingId: row.id, nmId: row.nm_id, planTitle: row.title, goal: strategy.goal, product, adQueries: fresh });
       if (made.proposal) out.proposals.push(made.proposal);
-      else if (made.skip) out.skipped.push({ nmId: row.nm_id, reason: made.skip });
+      else if (made.skip) out.skipped.push({ nmId: row.nm_id, reason: made.skip, findingId: row.id, stepIndex: ref.index });
     }
   }
   return out;

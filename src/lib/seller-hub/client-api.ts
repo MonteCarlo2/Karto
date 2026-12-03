@@ -415,7 +415,7 @@ export async function updateSellerHubCard(params: {
   description?: string;
   vendorCode?: string;
   /** Правки характеристик по идентификатору (остальные в карточке остаются как есть). */
-  characteristics?: Array<{ id: number; value: string | number; numeric?: boolean }>;
+  characteristics?: Array<{ id: number; value: string | number; numeric?: boolean; remove?: boolean }>;
   length?: number;
   width?: number;
   height?: number;
@@ -1640,17 +1640,30 @@ export async function dismissSellerHubAiFinding(id: string): Promise<{ ok: boole
 
 /** Принять действие из находки ИИ (или снять принятие): оно станет предложением «Выполнить» в разделе «Агенты». */
 /** Выполнить шаг программы сейчас, не дожидаясь срока и условия: шаг сразу появится как предложение «Выполнить». */
-export async function runSellerHubPlanStepNow(id: string, stepIndex: number): Promise<{ ok: boolean; error?: string }> {
-  const res = await autoRepliesAuthorizedFetch("/api/seller-hub/agents/findings", { method: "POST", body: JSON.stringify({ id, action: "step_now", stepIndex }), timeoutMs: 40_000 });
-  const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
-  return res.ok && data.ok ? { ok: true } : { ok: false, error: data.error ?? httpErrorText(res.status) };
+export type SellerHubPlanProposal = import("@/lib/seller-hub/agent/plan-exec").PlanProposalView;
+
+async function planPost<T extends { ok?: boolean; error?: string }>(body: Record<string, unknown>, timeoutMs: number): Promise<T> {
+  try {
+    const res = await autoRepliesAuthorizedFetch("/api/seller-hub/agents/findings", { method: "POST", body: JSON.stringify(body), timeoutMs });
+    const data = (await res.json().catch(() => ({}))) as T;
+    return res.ok && data.ok ? data : { ...data, ok: false, error: data.error ?? httpErrorText(res.status) };
+  } catch {
+    return { ok: false, error: "Сервер долго не отвечает. Проверьте план через минуту." } as T;
+  }
 }
 
+/** Что изменится, если выполнить шаг плана сейчас. В кабинет ничего не отправляет. */
+export const prepareSellerHubPlanStep = (id: string, stepIndex: number) => planPost<{ ok: boolean; error?: string; proposal?: SellerHubPlanProposal }>({ id, action: "step_prepare", stepIndex }, 60_000);
+/** Шаги плана, которые уже ждут «да». */
+export const loadSellerHubPlanPending = (id: string) => planPost<{ ok: boolean; error?: string; proposals?: SellerHubPlanProposal[] }>({ id, action: "step_pending" }, 20_000);
+/** «Да, выполни»: изменение уходит в Wildberries. */
+export const confirmSellerHubPlanStep = (id: string, proposalId: string) => planPost<{ ok: boolean; error?: string; message?: string; simulated?: boolean }>({ id, action: "step_confirm", proposalId }, 120_000);
+export const cancelSellerHubPlanStep = (id: string, stepIndex: number) => planPost<{ ok: boolean; error?: string }>({ id, action: "step_cancel", stepIndex }, 60_000);
+export const undoSellerHubPlanStep = (id: string, stepIndex: number) => planPost<{ ok: boolean; error?: string; message?: string; simulated?: boolean }>({ id, action: "step_undo", stepIndex }, 120_000);
+
 /** startAt (ISO) — запустить план позже, в указанный момент; без него план начинается сразу. */
-export async function acceptSellerHubAiFinding(id: string, accept: boolean, startAt?: string): Promise<{ ok: boolean; error?: string }> {
-  const res = await autoRepliesAuthorizedFetch("/api/seller-hub/agents/findings", { method: "POST", body: JSON.stringify({ id, action: accept ? "accept" : "unaccept", ...(startAt ? { startAt } : {}) }), timeoutMs: 40_000 });
-  const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
-  return res.ok && data.ok ? { ok: true } : { ok: false, error: data.error ?? httpErrorText(res.status) };
+export async function acceptSellerHubAiFinding(id: string, accept: boolean, startAt?: string, auto?: boolean): Promise<{ ok: boolean; error?: string; executed?: number; failed?: number }> {
+  return planPost<{ ok: boolean; error?: string; executed?: number; failed?: number }>({ id, action: accept ? "accept" : "unaccept", ...(startAt ? { startAt } : {}), ...(auto ? { auto: true } : {}) }, 120_000);
 }
 
 /** Принять сразу несколько планов (после одного пересчёта предложений). */
@@ -1781,10 +1794,8 @@ export async function pauseSellerHubPlan(id: string, pause: boolean): Promise<{ 
   return res.ok && data.ok ? { ok: true } : { ok: false, error: data.error ?? httpErrorText(res.status) };
 }
 
-export async function setSellerHubPlanAutopilot(id: string, on: boolean): Promise<{ ok: boolean; error?: string }> {
-  const res = await autoRepliesAuthorizedFetch("/api/seller-hub/agents/findings", { method: "POST", body: JSON.stringify({ id, action: "autopilot", on }), timeoutMs: 20_000 });
-  const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
-  return res.ok && data.ok ? { ok: true } : { ok: false, error: data.error ?? httpErrorText(res.status) };
+export async function setSellerHubPlanAutopilot(id: string, on: boolean): Promise<{ ok: boolean; error?: string; executed?: number; failed?: number }> {
+  return planPost<{ ok: boolean; error?: string; executed?: number; failed?: number }>({ id, action: "autopilot", on }, 120_000);
 }
 
 export type AgentReportView = { id: string; period_start: string; period_end: string; payload: import("@/lib/seller-hub/agent/report").WeeklyReport };

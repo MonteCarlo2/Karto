@@ -30,10 +30,11 @@ function repeats(s: OrderSchedule): string | null {
   return null;
 }
 
-export function ScheduleBadge({ schedule, showNext = true, size = "md" }: { schedule: OrderSchedule; showNext?: boolean; size?: "md" | "lg" }) {
+/** note: пояснение вместо ближайших запусков, когда запуск ещё не значит сообщение (проверка акций). */
+export function ScheduleBadge({ schedule, showNext = true, size = "md", note }: { schedule: OrderSchedule; showNext?: boolean; size?: "md" | "lg"; note?: string }) {
   const lg = size === "lg";
   const [now] = useState(() => Date.now());
-  const next = showNext ? upcomingRuns(schedule, now, 3) : [];
+  const next = showNext && !note ? upcomingRuns(schedule, now, 3) : [];
   const rep = repeats(schedule);
   return (
     <div className="space-y-2.5">
@@ -76,6 +77,7 @@ export function ScheduleBadge({ schedule, showNext = true, size = "md" }: { sche
         {schedule.type === "check" ? <Pill soft lg={lg}>Проверка каждые {schedule.everyMinutes >= 60 ? `${Math.round(schedule.everyMinutes / 60)} ч` : `${schedule.everyMinutes} мин`}</Pill> : null}
         {rep ? <Pill lg={lg}>{rep}</Pill> : null}
       </div>
+      {note ? <p className={`${lg ? "text-[14px]" : "text-[13px]"} leading-[1.5]`} style={{ ...hubSans, color: hub.textMuted }}>{note}</p> : null}
       {next.length > 0 ? (
         <p className={`${lg ? "text-[14px]" : "text-[13px]"} leading-[1.5]`} style={{ ...hubSans, color: hub.textMuted }}>
           Ближайшие: {next.join(" · ")} <span style={{ color: hub.textSubtle }}>по Москве</span>

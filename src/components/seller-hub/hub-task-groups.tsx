@@ -6,7 +6,6 @@ import { hub, hubSans, hubSerif } from "./hub-ui";
 
 const DOT = { critical: hub.danger, important: hub.warn, opportunity: "#3b82f6" } as const;
 const PAGE = 8;
-const LIME = "#a5e83a";
 
 /** Объединённые одинаковые задачи: сначала проблема, затем что делать; товары раскрываются. */
 export function TaskGroupRow({ title, problem, action, level, count, children }: { title: string; problem: string; action: string; level: keyof typeof DOT; count: number; children: (limit: number) => ReactNode }) {
@@ -42,17 +41,17 @@ export function TaskGroupRow({ title, problem, action, level, count, children }:
   );
 }
 
-/** Задачи того же товара под его планом. Лаймовая линия идёт от плана к ним: видно, что это всё один товар. */
+/** Задачи того же товара под его планом: приставка к карточке, тёмная полоса и счётчик. Лайм здесь не нужен: он для главных действий. */
 export function PlanTasksFold({ count, children }: { count: number; children: ReactNode }) {
   const [open, setOpen] = useState(false);
   return (
-    <li className="!mt-0 pl-7">
-      <div className="relative border-l-[3px] pl-5 pt-2.5" style={{ borderColor: LIME }}>
-        <span aria-hidden className="absolute left-0 top-[27px] h-[3px] w-4 -translate-y-1/2" style={{ backgroundColor: LIME }} />
-        <button type="button" aria-expanded={open} onClick={() => setOpen((v) => !v)} className="inline-flex items-center gap-2.5 rounded-full border py-1.5 pl-4 pr-3 text-[14px] font-semibold outline-none transition-colors hover:bg-[var(--hub-surface-muted)] focus-visible:shadow-[0_0_0_2px_var(--hub-lime-ring)]" style={{ ...hubSans, color: hub.text, borderColor: LIME, backgroundColor: hub.limeWash }}>
-          Что ещё замечено по этому товару
-          <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[12px]" style={{ backgroundColor: LIME }}>{count}</span>
-          <ChevronDown className={`h-4 w-4 transition-transform ${open ? "rotate-180" : ""}`} strokeWidth={1.75} />
+    <li className="!mt-0 pl-6">
+      <div className="border-l-[3px] pl-5 pt-2" style={{ borderColor: hub.ink }}>
+        <button type="button" aria-expanded={open} onClick={() => setOpen((v) => !v)} className="flex w-full items-center gap-3 rounded-[14px] px-4 py-3 text-left outline-none transition-colors hover:brightness-[0.98] focus-visible:shadow-[0_0_0_2px_var(--hub-lime-ring)]" style={{ ...hubSans, backgroundColor: hub.surfaceMuted }}>
+          <span className="inline-flex h-7 min-w-7 shrink-0 items-center justify-center rounded-full px-2 text-[13px] font-semibold text-white" style={{ backgroundColor: hub.ink }}>{count}</span>
+          <span className="min-w-0 flex-1 text-[14.5px] font-semibold" style={{ color: hub.text }}>Что ещё замечено по этому товару</span>
+          <span className="shrink-0 text-[13px] font-medium" style={{ color: hub.textMuted }}>{open ? "Свернуть" : "Показать"}</span>
+          <ChevronDown className={`h-4 w-4 shrink-0 transition-transform ${open ? "rotate-180" : ""}`} strokeWidth={1.75} style={{ color: hub.textMuted }} />
         </button>
         {open ? <ul className="mt-3 space-y-3 pb-1">{children}</ul> : null}
       </div>

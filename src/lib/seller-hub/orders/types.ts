@@ -4,6 +4,7 @@
  */
 
 import { WB_ADS_MIN_DEPOSIT_RUB } from "@/lib/seller-hub/wb-rules";
+import { daysWord } from "./promo-remind";
 
 export const ORDER_KINDS = ["remind", "ads_deposit", "price_step", "when_orders"] as const;
 export type OrderKind = (typeof ORDER_KINDS)[number];
@@ -17,7 +18,8 @@ export type OrderSchedule =
   /** Условие: проверять каждые N минут, действовать, когда оно наступило (например, остаток бюджета ниже порога). */
   | { type: "check"; everyMinutes: number; until?: string };
 
-export type RemindParams = { text: string };
+/** promoDaysBefore: напоминать не по каждому запуску, а когда до начала акции Wildberries осталось столько дней. */
+export type RemindParams = { text: string; promoDaysBefore?: number };
 export type AdsDepositParams = { campaignId: string; belowRub: number; topUpRub: number };
 export type PriceStepParams = { nmIds: string[]; pct: number; direction: "down" | "up" };
 /** Сценарий: если заказов за сутки меньше N несколько дней подряд, сообщить владельцу или пополнить рекламу. */
@@ -120,6 +122,13 @@ export function validateOrderInput(raw: unknown): { ok: true; value: OrderInput 
   const createdFrom = r.createdFrom === "chat" || r.createdFrom === "template" ? r.createdFrom : "form";
 
   if (r.kind === "remind") {
+    if (p.promoDaysBefore != null) {
+      const before = int(p.promoDaysBefore, 1, 14);
+      if (before == null) return { ok: false, error: "За сколько дней до акции предупреждать: от 1 до 14" };
+      if (sched.value.type !== "daily") return { ok: false, error: "Укажите время, в которое присылать уведомление" };
+      const about = typeof p.text === "string" && p.text.trim() ? p.text.trim().slice(0, 400) : "Скоро начнётся акция Wildberries";
+      return { ok: true, value: { title, kind: "remind", params: { text: about, promoDaysBefore: before }, schedule: sched.value, limits: {}, mode: "ask", createdFrom } };
+    }
     const text = typeof p.text === "string" ? p.text.trim().slice(0, 400) : "";
     if (!text) return { ok: false, error: "Напишите, о чём напомнить" };
     if (sched.value.type === "check") return { ok: false, error: "Напоминание идёт по времени, а не по условию" };
@@ -198,7 +207,10 @@ export function scheduleText(s: OrderSchedule): string {
 
 /** Что именно сделает поручение, простыми словами. */
 export function orderSummary(o: Pick<Order, "kind" | "params" | "limits" | "mode">): string {
-  if (o.kind === "remind") return `Напомнить: «${(o.params as RemindParams).text}»`;
+  if (o.kind === "remind") {
+    const p = o.params as RemindParams;
+    return p.promoDaysBefore ? `Предупредить за ${p.promoDaysBefore} ${daysWord(p.promoDaysBefore)} до начала любой акции Wildberries` : `Напомнить: «${p.text}»`;
+  }
   if (o.kind === "ads_deposit") {
     const p = o.params as AdsDepositParams;
     return `Когда остаток рекламы ниже ${p.belowRub} ₽, пополнить на ${p.topUpRub} ₽${o.limits.maxPerDayRub ? `, не больше ${o.limits.maxPerDayRub} ₽ за сутки` : ""}${o.mode === "ask" ? " (только напомнить)" : ""}`;

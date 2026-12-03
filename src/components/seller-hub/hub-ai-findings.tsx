@@ -4,9 +4,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { HubDateTimePicker } from "./hub-datetime-picker";
 import { Bot, Check, ClipboardCheck, Clock, Pause, Play, Trash2, Eye, EyeOff, Flag, GitBranch, LifeBuoy, Lightbulb, ListChecks, Megaphone, Minus, PenLine, Percent, Route, ShieldAlert, ShieldCheck, Target, TrendingDown, TrendingUp, Trophy, User, X, Zap, type LucideIcon } from "lucide-react";
-import { acceptSellerHubAiFinding, pauseSellerHubPlan, runSellerHubPlanStepNow, dismissSellerHubAiFinding, loadSellerHubAiFeed, markSellerHubPlanStep, setSellerHubPlanAutopilot, type AiFeedItem } from "@/lib/seller-hub/client-api";
+import { acceptSellerHubAiFinding, loadSellerHubPlanPending, pauseSellerHubPlan, dismissSellerHubAiFinding, loadSellerHubAiFeed, markSellerHubPlanStep, setSellerHubPlanAutopilot, type AiFeedItem, type SellerHubPlanProposal } from "@/lib/seller-hub/client-api";
 import { PlanResult } from "./hub-plan-progress";
-import { AgentSwitch } from "./hub-agents-ui";
+import { PlanAutoSwitch, PlanStepRun } from "./hub-plan-step";
 import { planBrief, describeCondition, describePlanAction, effectReport, evidenceLabel, stepProgress } from "@/lib/seller-hub/agent/strategy";
 import { writeHubCardSeed } from "@/lib/seller-hub/card-seed";
 import { ArticleChip, HubBadge, HubButton, HubPhoto, RubleGlyph, hub, hubNumeric, hubSans, hubSerif } from "./hub-ui";
@@ -193,7 +193,7 @@ function HoldToConfirm({ label, busy, onDone }: { label: string; busy: boolean; 
 }
 
 /** Окно «Принять стратегию?»: короткий конспект и подтверждение удержанием. */
-function StrategyConfirm({ item, titleByNm, startAt, busy, onConfirm, onClose }: { item: AiFeedItem; titleByNm?: Map<string, string>; startAt?: string; busy: boolean; onConfirm: () => void; onClose: () => void }) {
+function StrategyConfirm({ item, titleByNm, startAt, auto, onAuto, busy, onConfirm, onClose }: { item: AiFeedItem; titleByNm?: Map<string, string>; startAt?: string; auto: boolean; onAuto: (on: boolean) => void; busy: boolean; onConfirm: () => void; onClose: () => void }) {
   const f = item.finding!;
   const st = f.strategy ?? null;
   const brief = st ? planBrief(st) : null;
@@ -212,7 +212,7 @@ function StrategyConfirm({ item, titleByNm, startAt, busy, onConfirm, onClose }:
   return (
     <div className="fixed inset-0 z-[300] flex items-center justify-center p-4" onClick={(event) => event.stopPropagation()}>
       <button type="button" aria-label="Закрыть" className="hub-fade-in absolute inset-0 bg-[rgba(1,20,8,0.5)] backdrop-blur-[2px]" onClick={() => (busy ? undefined : onClose())} />
-      <div role="dialog" aria-modal="true" aria-label="Принять стратегию" className="hub-pop relative w-full max-w-[520px] rounded-[28px] bg-white p-8 shadow-[0_40px_100px_-30px_rgba(1,20,8,0.55)]">
+      <div role="dialog" aria-modal="true" aria-label="Принять стратегию" className="hub-pop relative max-h-full w-full max-w-[560px] overflow-y-auto rounded-[28px] bg-white p-8 shadow-[0_40px_100px_-30px_rgba(1,20,8,0.55)]">
         <span className="flex h-12 w-12 items-center justify-center rounded-full" style={{ backgroundColor: hub.lime, color: hub.onLime }}>
           <ClipboardCheck className="h-6 w-6" strokeWidth={1.75} aria-hidden />
         </span>
@@ -257,10 +257,12 @@ function StrategyConfirm({ item, titleByNm, startAt, busy, onConfirm, onClose }:
           <p className="mt-5 text-pretty text-[15px] leading-[1.5]" style={{ ...hubSans, color: hub.text }}>{f.action?.reason ?? f.title}</p>
         )}
 
-        <p className="mt-5 flex items-start gap-2.5 rounded-[14px] px-4 py-3 text-[13.5px] leading-[1.5]" style={{ ...hubSans, backgroundColor: hub.canvas, color: hub.textMuted, boxShadow: `inset 0 0 0 1px ${hub.borderSoft}` }}>
+        {program.length > 0 ? <PlanAutoSwitch className="mt-5" checked={auto} disabled={busy} onChange={onAuto} /> : null}
+
+        <p className="mt-3 flex items-start gap-2.5 rounded-[14px] px-4 py-3 text-[13.5px] leading-[1.5]" style={{ ...hubSans, backgroundColor: hub.canvas, color: hub.textMuted, boxShadow: `inset 0 0 0 1px ${hub.borderSoft}` }}>
           <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.75} style={{ color: hub.limeRing }} aria-hidden />
           <span>
-            В кабинет ничего не уйдёт без вашего «Выполнить». Остановить можно в любой момент.
+            {auto && program.length > 0 ? "Изменения уйдут в Wildberries без вашей кнопки. Остановить план можно в любой момент." : "В кабинет ничего не уйдёт без вашего «да». Остановить можно в любой момент."}
             {startAt ? ` Старт: ${new Date(startAt).toLocaleString("ru-RU", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" })}.` : " Старт сразу после принятия."}
           </span>
         </p>
@@ -293,6 +295,7 @@ export function useAiFindings({ titleByNm, cardByNm, chatId, reloadKey, previewI
   const [openIds, setOpenIds] = useState<Record<string, boolean>>({});
   const [allSteps, setAllSteps] = useState<Record<string, boolean>>({});
   const [startAtById, setStartAtById] = useState<Record<string, string>>({});
+  const [autoById, setAutoById] = useState<Record<string, boolean>>({});
 
   const load = useCallback(async () => {
     if (previewItems) {
@@ -318,7 +321,7 @@ export function useAiFindings({ titleByNm, cardByNm, chatId, reloadKey, previewI
     setBusy(null);
   }
 
-  return { items, setItems, busy, setBusy, openIds, setOpenIds, allSteps, setAllSteps, startAtById, setStartAtById, load, markStep, titleByNm, cardByNm };
+  return { items, setItems, busy, setBusy, openIds, setOpenIds, allSteps, setAllSteps, startAtById, setStartAtById, autoById, setAutoById, load, markStep, titleByNm, cardByNm };
 }
 
 export type AiFindingsCtx = ReturnType<typeof useAiFindings>;
@@ -341,7 +344,20 @@ export function AiFindingCard({ item, ctx, compact = false, demoActions }: { ite
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [isOpen, confirming, closeId, closeDialog]);
-  const { busy, setBusy, setItems, load, markStep, openIds, setOpenIds, startAtById, setStartAtById, titleByNm, cardByNm } = ctx;
+  const { busy, setBusy, setItems, load, markStep, openIds, setOpenIds, startAtById, setStartAtById, autoById, setAutoById, titleByNm, cardByNm } = ctx;
+  const [pending, setPending] = useState<SellerHubPlanProposal[]>([]);
+  const isRunning = item.finding!.ownerAccepted === true && item.finding!.strategyState?.status === "running";
+  const stateStamp = JSON.stringify([item.finding!.strategyState?.doneSteps, item.finding!.strategyState?.pausedAt, item.finding!.autopilot]);
+  useEffect(() => {
+    if (!isOpen || !isRunning || demoActions) return;
+    let alive = true;
+    void loadSellerHubPlanPending(closeId).then((res) => {
+      if (alive && res.ok) setPending(res.proposals ?? []);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [isOpen, isRunning, closeId, stateStamp, demoActions]);
           const f = item.finding!;
           const st = f.strategy ?? null;
           const state = f.strategyState ?? null;
@@ -363,7 +379,7 @@ export function AiFindingCard({ item, ctx, compact = false, demoActions }: { ite
           const numbers = f.evidence.slice(0, 2);
           async function doAccept() {
             setBusy(f.id);
-            const res = await acceptSellerHubAiFinding(f.id, !f.ownerAccepted, !f.ownerAccepted && startAtById[f.id] ? new Date(startAtById[f.id]!).toISOString() : undefined);
+            const res = await acceptSellerHubAiFinding(f.id, !f.ownerAccepted, !f.ownerAccepted && startAtById[f.id] ? new Date(startAtById[f.id]!).toISOString() : undefined, !f.ownerAccepted && autoById[f.id] === true);
             // Сервер уже пересчитал предложения: перечитываем ленту, чтобы увидеть ход стратегии.
             if (res.ok) await load();
             setBusy(null);
@@ -381,7 +397,7 @@ export function AiFindingCard({ item, ctx, compact = false, demoActions }: { ite
             setBusy(null);
             if (res.ok) setItems((prev) => prev.filter((x) => x.finding?.id !== f.id));
           }
-          const actionBlock = (
+          const renderActions = (inDialog: boolean) => (
                   <div className="flex w-[220px] max-w-full flex-col gap-2">
                     {planOn ? (
                       <>
@@ -403,10 +419,12 @@ export function AiFindingCard({ item, ctx, compact = false, demoActions }: { ite
                           {paused ? <Play className="h-4 w-4" strokeWidth={1.75} /> : <Pause className="h-4 w-4" strokeWidth={1.75} />}
                           {paused ? "Продолжить план" : "Приостановить"}
                         </HubButton>
-                        <HubButton className="w-full" size="sm" variant="secondary" onClick={() => setOpenIds((prev) => ({ ...prev, [f.id]: true }))}>
-                          <ListChecks className="h-3.5 w-3.5" strokeWidth={1.75} />
-                          Шаги и ход плана
-                        </HubButton>
+                        {inDialog ? null : (
+                          <HubButton className="w-full" size="sm" variant="secondary" onClick={() => setOpenIds((prev) => ({ ...prev, [f.id]: true }))}>
+                            <ListChecks className="h-3.5 w-3.5" strokeWidth={1.75} />
+                            Открыть план
+                          </HubButton>
+                        )}
                         {paused ? (
                           <HubButton
                             className="w-full"
@@ -523,7 +541,7 @@ export function AiFindingCard({ item, ctx, compact = false, demoActions }: { ite
                 )}
 
                 <div className="flex items-start gap-2 lg:pt-1" onClick={(event) => event.stopPropagation()}>
-                  {actionBlock}
+                  {renderActions(false)}
                 </div>
               </div>
               {f.ownerAccepted && st && state ? <PlanResult strategy={st} state={state} className="mt-5" /> : null}
@@ -657,8 +675,25 @@ export function AiFindingCard({ item, ctx, compact = false, demoActions }: { ite
                           <span className="ml-2 text-[13px] font-medium" style={{ color: hub.textSubtle }}>{st.steps.length} {st.steps.length === 1 ? "шаг" : st.steps.length < 5 ? "шага" : "шагов"}</span>
                         </p>
                         <p className="mt-1 max-w-[70ch] text-[13px] leading-5" style={{ ...hubSans, color: hub.textSubtle }}>
-                          Шаги с зелёной плашкой действия (например «цена +3%») считает и проверяет программа, а запускаете их вы кнопкой в разделе «Агенты»: сама в кабинет она ничего не меняет.
+                          Шаги с пометкой «Программа» выполняет агент, цифры «было → станет» видны здесь. Шаги с пометкой «Вы» делаете сами.
                         </p>
+                        {st.steps.some((x) => x.action) && !demoActions && (!f.ownerAccepted || state?.status === "running" || state?.status === "scheduled") ? (
+                          <PlanAutoSwitch
+                            className="mt-4"
+                            checked={f.ownerAccepted ? f.autopilot === true && Boolean(state?.autoAllAt) : autoById[f.id] === true}
+                            disabled={busy === f.id}
+                            onChange={async (on) => {
+                              if (!f.ownerAccepted) {
+                                setAutoById((prev) => ({ ...prev, [f.id]: on }));
+                                return;
+                              }
+                              setBusy(f.id);
+                              const res = await setSellerHubPlanAutopilot(f.id, on);
+                              if (res.ok) await load();
+                              setBusy(null);
+                            }}
+                          />
+                        ) : null}
                         <ol className="mt-4">
                           {st.steps.map((p, i, list) => {
                             const prog = f.ownerAccepted && state ? stepProgress(st, state, Date.now())[i] : null;
@@ -731,23 +766,18 @@ export function AiFindingCard({ item, ctx, compact = false, demoActions }: { ite
                                   ) : done || skipped ? (
                                     <p className="mt-2 text-[13px] leading-5" style={{ ...hubSans, color: hub.textSubtle }}>{done ? "Вы отметили: сделано" : "Пропущено"}</p>
                                   ) : null}
+                                  {p.action && f.ownerAccepted && state && !demoActions ? (
+                                    <PlanStepRun
+                                      findingId={f.id}
+                                      index={i}
+                                      canRun={Boolean(running) && !state.pausedAt && prog?.status !== "done"}
+                                      pending={pending.find((x) => x.stepIndex === i)}
+                                      log={state.stepLog?.[String(i)]}
+                                      lastError={prog?.status !== "done" ? state.stepErrors?.[String(i)]?.message : undefined}
+                                      onChanged={load}
+                                    />
+                                  ) : null}
                                   <div className="mt-2 flex flex-wrap items-center gap-2 empty:hidden">
-                                    {p.action && running && prog && prog.status !== "done" ? (
-                                      <HubButton
-                                        size="sm"
-                                        variant="secondary"
-                                        disabled={busy === f.id}
-                                        title="Не ждать срока и условия: шаг сразу появится в «Предложениях» с кнопкой «Выполнить»"
-                                        onClick={async () => {
-                                          setBusy(f.id);
-                                          const res = await runSellerHubPlanStepNow(f.id, i);
-                                          if (res.ok) await load();
-                                          setBusy(null);
-                                        }}
-                                      >
-                                        Предложить сейчас
-                                      </HubButton>
-                                    ) : null}
                                     {p.flow && f.nmId ? (
                                       <a
                                         className="inline-flex h-9 items-center rounded-full border px-4 text-[13px] font-semibold outline-none transition-colors hover:bg-[var(--hub-surface-muted)] focus-visible:shadow-[0_0_0_2px_var(--hub-lime-ring)]"
@@ -825,22 +855,6 @@ export function AiFindingCard({ item, ctx, compact = false, demoActions }: { ite
                             {state.status === "scheduled" ? `Запланирован на ${state.scheduledStartAt ? fmtDate(state.scheduledStartAt) : "позже"}` : "План принят"}
                             {state.acceptedAt ? <span className="font-normal" style={{ color: hub.textSubtle }}> {state.status === "scheduled" ? "· " : ""}{fmtDate(state.acceptedAt)}</span> : null}
                           </p>
-                          {f.ownerAccepted && state.status === "running" && !demoActions ? (
-                            <div className="mt-3 flex items-start justify-between gap-5 rounded-[14px] px-4 py-3.5" style={{ backgroundColor: "rgba(1,20,8,0.04)" }}>
-                              <div className="min-w-0">
-                                <p className="text-[15px] font-semibold" style={{ ...hubSans, color: hub.text }}>Агент делает шаги сам</p>
-                                <p className="mt-0.5 text-[13.5px] leading-[1.5]" style={{ ...hubSans, color: hub.textMuted }}>
-                                  {f.autopilot ? "Безопасные шаги плана (пауза, убрать из кампании, минус-фразы, пополнение в лимите) агент выполнит без вашей кнопки, если это разрешено в общих правилах. Остальные шаги вы подтверждаете сами." : "Сейчас каждый шаг программы вы подтверждаете кнопкой. Включите, чтобы безопасные шаги агент делал сам, в рамках общих правил."}
-                                </p>
-                              </div>
-                              <AgentSwitch label="Агент делает шаги плана сам" checked={f.autopilot === true} disabled={busy === f.id} onChange={async (on) => {
-                                setBusy(f.id);
-                                const res = await setSellerHubPlanAutopilot(f.id, on);
-                                if (res.ok) await load();
-                                setBusy(null);
-                              }} />
-                            </div>
-                          ) : null}
                           {state.reason ? <p className="text-[13px] leading-5" style={{ ...hubSans, color: hub.textMuted }}>{state.reason}</p> : null}
                           {effectReport(st, state, state.current ?? {}).length > 0 ? (
                             (state.checkpoints ?? []).length === 0 && state.status === "running" ? (
@@ -964,20 +978,18 @@ export function AiFindingCard({ item, ctx, compact = false, demoActions }: { ite
                     </div>
                   ) : null}
                 </div>
-                    {actionBlock ? (
                     <div className="pointer-events-none absolute inset-x-0 bottom-0 flex justify-end px-10 pb-6">
                       <div className="pointer-events-auto flex items-center gap-2 rounded-[22px] bg-white p-2.5 shadow-[0_22px_56px_-14px_rgba(1,20,8,0.4),0_0_0_1px_rgba(1,20,8,0.06)] [&>div]:!flex [&>div]:!w-auto [&>div]:!flex-row [&>div]:items-center [&_.grid]:!flex [&_button]:!w-auto">
-                        {actionBlock}
+                        {renderActions(true)}
                       </div>
                     </div>
-                    ) : null}
                   </div>
                 </div>,
                 document.body,
               ) : null}
               {confirming
                 ? createPortal(
-                    <StrategyConfirm item={item} titleByNm={titleByNm} startAt={startAtById[f.id]} busy={busy === f.id} onConfirm={() => void doAccept()} onClose={() => setConfirming(false)} />,
+                    <StrategyConfirm item={item} titleByNm={titleByNm} startAt={startAtById[f.id]} auto={autoById[f.id] === true} onAuto={(on) => setAutoById((prev) => ({ ...prev, [f.id]: on }))} busy={busy === f.id} onConfirm={() => void doAccept()} onClose={() => setConfirming(false)} />,
                     document.body,
                   )
                 : null}

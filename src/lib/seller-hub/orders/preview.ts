@@ -1,3 +1,4 @@
+import { daysWord } from "./promo-remind";
 import { computeNextRun, firstRun } from "./schedule";
 import { scheduleText, type AdsDepositParams, type OrderInput, type OrderSchedule, type PriceStepParams, type RemindParams, type WhenOrdersParams } from "./types";
 
@@ -38,7 +39,8 @@ export function orderDetails(input: OrderInput, ctx: OrderDetailCtx = {}, nowMs 
   const acts = input.mode === "act" && input.kind !== "remind";
 
   if (input.kind === "remind") {
-    rows.push({ label: "Что сделает", text: `Пришлёт напоминание: «${(input.params as RemindParams).text}».` });
+    const p = input.params as RemindParams;
+    rows.push({ label: "Что сделает", text: p.promoDaysBefore ? `Пришлёт уведомление в Telegram и в кабинете за ${p.promoDaysBefore} ${daysWord(p.promoDaysBefore)} до начала любой акции Wildberries: название и даты. Об одной акции пишет один раз.` : `Пришлёт напоминание: «${p.text}».` });
   } else if (input.kind === "ads_deposit") {
     const p = input.params as AdsDepositParams;
     const name = ctx.campaignName?.(p.campaignId) ?? `кампания ${p.campaignId}`;
@@ -71,7 +73,7 @@ export function orderDetails(input: OrderInput, ctx: OrderDetailCtx = {}, nowMs 
   const next = upcomingRuns(input.schedule, nowMs, 3);
   rows.splice(input.kind === "remind" ? 1 : 1, 0, {
     label: "Когда",
-    text: input.schedule.type === "check" ? `${scheduleText(input.schedule)[0]!.toUpperCase()}${scheduleText(input.schedule).slice(1)}.` : input.kind === "when_orders" ? `Проверяет ${scheduleText(input.schedule)}.` : `${scheduleText(input.schedule)[0]!.toUpperCase()}${scheduleText(input.schedule).slice(1)}.${next.length > 0 ? ` Ближайшие запуски: ${next.join(", ")}.` : ""}`,
+    text: input.kind === "remind" && (input.params as RemindParams).promoDaysBefore && input.schedule.type === "daily" ? `Проверяет акции каждый день в ${input.schedule.time} по Москве. Пишет, только когда есть о чём.` : input.schedule.type === "check" ? `${scheduleText(input.schedule)[0]!.toUpperCase()}${scheduleText(input.schedule).slice(1)}.` : input.kind === "when_orders" ? `Проверяет ${scheduleText(input.schedule)}.` : `${scheduleText(input.schedule)[0]!.toUpperCase()}${scheduleText(input.schedule).slice(1)}.${next.length > 0 ? ` Ближайшие запуски: ${next.join(", ")}.` : ""}`,
   });
   const sch = input.schedule;
   if (sch.type !== "once") {

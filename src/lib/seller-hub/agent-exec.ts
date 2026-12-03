@@ -79,7 +79,7 @@ export async function executeAgentAction(a: AgentAction): Promise<AgentExecResul
     const created = await createSellerHubAdCampaign({ nmId: Number(a.nmId), name: a.name, ...(a.paymentType === "cpc" ? { paymentType: "cpc" as const } : {}) });
     return { ok: created.ok, error: created.error, createdId: created.ok && created.campaignId ? String(created.campaignId) : null };
   }
-  if (a.type === "characteristics") return updateSellerHubCard({ nmId: Number(a.nmId), characteristics: a.changes.map((c) => ({ id: c.charcId, value: c.value, numeric: c.numeric })) });
+  if (a.type === "characteristics") return updateSellerHubCard({ nmId: Number(a.nmId), characteristics: a.changes.map((c) => ({ id: c.charcId, value: c.value, numeric: c.numeric, remove: c.remove })) });
   if (a.type === "minus_phrases") {
     const res = await addSellerHubAdMinusPhrases({ advertId: Number(a.advertId), nmId: Number(a.nmId), queries: a.queries });
     return { ok: res.ok, error: res.error };

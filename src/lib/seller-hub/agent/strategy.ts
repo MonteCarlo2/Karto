@@ -425,6 +425,15 @@ export type StrategyState = {
   scheduledStartAt?: string;
   /** Шаги программы, которые владелец велел выполнить сейчас, не дожидаясь срока и условия. */
   forcedSteps?: number[];
+  /**
+   * Когда владелец разрешил агенту делать все шаги этого плана самому (ISO). Без этой отметки автопилот плана
+   * выполняет только безопасные шаги по рекламе, как обещал прежний переключатель.
+   */
+  autoAllAt?: string;
+  /** Что агент пробовал сделать сам и не смог (ключ — номер шага). */
+  stepErrors?: Record<string, { at: string; message: string }>;
+  /** Что агент уже изменил по этому плану (ключ — номер шага): для показа и отката. */
+  stepLog?: Record<string, import("./plan-exec").PlanStepLog>;
   acceptedAt?: string;
   /** План на паузе с этого момента (ISO): шаги не предлагаются, проверки и итог стоят. При продолжении срок плана сдвигается на время паузы. */
   pausedAt?: string;
@@ -553,7 +562,7 @@ export function stepCompliance(strategy: Strategy, state: StrategyState, nowMs: 
   const done = list.filter((x) => x.status === "done").length;
   const skipped = list.filter((x) => x.status === "skipped").length;
   const waiting = list.filter((x) => x.status === "due").length;
-  const text = `шагов выполнено ${done} из ${list.length}${skipped > 0 ? `, пропущено ${skipped}` : ""}${waiting > 0 ? `, ждут отметки ${waiting}` : ""}`;
+  const text = `шагов выполнено ${done} из ${list.length}${skipped > 0 ? `, пропущено ${skipped}` : ""}${waiting > 0 ? `, ждут выполнения ${waiting}` : ""}`;
   return { total: list.length, done, skipped, waiting, text };
 }
 

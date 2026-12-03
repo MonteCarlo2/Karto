@@ -8,6 +8,7 @@ import { orderDetails } from "@/lib/seller-hub/orders/preview";
 import type { OrderInput } from "@/lib/seller-hub/orders/types";
 import { hub, hubSans } from "./hub-ui";
 import { ScheduleBadge } from "./hub-schedule-badge";
+import { promoWatchNote } from "@/lib/seller-hub/orders/promo-remind";
 
 /** Карточка поручения в чате: что агент будет делать, когда и в каких рамках. Создаётся после нажатия «Создать поручение». */
 export function ChatOrder({ input, replaceId, sandbox, campaignName, productTitle }: { input: OrderInput; replaceId?: string; sandbox: boolean; campaignName?: (id: string) => string | undefined; productTitle?: (id: string) => string | undefined }) {
@@ -45,7 +46,7 @@ export function ChatOrder({ input, replaceId, sandbox, campaignName, productTitl
               {r.label}
             </dt>
             <dd className="text-[15px] leading-[1.55] [overflow-wrap:anywhere]" style={{ ...hubSans, color: hub.text }}>
-              {r.label === "Когда" ? <ScheduleBadge schedule={input.schedule} /> : r.text}
+              {r.label === "Когда" ? <ScheduleBadge schedule={input.schedule} note={promoWatchNote(input)} /> : r.text}
             </dd>
           </div>
         ))}

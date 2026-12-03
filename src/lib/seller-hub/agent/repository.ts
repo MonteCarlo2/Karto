@@ -4,7 +4,7 @@ import { loadOrdersByNm } from "./signals";
 import { normalizeRules, type AgentAction, type AgentProposal, type AgentRule } from "@/lib/seller-hub/ads-agent-engine";
 import type { SellerCatalogSnapshot } from "@/lib/seller-hub/types";
 import { findingProposals, loadActionableFindings } from "./ai-finding-proposals";
-import { advanceStrategies, hasOwnerAccepted, markStrategyStepDone } from "./strategy-runner";
+import { advanceStrategies, hasOwnerAccepted, markStrategyStepDone, type PlanStepSkip } from "./strategy-runner";
 import { applyAiLayer } from "./ai-pipeline";
 import { measureOutcome, observeUntil } from "./outcomes";
 import { reconcileProposals, type ProposalStatus, type StoredProposal } from "./reconcile";
@@ -53,7 +53,7 @@ const rowOf = (userId: string, marketplaceId: string, key: string, proposal: Age
   last_seen_at: nowIso,
 });
 
-export type ProposalSyncResult = { open: number; inserted: number; expired: number; reopened: number; unavailable: string | null };
+export type ProposalSyncResult = { open: number; inserted: number; expired: number; reopened: number; unavailable: string | null; /** Шаги планов, которые не стали предложением, и почему. */ planSkips: PlanStepSkip[] };
 
 /**
  * Пересчитывает предложения агента по снимку и приводит таблицу в соответствие: новые добавляет, пропавшие закрывает как устаревшие.
@@ -83,11 +83,13 @@ export async function syncAgentProposals(db: SupabaseClient, userId: string, sna
       console.error("[seller-hub-agent] ИИ-проверка не выполнена:", error instanceof Error ? error.message : String(error));
     }
   }
+  const planSkips: PlanStepSkip[] = [];
   // Находки наблюдателя с действием, которые подтвердил второй ИИ, становятся предложениями «Выполнить» (те же ограничители, только внутри включённого сценария).
   if (scenario.context) {
     try {
       // Принятые стратегии ведутся по дням: сверка с критериями и очередной шаг цены, когда подошёл срок.
       const advanced = await advanceStrategies(db, userId, scenario.context.products, nowMs);
+      planSkips.push(...advanced.skipped);
       const findings = [...(await loadActionableFindings(db, userId)), ...advanced.priceSteps];
       // Шаги плана по рекламе: готовые предложения (параметры посчитаны по свежим данным), без пересечения с уже имеющимися.
       const have = new Set(scenario.proposals.map((p) => p.id));
@@ -103,6 +105,10 @@ export async function syncAgentProposals(db: SupabaseClient, userId: string, sna
         scenario.proposals = [...scenario.proposals, ...made.proposals];
         // Владелец должен видеть, почему принятое действие пока не стало предложением (например, пауза после прошлой смены цены).
         const reasonByNm = new Map(made.skipped.map((x) => [x.nmId, x.reason]));
+        for (const step of advanced.priceSteps) {
+          const reason = reasonByNm.get(step.nmId);
+          if (reason && step.stepRef) planSkips.push({ nmId: step.nmId, reason, ...step.stepRef });
+        }
         for (const f of findings.filter((x) => x.ownerAccepted)) {
           const note = reasonByNm.get(f.nmId) ?? "";
           await db.from("seller_hub_ai_findings").update({ action_note: note }).eq("user_id", userId).eq("marketplace_id", "wildberries").eq("nm_id", f.nmId).eq("owner_accepted", true);
@@ -156,7 +162,7 @@ export async function syncAgentProposals(db: SupabaseClient, userId: string, sna
       .in("proposal_key", ops.expire);
     if (expireError) throw new Error(`Предложения агента не закрылись: ${expireError.message}`);
   }
-  return { open: ops.insert.length + ops.touch.length + ops.reopen.length, inserted: ops.insert.length, expired: ops.expire.length, reopened: ops.reopen.length, unavailable: calc.unavailable };
+  return { open: ops.insert.length + ops.touch.length + ops.reopen.length, inserted: ops.insert.length, expired: ops.expire.length, reopened: ops.reopen.length, unavailable: calc.unavailable, planSkips };
 }
 
 export type ProposalRow = {

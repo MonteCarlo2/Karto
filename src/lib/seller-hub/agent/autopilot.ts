@@ -11,6 +11,8 @@ import { supabaseSellerHubSecretDb } from "@/lib/seller-hub/wb-token-store";
 import { addWbAdMinusPhrases, depositWbAdBudget, removeWbAdNm, toggleWbAdCampaign } from "@/lib/services/wildberries/ads-write-client";
 import { ACTION_SPECS } from "./actions";
 import { resolveAgentProposal } from "./repository";
+import { executePlanProposal } from "./plan-exec";
+import { notifyPlanStepDone } from "./plan-telegram";
 
 /**
  * Автопилот: выполняет безопасные шаги принятых планов без кнопки, строго по правилам владельца.
@@ -49,6 +51,9 @@ export const DEFAULT_AUTOPILOT: AutopilotSettings = { enabled: false, allowedTyp
 
 export const isAutopilotType = (t: string): t is AutopilotType => (AUTOPILOT_TYPES as readonly string[]).includes(t);
 
+/** Всё, что может быть шагом плана. Выполняется само только после переключателя «Агент делает шаги сам» у этого плана. */
+export const PLAN_AUTO_TYPES: ReadonlySet<AgentAction["type"]> = new Set(["price", "club_discount", "promo_join", "promo_exit", "characteristics", "content", "create_campaign", "pause", "resume", "bid", "daily_limit", "placements", "remove_nm", "add_nm", "minus_phrases", "deposit"]);
+
 /** Настройки из базы с подрезкой: неизвестные виды отбрасываются, пределы приводятся к допустимым. */
 export function normalizeSettings(row: { enabled?: unknown; allowed_types?: unknown; max_actions_per_day?: unknown; max_deposit_per_day_rub?: unknown; routines?: unknown } | null | undefined): AutopilotSettings {
   if (!row) return DEFAULT_AUTOPILOT;
@@ -62,14 +67,19 @@ export type AutopilotUsage = { actionsToday: number; depositToday: number };
 export type AutopilotDecision = { run: true } | { run: false; reason: string };
 
 /** Решение по одному предложению. Чистая функция: все условия запуска в одном месте и под тестами. */
-export function decideAutopilot(input: { action: AgentAction; planAutopilot: boolean; planRunning: boolean; settings: AutopilotSettings; usage: AutopilotUsage }): AutopilotDecision {
+export function decideAutopilot(input: { action: AgentAction; planAutopilot: boolean; planRunning: boolean; settings: AutopilotSettings; usage: AutopilotUsage; /** Владелец разрешил этому плану все его шаги. */ planAll?: boolean }): AutopilotDecision {
   const { action, settings, usage } = input;
-  if (!settings.enabled) return { run: false, reason: "автопилот выключен" };
+  const all = input.planAll === true && input.planAutopilot;
+  if (!all && !settings.enabled) return { run: false, reason: "автопилот выключен" };
   if (!input.planAutopilot) return { run: false, reason: "у плана автопилот не включён" };
   if (!input.planRunning) return { run: false, reason: "план не идёт" };
-  if (!isAutopilotType(action.type)) return { run: false, reason: "этот вид действия автопилот не выполняет: только по кнопке владельца" };
-  if (!ACTION_SPECS[action.type].autoEligible) return { run: false, reason: "действие не помечено допустимым для автоматики" };
-  if (!settings.allowedTypes.includes(action.type)) return { run: false, reason: "владелец не разрешил этот вид действия автопилоту" };
+  if (all) {
+    if (!PLAN_AUTO_TYPES.has(action.type)) return { run: false, reason: "этот вид действия автопилот не выполняет: только по кнопке владельца" };
+  } else {
+    if (!isAutopilotType(action.type)) return { run: false, reason: "этот вид действия автопилот не выполняет: только по кнопке владельца" };
+    if (!ACTION_SPECS[action.type].autoEligible) return { run: false, reason: "действие не помечено допустимым для автоматики" };
+    if (!settings.allowedTypes.includes(action.type)) return { run: false, reason: "владелец не разрешил этот вид действия автопилоту" };
+  }
   if (usage.actionsToday >= settings.maxActionsPerDay) return { run: false, reason: `достигнут суточный предел действий (${settings.maxActionsPerDay})` };
   if (action.type === "deposit" && usage.depositToday + action.sumRub > settings.maxDepositPerDayRub) return { run: false, reason: `пополнение превысило бы суточный предел ${settings.maxDepositPerDayRub} ₽` };
   return { run: true };
@@ -120,25 +130,32 @@ type OpenProposal = { id: string; rule: string; action: AgentAction; meta: { str
 
 export type AutopilotRunResult = { considered: number; executed: number; failed: number; skipped: Array<{ id: string; reason: string }> };
 
+type AutoDone = { findingId: string; stepIndex: number; title: string; lines: string[]; canUndo: boolean };
+
 /**
  * Запуск автопилота по открытым предложениям шагов планов. Вызывается фоном после пересчёта предложений.
  * Всё, что не прошло правила, остаётся предложением «Выполнить» для владельца.
  */
-export async function runAutopilot(input: { db: SupabaseClient; userId: string; nowMs: number; exec?: (token: string, action: AgentAction) => Promise<ServerExecResult>; dryRun?: boolean }): Promise<AutopilotRunResult> {
+export async function runAutopilot(input: { db: SupabaseClient; userId: string; nowMs: number; exec?: (token: string, action: AgentAction) => Promise<ServerExecResult>; dryRun?: boolean; planExec?: typeof executePlanProposal; notify?: (db: SupabaseClient, userId: string, done: AutoDone) => Promise<unknown> }): Promise<AutopilotRunResult> {
   const { db, userId, nowMs } = input;
   const result: AutopilotRunResult = { considered: 0, executed: 0, failed: 0, skipped: [] };
   const settings = await loadAutopilotSettings(db, userId);
-  if (!settings.enabled) return result;
 
   const { data: open } = await db.from("seller_hub_agent_proposals").select("id, rule, action, meta").eq("user_id", userId).eq("marketplace_id", "wildberries").eq("status", "open");
   const routineRules = new Set(settings.routines.map((r) => ROUTINE_PROPOSAL_RULE[r]).filter((r): r is string => Boolean(r)));
   const isRoutine = (p: OpenProposal) => routineRules.has(p.rule);
-  const candidates = ((open ?? []) as OpenProposal[]).filter((p) => (p.meta?.strategy?.findingId || isRoutine(p)) && isAutopilotType(p.action.type));
-  if (candidates.length === 0) return result;
+  const possible = ((open ?? []) as OpenProposal[]).filter((p) => (p.meta?.strategy?.findingId ? PLAN_AUTO_TYPES.has(p.action.type) : settings.enabled && isRoutine(p) && isAutopilotType(p.action.type)));
+  if (possible.length === 0) return result;
 
-  const planIds = [...new Set(candidates.flatMap((p) => (p.meta?.strategy?.findingId ? [p.meta.strategy.findingId] : [])))];
+  const planIds = [...new Set(possible.flatMap((p) => (p.meta?.strategy?.findingId ? [p.meta.strategy.findingId] : [])))];
   const { data: plans } = await db.from("seller_hub_ai_findings").select("id, autopilot, owner_accepted, strategy_state").eq("user_id", userId).in("id", planIds);
   const planById = new Map((plans ?? []).map((p) => [String(p.id), p]));
+  const fullPlan = (p: OpenProposal) => {
+    const plan = p.meta?.strategy?.findingId ? planById.get(p.meta.strategy.findingId) : undefined;
+    return plan?.autopilot === true && Boolean((plan.strategy_state as { autoAllAt?: string } | null)?.autoAllAt);
+  };
+  // Без разрешения «всё сам» план идёт по общим правилам автопилота: только безопасные виды и только когда он включён.
+  const candidates = possible.filter((p) => !p.meta?.strategy?.findingId || fullPlan(p) || (settings.enabled && isAutopilotType(p.action.type)));
 
   const usage = await loadUsageToday(db, userId, nowMs);
 
@@ -148,7 +165,9 @@ export async function runAutopilot(input: { db: SupabaseClient; userId: string; 
     result.considered += 1;
     const plan = p.meta?.strategy?.findingId ? planById.get(p.meta.strategy.findingId) : undefined;
     const byRoutine = !p.meta?.strategy?.findingId && isRoutine(p);
-    const decision = decideAutopilot({ action: p.action, planAutopilot: byRoutine || (plan?.autopilot === true && plan?.owner_accepted === true), planRunning: byRoutine || ((plan?.strategy_state as { status?: string; pausedAt?: string } | null)?.status === "running" && !(plan?.strategy_state as { pausedAt?: string } | null)?.pausedAt), settings, usage });
+    const state = (plan?.strategy_state ?? null) as { status?: string; pausedAt?: string; autoAllAt?: string } | null;
+    const planAll = Boolean(!byRoutine && state?.autoAllAt);
+    const decision = decideAutopilot({ action: p.action, planAll, planAutopilot: byRoutine || (plan?.autopilot === true && plan?.owner_accepted === true), planRunning: byRoutine || (state?.status === "running" && !state?.pausedAt), settings, usage });
     if (!decision.run) {
       result.skipped.push({ id: p.id, reason: decision.reason });
       continue;
@@ -162,6 +181,19 @@ export async function runAutopilot(input: { db: SupabaseClient; userId: string; 
     if (sandboxOn === null) sandboxOn = await isSandboxOn(db, userId);
     if (sandboxOn) {
       result.skipped.push({ id: p.id, reason: "тестовый режим: в WB ничего не отправляется" });
+      continue;
+    }
+    // Режим «Агент делает шаги сам»: общий путь выполнения шага плана, с журналом, откатом и уведомлением.
+    if (planAll) {
+      const done = await (input.planExec ?? executePlanProposal)(db, userId, p.id, "auto");
+      if (done.ok) {
+        result.executed += 1;
+        usage.actionsToday += 1;
+        if (p.action.type === "deposit") usage.depositToday += p.action.sumRub;
+        const ref = p.meta?.strategy as { findingId: string; stepIndex: number };
+        await (input.notify ?? notifyPlanStepDone)(db, userId, { findingId: ref.findingId, stepIndex: ref.stepIndex, title: done.title ?? "", lines: done.lines ?? [], canUndo: done.canUndo === true }).catch((e) => console.error("[seller-hub-agent] уведомление о шаге не ушло:", e instanceof Error ? e.message : String(e)));
+      } else if (done.simulated) result.skipped.push({ id: p.id, reason: "тестовый режим: в WB ничего не отправляется" });
+      else result.failed += 1;
       continue;
     }
     if (!token) {
