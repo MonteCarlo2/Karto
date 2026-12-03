@@ -38,7 +38,7 @@ const INK_GRADIENT = "linear-gradient(135deg, #1F4E3D 0%, #2E5A43 70%, #3C6B52 1
 const CELL_HOVER = "transition-colors hover:bg-[rgba(1,20,8,0.03)] focus-visible:bg-[rgba(1,20,8,0.03)] focus-visible:outline-none";
 const CAPTION = "text-[12.5px] font-semibold uppercase tracking-[0.08em]";
 
-export function HubOverviewBoard({ snapshot, events = [], onNavigate, onOpenReviews }: { snapshot?: SellerCatalogSnapshot; events?: SellerProductEvent[]; onNavigate: (area: SellerHubAreaId) => void; onOpenReviews: () => void }) {
+export function HubOverviewBoard({ snapshot, events = [], eventsReady = true, onNavigate, onOpenReviews }: { eventsReady?: boolean; snapshot?: SellerCatalogSnapshot; events?: SellerProductEvent[]; onNavigate: (area: SellerHubAreaId) => void; onOpenReviews: () => void }) {
   const analytics = snapshot?.analytics;
   const orders = snapshot?.orders;
   const daily = analytics?.daily ?? [];
@@ -303,7 +303,13 @@ export function HubOverviewBoard({ snapshot, events = [], onNavigate, onOpenRevi
         </Block>
 
         <Block title="События" color={chartColors.amber} onClick={() => onNavigate("events")}>
-          {news.length === 0 ? (
+          {news.length === 0 && !eventsReady ? (
+            <div className="space-y-2.5 py-1" aria-busy="true" aria-label="Читаю события">
+              {[72, 58, 64].map((width) => (
+                <div key={width} className="h-3.5 animate-pulse rounded-full bg-black/[0.07] motion-reduce:animate-none" style={{ width: `${width}%` }} />
+              ))}
+            </div>
+          ) : news.length === 0 ? (
             <p className="text-[14px] leading-[1.5]" style={{ color: hub.textMuted }}>
               Новых событий нет: изменения в магазине и новости WB появятся здесь.
             </p>

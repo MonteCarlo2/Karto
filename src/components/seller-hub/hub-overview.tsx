@@ -10,6 +10,7 @@ import { HubOverviewBoard } from "./hub-overview-board";
 export function HubOverview({
   snapshot,
   events,
+  eventsReady,
   connection,
   syncing,
   onSync,
@@ -18,6 +19,8 @@ export function HubOverview({
 }: {
   snapshot?: SellerCatalogSnapshot;
   events?: SellerProductEvent[];
+  /** false, пока лента событий ещё читается: «событий нет» в это время писать нельзя. */
+  eventsReady?: boolean;
   connection: SellerHubConnection;
   syncing: boolean;
   onSync: () => void;
@@ -66,6 +69,6 @@ export function HubOverview({
   }
 
   return (
-    <HubOverviewBoard snapshot={snapshot} events={events} onNavigate={onNavigate} onOpenReviews={onOpenReviews} />
+    <HubOverviewBoard eventsReady={eventsReady} snapshot={snapshot} events={events} onNavigate={onNavigate} onOpenReviews={onOpenReviews} />
   );
 }

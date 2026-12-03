@@ -5,6 +5,7 @@ import {
   loadFeedbacksMeta,
   loadFeedbacksSince,
   loadUnansweredQuestions,
+  markAnsweredElsewhere,
   upsertFeedbackRows,
   upsertFeedbacksMeta,
   upsertQuestionRows,
@@ -128,7 +129,9 @@ export async function syncSellerHubFeedbacks(input: {
     : unixFromIso(new Date(Date.now() - SPAN_DAYS * 24 * 60 * 60 * 1000).toISOString());
 
   try {
-    const unansweredFb = await fetchFeedbacksWindow(input.token, false, dateFromUnix);
+    // Список «без ответа» читаем за всё окно: только так видно, на что уже ответили.
+    const windowStart = new Date(Date.now() - SPAN_DAYS * 24 * 60 * 60 * 1000).toISOString();
+    const unansweredFb = await fetchFeedbacksWindow(input.token, false, unixFromIso(windowStart));
     const answeredFb = await fetchFeedbacksWindow(input.token, true, dateFromUnix);
     const questions = await fetchUnansweredQuestions(input.token);
 
@@ -141,6 +144,8 @@ export async function syncSellerHubFeedbacks(input: {
 
     await upsertFeedbackRows(input.supabase, input.userId, marketplaceId, mappedFb);
     await upsertQuestionRows(input.supabase, input.userId, marketplaceId, mappedQ);
+    if (unansweredFb.complete) await markAnsweredElsewhere(input.supabase, input.userId, marketplaceId, "feedbacks", new Set(unansweredFb.rows.map((row) => String(row.id))), windowStart);
+    if (questions.complete) await markAnsweredElsewhere(input.supabase, input.userId, marketplaceId, "questions", new Set(questions.rows.map((row) => String(row.id))));
 
     const rateLimited =
       unansweredFb.rateLimited || answeredFb.rateLimited || questions.rateLimited;

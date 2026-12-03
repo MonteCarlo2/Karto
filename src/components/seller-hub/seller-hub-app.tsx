@@ -208,6 +208,7 @@ export function SellerHubApp() {
     lastLocalChangeAt.current = Date.now() + clockSkew.current;
   }, []);
   const eventsRequest = useRef(0);
+  const eventsApplied = useRef(0);
   /** Ключ запроса статистики рекламы в полёте или упавшего; загруженного ключа здесь нет. */
   const adsStatsKey = useRef<string | null>(null);
   const adsStatsLoadedKey = useRef<string | null>(null);
@@ -758,42 +759,43 @@ export function SellerHubApp() {
   useEffect(() => {
     if (!userId || !visibleSnapshot) {
       setEvents([]);
-      // Есть пользователь, но кабинет ещё грузится: это загрузка, а не «событий нет».
-      setEventsReady(!userId);
+      // Пока неизвестно, кто вошёл, или кабинет ещё грузится, это загрузка, а не «событий нет».
+      setEventsReady(!(!authReady || Boolean(userId && (syncMode === "unknown" || isConnected))));
       setEventsError(false);
+      // Ответы на прежние запросы после выхода или отключения больше не показываем.
+      eventsApplied.current = eventsRequest.current;
       return;
     }
     if (syncMode === "unknown") return;
     const requestId = ++eventsRequest.current;
     const snapshot = visibleSnapshot;
-    let cancelled = false;
+    /**
+     * Ответ берём, если он свежее уже показанного: когда снимок кабинета обновился, пока шёл запрос,
+     * первый ответ не выбрасываем, а показываем сразу и потом заменяем более новым.
+     */
+    const newer = () => requestId > eventsApplied.current;
+    const show = (list: SellerProductEvent[]) => {
+      eventsApplied.current = requestId;
+      setEvents(list);
+      setEventsError(false);
+      setEventsReady(true);
+    };
     void (async () => {
       try {
         const remote = await reconcileSellerHubEventsRemote(snapshot);
-        if (cancelled || requestId !== eventsRequest.current) return;
-        if (remote.ok) {
-          setEvents(remote.events);
-          setEventsError(false);
-          return;
-        }
-        setEvents(reconcileSellerHubEvents(userId, snapshot));
-        setEventsError(false);
+        if (!newer()) return;
+        show(remote.ok ? remote.events : reconcileSellerHubEvents(userId, snapshot));
       } catch {
-        if (cancelled || requestId !== eventsRequest.current) return;
+        if (!newer()) return;
         try {
-          setEvents(reconcileSellerHubEvents(userId, snapshot));
-          setEventsError(false);
+          show(reconcileSellerHubEvents(userId, snapshot));
         } catch {
           setEventsError(true);
+          setEventsReady(true);
         }
-      } finally {
-        if (!cancelled && requestId === eventsRequest.current) setEventsReady(true);
       }
     })();
-    return () => {
-      cancelled = true;
-    };
-  }, [userId, visibleSnapshot, eventsAttempt, syncMode]);
+  }, [userId, visibleSnapshot, eventsAttempt, syncMode, authReady, isConnected]);
 
   useEffect(() => {
     if (!userId || !visibleSnapshot || syncMode === "unknown") return;
@@ -1261,6 +1263,7 @@ export function SellerHubApp() {
       case "overview":
         return (
           <HubOverview
+            eventsReady={eventsReady}
             snapshot={visibleSnapshot}
             events={events}
             connection={connection}

@@ -121,6 +121,38 @@ export async function upsertQuestionRows(
   }
 }
 
+/**
+ * Wildberries отдаёт список «без ответа» целиком. Всё, что у нас числится без ответа, а в этом списке уже нет,
+ * отвечено или снято: отмечаем, иначе такие вопросы и отзывы остаются «без ответа» навсегда.
+ * Вызывать только после полностью прочитанного списка. since: для отзывов список прочитан не раньше этой даты.
+ */
+export async function markAnsweredElsewhere(
+  supabase: SupabaseClient,
+  userId: string,
+  marketplaceId: string,
+  kind: "feedbacks" | "questions",
+  stillUnanswered: ReadonlySet<string>,
+  since?: string,
+): Promise<number> {
+  const table = kind === "feedbacks" ? "seller_hub_feedbacks" : "seller_hub_questions";
+  const column = kind === "feedbacks" ? "feedback_id" : "question_id";
+  let query = supabase.from(table).select(column).eq("user_id", userId).eq("marketplace_id", marketplaceId).eq("answered", false);
+  if (since) query = query.gte("created_at", since);
+  const { data, error } = await query.limit(5_000);
+  if (error) throw new Error(error.message);
+  const gone = ((data ?? []) as unknown as Array<Record<string, unknown>>).map((row) => String(row[column])).filter((id) => !stillUnanswered.has(id));
+  for (let i = 0; i < gone.length; i += 100) {
+    const { error: writeError } = await supabase
+      .from(table)
+      .update({ answered: true, updated_at: new Date().toISOString() })
+      .eq("user_id", userId)
+      .eq("marketplace_id", marketplaceId)
+      .in(column, gone.slice(i, i + 100));
+    if (writeError) throw new Error(writeError.message);
+  }
+  return gone.length;
+}
+
 function mapDbFeedback(row: Record<string, unknown>): SellerFeedbackRow {
   const orderStatus = row.order_status == null ? null : String(row.order_status);
   const childFeedbackId = row.child_feedback_id == null ? null : String(row.child_feedback_id);
