@@ -1,9 +1,11 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { listOrders } from "@/lib/seller-hub/orders/repository";
 import { orderSummary, scheduleText } from "@/lib/seller-hub/orders/types";
-import { supabaseCacheStore } from "@/lib/seller-hub/data-cache";
 import { buildStockAnalytics } from "@/lib/seller-hub/stock-analytics";
 import { frozenPurchase } from "@/lib/seller-hub/product-signal";
+import { moscowToday, readStoreMetricRows } from "@/lib/seller-hub/history/refresh";
+import { storeSeries } from "@/lib/seller-hub/metric-history";
+import { buildWeekCompare } from "@/lib/seller-hub/events-overview";
 import { loadScenarioProducts } from "./scenario-inputs";
 import { composeSnapshot } from "@/lib/seller-hub/sync/derive";
 import { SyncStore } from "@/lib/seller-hub/sync/store";
@@ -58,26 +60,25 @@ export async function buildChatInput(db: SupabaseClient, userId: string): Promis
       return [];
     }
   })();
-  // Заказы по дням из серверного кэша отчёта «Заказы» (только чтение, к WB не обращаемся): нужны для сравнения недель и вопросов про конкретный день.
+  // Заказы по дням из той же сохранённой истории воронки, что в «Событиях» и «Аналитике» (только чтение, к WB не обращаемся):
+  // другой отчёт WB даёт чуть другие числа, и агент спорил бы с экраном.
   const dailySeries = await (async () => {
     try {
-      const store = supabaseCacheStore(db, userId);
-      for (const days of [56, 28, 14]) {
-        const hit = await store.read<{ daily?: Array<{ date: string; orders: number; cancelled: number; sum: number }> }>(`region-orders:v4:${days}`);
-        if (hit?.payload?.daily && hit.payload.daily.length >= 7) {
-          const todayKey = new Date(Date.now() + 3 * 3_600_000).toISOString().slice(0, 10);
-          const full = hit.payload.daily.filter((d) => d.date < todayKey).slice(-28);
-          const done = full.map((d) => ({ date: d.date, orders: d.orders - d.cancelled, revenue_rub: Math.round(d.sum) }));
-          const last7 = done.slice(-7);
-          const prev7 = done.slice(-14, -7);
-          const tot = (rows: typeof done) => ({ orders: rows.reduce((a, r) => a + r.orders, 0), revenue_rub: rows.reduce((a, r) => a + r.revenue_rub, 0) });
-          return { note: "Заказы по дням даны без отменённых. store.orders_28d_total считает все заказы вместе с отменёнными, поэтому суммы отличаются на число отмен: это не ошибка и не расхождение.", cancelled_in_these_days: full.reduce((a, d) => a + d.cancelled, 0), daily_complete_days: done, last_7_complete_days: tot(last7), previous_7_complete_days: prev7.length === 7 ? tot(prev7) : null };
-        }
-      }
+      const todayKey = moscowToday();
+      const rows = storeSeries(await readStoreMetricRows(db, userId, todayKey))
+        .filter((d) => d.orders != null && d.date < todayKey)
+        .sort((x, y) => x.date.localeCompare(y.date));
+      if (rows.length < 7) return null;
+      const week = buildWeekCompare(rows.map((d) => ({ date: d.date, orders: d.orders, orderSum: d.orderSum })), todayKey);
+      return {
+        note: "Заказы по дням из воронки продаж WB, вместе с отменёнными: те же числа, что в разделах «События» и «Аналитика». Итог за 28 дней бери из store.orders_28d_total, дни не складывай.",
+        daily_complete_days: rows.slice(-28).map((d) => ({ date: d.date, orders: d.orders ?? 0, revenue_rub: Math.round(d.orderSum ?? 0) })),
+        last_7_complete_days: week ? { from: week.from, to: week.to, orders: week.orders, revenue_rub: Math.round(week.sum) } : null,
+        previous_7_complete_days: week ? { orders: week.prevOrders, revenue_rub: Math.round(week.prevSum) } : null,
+      };
     } catch {
-      // без кэша ряда по дням не будет, остальные данные на месте
+      return null;
     }
-    return null;
   })();
 
   const cabinetExtra = {
@@ -92,7 +93,7 @@ export async function buildChatInput(db: SupabaseClient, userId: string): Promis
       .sort((a, b) => b.rub - a.rub)
       .slice(0, 6),
     // Одно число «за 7 дней»: по полным суткам, как в графике. Отчёт с неполным сегодняшним днём идёт, только если полных суток нет.
-    sales_last_7_days: dailySeries ? null : snap.analytics ? { period: `${snap.analytics.periodStart} — ${snap.analytics.periodEnd}`, orders: snap.analytics.ordersTotal, revenue_rub: Math.round(snap.analytics.revenueTotal), avg_order_value_rub: snap.analytics.avgOrderValue != null ? Math.round(snap.analytics.avgOrderValue) : null, buyouts: snap.analytics.buyoutsTotal } : null,
+    sales_last_7_days: dailySeries?.last_7_complete_days ? null : snap.analytics ? { period: `${snap.analytics.periodStart} — ${snap.analytics.periodEnd}`, orders: snap.analytics.ordersTotal, revenue_rub: Math.round(snap.analytics.revenueTotal), avg_order_value_rub: snap.analytics.avgOrderValue != null ? Math.round(snap.analytics.avgOrderValue) : null, buyouts: snap.analytics.buyoutsTotal } : null,
     daily_sales_last_7_days: (snap.analytics?.daily ?? []).map((d) => ({ date: d.date, orders: d.orders, revenue_rub: Math.round(d.revenue) })),
     ads_last_7_days: snap.adsStats
       ? (() => {
