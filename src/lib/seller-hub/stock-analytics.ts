@@ -52,6 +52,8 @@ export type StockSummary = {
 
 const n = (v: number | null | undefined) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
 
+const REPORT_DAYS = 28;
+
 export type StockThresholds = { lowDays: number; overDays: number };
 export const DEFAULT_STOCK_THRESHOLDS: StockThresholds = { lowDays: LOW_STOCK_DAYS, overDays: OVERSTOCK_DAYS };
 
@@ -67,13 +69,18 @@ export function buildStockAnalytics(
     const item = itemOf.get(nmId);
     const stock = n(item?.totalStock ?? r.stockCount);
     const noSales = r.saleRateSpecial === "infinite";
-    const saleRateDays = r.saleRateDays != null && Number.isFinite(r.saleRateDays) ? r.saleRateDays : null;
     const orders = n(r.ordersCount);
+    const reported = r.saleRateDays != null && Number.isFinite(r.saleRateDays) ? r.saleRateDays : null;
+    // WB иногда даёт «хватит на 19 дней» товару, где лежит 95 штук, а за четыре недели заказали одну. Такой срок
+    // противоречит самим заказам из того же отчёта: не показываем его и не зовём товар заканчивающимся.
+    const byOrders = orders > 0 ? stock / (orders / REPORT_DAYS) : null;
+    const contradicts = reported != null && byOrders != null && byOrders > thresholds.overDays * 2 && reported * 5 < byOrders;
+    const saleRateDays = contradicts ? null : reported;
     const lostOrders = n(r.lostOrdersCount);
     let status: StockStatus = "ok";
     if (stock === 0 && (orders > 0 || lostOrders > 0)) status = "out";
     else if (saleRateDays != null && saleRateDays < thresholds.lowDays && stock > 0) status = "low";
-    else if (stock > 0 && (noSales || (saleRateDays != null && saleRateDays > thresholds.overDays))) status = "over";
+    else if (stock > 0 && (noSales || contradicts || (saleRateDays != null && saleRateDays > thresholds.overDays))) status = "over";
     const cost = item?.costPrice ?? null;
     rows.push({
       nmId,

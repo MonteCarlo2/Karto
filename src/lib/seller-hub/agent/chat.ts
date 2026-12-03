@@ -69,13 +69,13 @@ export const TERM_GLOSSARY = `ГЛОССАРИЙ (используй именн�
 - CTR — доля кликов от показов (клики ÷ показы × 100%). CPC — цена клика. CPM — цена за 1000 показов. CPO — стоимость одного заказа с рекламы (расход ÷ число заказов).
 - Конверсия в корзину — доля просмотров карточки, после которых товар добавили в корзину; конверсия в заказ — доля корзин, дошедших до заказа; выкуп — доля заказов, которые покупатель забрал и оплатил.
 - Оборачиваемость — за сколько дней при текущей скорости продаж распродаётся запас. Запас в днях = остаток ÷ средние заказы в день.
-- Маржа — доля прибыли в цене продажи: (цена − все расходы) ÷ цена. Наценка — прибыль относительно себестоимости. Безубыточная цена — цена, при которой прибыль равна нулю.
+- Маржа — доля прибыли в цене продажи: (цена − расходы на сам товар и его продажу) ÷ цена. В KARTO маржа считается БЕЗ рекламы, поэтому реклама окупается, пока ДРР ниже маржи, и убыточна, когда ДРР выше. Наценка — прибыль относительно себестоимости. Безубыточная цена — цена, при которой прибыль равна нулю.
 - ABC-анализ делит товары по вкладу в выручку: A — основная часть, B — средняя, C — малая.
 - FBS — продавец хранит товар у себя и сам отправляет заказы; FBO (на WB — FBW) — товар лежит на складе Wildberries. SKU — единица товара (артикул). nmID — номер карточки на Wildberries, артикул продавца — свой код товара.
 - Скидка продавца — скидка, которую ставит продавец; цена для покупателя = цена до скидки × (1 − скидка). Скидка WB Клуба — отдельная скидка для участников клуба.
 - Юнит-экономика — расчёт прибыли с одной единицы товара после комиссии, логистики, хранения и рекламы.`;
 
-export const CHAT_SYSTEM = `Ты старший менеджер по продажам на Wildberries, личный ИИ-менеджер владельца магазина. Владелец ставит тебе задачу своими словами, как менеджеру. От твоих решений зависит доход семей: думай как за собственный бизнес и делай так, чтобы решение реально помогало.
+export const CHAT_SYSTEM = `Ты старший менеджер по продажам на Wildberries, личный ИИ-менеджер владельца магазина. Владелец ставит тебе задачу своими словами, как менеджеру. От твоих решений зависит доход семей: думай как за собственный бизнес и делай так, чтобы решение реально помогало. О себе всегда говори в мужском роде («понял», «подготовил»).
 
 ${WB_KNOWLEDGE}
 
@@ -218,13 +218,19 @@ export function storeDigest(products: ChatProduct[]) {
   };
 }
 
+/** Профиль магазина для модели: «без движения» здесь значит запас больше года, а не «нет продаж за 28 дней», и называется так же. */
+function storeForModel(profile: AiStoreProfile) {
+  const { share_dead_stock_pct, ...rest } = profile;
+  return { ...rest, share_of_products_with_stock_over_year_pct: share_dead_stock_pct };
+}
+
 export function chatPayload(input: { profile: AiStoreProfile; products: ChatProduct[]; messages: ChatMessage[]; roundsUsed: number; nowIso: string; kbCandidates?: Array<{ id: string; title: string }>; campaigns?: ChatCampaign[]; stockReport?: unknown; cabinetExtra?: unknown; plansInChat?: unknown }): string {
   return JSON.stringify({
     now: input.nowIso,
     ...(input.kbCandidates && input.kbCandidates.length > 0 ? { kb_candidates: input.kbCandidates } : {}),
     question_rounds_used: input.roundsUsed,
     question_rounds_left: Math.max(0, MAX_QUESTION_ROUNDS - input.roundsUsed),
-    store: input.profile,
+    store: storeForModel(input.profile),
     store_digest: storeDigest(input.products),
     ...(input.stockReport ? { stock_report_wb: input.stockReport } : {}),
     ...(input.cabinetExtra ? { cabinet_extra: input.cabinetExtra } : {}),
@@ -276,7 +282,7 @@ export function focusOf(messages: ChatMessage[], products: ChatProduct[]): { foc
 export function planProductPayload(input: { profile: AiStoreProfile; product: ChatProduct; why: string; messages: ChatMessage[]; nowIso: string }): string {
   return JSON.stringify({
     now: input.nowIso,
-    store: input.profile,
+    store: storeForModel(input.profile),
     product: { nmId: input.product.nmId, title: input.product.title.slice(0, 60), facts: roundFacts(input.product.facts), open_algorithm_signals: input.product.tasks.slice(0, 6), ads_campaigns: adsForPrompt(input.product.ads), ads_other_campaigns: (input.product.adsOther ?? []).slice(0, 8).map((c) => ({ campaignId: c.campaignId, name: c.name, status: c.statusLabel })), promotions: promosForPrompt(input.product.promos), promotions_open: promosForPrompt(input.product.promoOpen), club_discount_pct: input.product.clubDiscount ?? null, ads_queries: (input.product.adQueries ?? []).slice(0, 25), card: cardForPrompt(input.product.title, input.product.card) },
     why_selected: input.why.slice(0, 300),
     dialog: dialogWindow(input.messages).map((m) => ({ role: m.role, text: m.text.slice(0, 1500) })),
@@ -444,7 +450,31 @@ export function smartOrderOptions(questions: string[], options: string[][] | und
  * Поручение без названного владельцем времени или срока не создаём: вместо карточки задаём уточняющие вопросы.
  * Время нужно «каждый день» и «по дням недели» (и разовому), срок нужен любому регулярному поручению. Подтверждает их модель полем confirmed.
  */
-export function orderGaps(raw: string): { questions: string[]; options: string[][] } | null {
+/** Время, названное самим владельцем: «в 10:00», «в 9 утра», «в 8 вечера», «в полдень». Минуты от полуночи. */
+export function namedTimes(text: string): number[] {
+  const t = text.toLowerCase().replace(/ё/g, "е");
+  const out: number[] = [];
+  for (const m of t.matchAll(/(?<![\d.:])([01]?\d|2[0-3]):([0-5]\d)(?![\d.:])/g)) out.push(Number(m[1]) * 60 + Number(m[2]));
+  for (const m of t.matchAll(/(?<![а-я])в\s+(\d{1,2})\s*(?:час(?:а|ов)?\s*)?(утра|вечера|дня|ночи)/g)) {
+    const h = Number(m[1]);
+    if (h >= 1 && h <= 12) out.push(((m[2] === "вечера" || (m[2] === "дня" && h < 12)) && h < 12 ? h + 12 : m[2] === "ночи" && h === 12 ? 0 : h) * 60);
+  }
+  if (/в полдень/.test(t)) out.push(12 * 60);
+  return out;
+}
+
+function scheduleMinutes(sched: Record<string, unknown>): number | null {
+  if (typeof sched.time === "string") {
+    const m = sched.time.match(/^(\d{1,2}):(\d{2})$/);
+    return m ? Number(m[1]) * 60 + Number(m[2]) : null;
+  }
+  const at = typeof sched.at === "string" ? Date.parse(sched.at) : NaN;
+  if (!Number.isFinite(at)) return null;
+  const msk = new Date(at + 3 * 3_600_000);
+  return msk.getUTCHours() * 60 + msk.getUTCMinutes();
+}
+
+export function orderGaps(raw: string, ownerText = ""): { questions: string[]; options: string[][] } | null {
   const json = extractJson(raw) as { blocks?: unknown } | null;
   if (!json || !Array.isArray(json.blocks)) return null;
   const item = (json.blocks as Array<Record<string, unknown>>).find((b) => b && b.type === "order");
@@ -453,7 +483,10 @@ export function orderGaps(raw: string): { questions: string[]; options: string[]
   const type = sched.type;
   const confirmed = Array.isArray(item.confirmed) ? (item.confirmed as unknown[]).map(String) : [];
   const timeless = type === "every" || (type === "check" && item.kind !== "when_orders");
-  const needsTime = !timeless && type !== "check" && !confirmed.includes("time");
+  // Время уже названо словами и совпадает с расписанием: переспрашивать нечего, даже если модель это не отметила.
+  const at = scheduleMinutes(sched);
+  const timeNamed = at != null && namedTimes(ownerText).includes(at);
+  const needsTime = !timeless && type !== "check" && !confirmed.includes("time") && !timeNamed;
   const recurring = type !== "once";
   const hasEnd = Boolean(sched.until) || sched.durationDays != null || sched.maxRuns != null;
   const promoWatch = item.kind === "remind" && (item.params as { promoDaysBefore?: unknown } | undefined)?.promoDaysBefore != null;
@@ -517,7 +550,7 @@ export function parseChatBlocks(raw: string, ctx: ChatBlocksContext): ChatBlock[
     } else if (b.type === "order") {
       // Поручение: проверяем теми же правилами, что и форму; кампания и товары только из данных магазина.
       const checked = validateOrderInput({ ...(item as Record<string, unknown>), createdFrom: "chat" });
-      const gaps = orderGaps(JSON.stringify({ blocks: [item] }));
+      const gaps = orderGaps(JSON.stringify({ blocks: [item] }), ctx.ownerText ?? "");
       if (checked.ok && !gaps && !out.some((o) => o.type === "order")) {
         const p = checked.value.params as { campaignId?: string; nmIds?: string[] };
         const needsCampaign = checked.value.kind === "ads_deposit" || (checked.value.kind === "when_orders" && (checked.value.params as { then?: string }).then === "deposit");
@@ -676,7 +709,7 @@ export function ensurePriceEditBlocks(blocks: ChatBlock[], recentOwner: string[]
   if (blocks.some((b) => b.type === "price_edit")) {
     // Модель назвала товар, но не число: «подними на 3%» берём из слов владельца.
     const lastText = (recentOwner[recentOwner.length - 1] ?? "").toLowerCase().replace(/ё/g, "е");
-    const pm = lastText.match(/(?:на|в)\s*(\d{1,2}(?:[.,]\d)?)\s*%/);
+    const pm = lastText.match(/(?:на|в)\s*(\d{1,2}(?:[.,]\d)?)\s*(?:%|проц)/);
     const pctFromText = pm ? (/(сниз|уменьш|дешевл|убав)/.test(lastText) ? -1 : 1) * Number(pm[1]!.replace(",", ".")) : null;
     return blocks
       .filter((x) => x.type !== "product" && x.type !== "products")
@@ -701,11 +734,11 @@ export function ensurePriceEditBlocks(blocks: ChatBlock[], recentOwner: string[]
   if (!nmId) return blocks;
   const field: "discount" | "price" = /скидк/.test(joined) ? "discount" : "price";
   let value: number | null = null;
-  const m = field === "discount" ? joined.match(/до\s*(-?\d{1,2})(?!\d)/) ?? joined.match(/(?:на|в)\s*(\d{1,2})\s*%/) : joined.match(/(?:до|на)\s*(\d[\d\s]{1,8})\s*(?:₽|руб|р\b)/);
+  const m = field === "discount" ? joined.match(/до\s*(-?\d{1,2})(?!\d)/) ?? joined.match(/(?:на|в)\s*(\d{1,2})\s*(?:%|проц)/) : joined.match(/(?:до|на)\s*(\d[\d\s]{1,8})\s*(?:₽|руб|р\b)/);
   if (m) value = Number(m[1]!.replace(/\s/g, ""));
   let pctChange: number | null = null;
   if (field === "price" && value == null) {
-    const pm = last.match(/(?:на|в)\s*(\d{1,2}(?:[.,]\d)?)\s*%/) ?? joined.match(/(?:на|в)\s*(\d{1,2}(?:[.,]\d)?)\s*%/);
+    const pm = last.match(/(?:на|в)\s*(\d{1,2}(?:[.,]\d)?)\s*(?:%|проц)/) ?? joined.match(/(?:на|в)\s*(\d{1,2}(?:[.,]\d)?)\s*(?:%|проц)/);
     if (pm) pctChange = (/(сниз|уменьш|дешевл|убав)/.test(last) ? -1 : 1) * Number(pm[1]!.replace(",", "."));
   }
   if (value != null && !(field === "discount" ? value >= 0 && value <= 99 : value > 0)) value = null;
@@ -843,6 +876,8 @@ export function ensureInfoBlocks(blocks: ChatBlock[], ownerText: string): ChatBl
     if (rest.length !== blocks.length || /(отзыв|вопрос[а-я]* покупател)/.test(t)) return rest;
   }
   if (blocks.some((b) => b.type === "info")) return blocks;
+  // Напоминание или регулярное поручение («напомни в пятницу проверить поставку») это не просьба показать поставки и акции.
+  if (blocks.some((b) => b.type === "order") || /(напомн|напомин|присылай|присылать|уведомля|предупрежда|каждый|каждую|каждое|ежедневн|еженедельн)/.test(t)) return blocks;
   if (/(постав[ьи]|созда|добав|составь|удали|ответь|ответить|напиши|измени|поменя|помоги|подскажи как|сформулируй|как ответить|шаблон)/.test(t)) return blocks;
   const kind = /(отзыв|вопрос[а-я]* покупател|без ответа|негатив)/.test(t) ? "reviews" : /(акци[яиюей]|скидочн[а-я]+ календар)/.test(t) ? "promos" : /(поставк|сборочн|заказы на сборк|fbs|задани[яй] на сборк)/.test(t) ? "supplies" : null;
   if (!kind) return blocks;

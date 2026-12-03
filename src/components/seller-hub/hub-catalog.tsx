@@ -83,7 +83,7 @@ const CATALOG_FILTERS: Array<{ id: CatalogFilter; label: string }> = [
   { id: "thin-margin", label: "Маржа до 10%" },
   { id: "below-floor", label: "Ниже порога" },
   { id: "no-cost", label: "Без закупки" },
-  { id: "no-sales", label: "Без продаж" },
+  { id: "no-sales", label: "Без продаж за 28 дн." },
   { id: "out-of-stock", label: "Нет в наличии" },
   { id: "short-cover", label: "Запас до 14 дн." },
   { id: "long-cover", label: "Запас > 180 дн." },

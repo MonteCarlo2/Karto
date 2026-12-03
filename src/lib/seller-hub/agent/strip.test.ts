@@ -45,3 +45,25 @@ it("многошаговая просьба и расписание не пре�
   assert.equal(ensurePriceEditBlocks(blocks, ["Каждый день снижай цену на 5%"], []).some((b) => b.type === "price_edit"), false);
   assert.equal(ensurePriceEditBlocks(blocks, ["подними цену на 3%"], []).some((b) => b.type === "price_edit"), true);
 });
+
+it("проценты словом тоже читаются: «на 5 процентов»", () => {
+  const blocks = [{ type: "price_edit" as const, nmId: "1", field: "price" as const, value: null }];
+  const up = ensurePriceEditBlocks(blocks, ["подними цену на 5 процентов"], [])[0] as { pct?: number };
+  const down = ensurePriceEditBlocks(blocks, ["снизь цену на 5 процента"], [])[0] as { pct?: number };
+  assert.equal(up.pct, 5);
+  assert.equal(down.pct, -5);
+});
+
+it("напоминание про поставку не подменяется списком поставок", () => {
+  assert.equal(ensureInfoBlocks([], "Напомни мне в пятницу в 10:00 проверить поставку").length, 0);
+  assert.equal(ensureInfoBlocks([], "Что с поставками?").length, 1);
+});
+
+import { orderGaps } from "./chat";
+it("названное владельцем время не переспрашиваем", () => {
+  const once = JSON.stringify({ blocks: [{ type: "order", kind: "remind", schedule: { type: "once", at: "2026-12-04T10:00:00+03:00" } }] });
+  assert.equal(orderGaps(once, "Напомни в пятницу в 10:00 проверить поставку"), null);
+  assert.notEqual(orderGaps(once, "Напомни в пятницу проверить поставку"), null);
+  const nine = JSON.stringify({ blocks: [{ type: "order", kind: "remind", schedule: { type: "once", at: "2026-12-04T06:00:00Z" } }] });
+  assert.equal(orderGaps(nine, "Напомни завтра в 9 утра ответить"), null);
+});

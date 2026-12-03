@@ -37,7 +37,7 @@ const EVIDENCE_LABEL: Record<string, string> = {
   median_turnover_days: "медиана магазина: оборачиваемость, дней",
   store_median_turnover_days: "медиана магазина: оборачиваемость, дней",
   median_price: "медианная цена магазина, ₽",
-  share_dead_stock_pct: "доля товаров без движения, %",
+  share_dead_stock_pct: "доля товаров с запасом больше года, %",
   break_even: "безубыточная цена, ₽",
   price: "цена, ₽",
   club_discount_pct: "скидка WB Клуба, %",
@@ -67,7 +67,7 @@ const INLINE_LABEL: Record<string, string> = {
   decline_days: "дней подряд падения заказов",
   rise_days: "дней подряд роста заказов",
   negative_recent: "свежих негативных отзывов",
-  share_dead_stock_pct: "доля товаров без движения",
+  share_dead_stock_pct: "доля товаров с запасом больше года",
   club_discount_pct: "скидка Клуба",
 };
 

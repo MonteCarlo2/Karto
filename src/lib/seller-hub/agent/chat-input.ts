@@ -3,6 +3,7 @@ import { listOrders } from "@/lib/seller-hub/orders/repository";
 import { orderSummary, scheduleText } from "@/lib/seller-hub/orders/types";
 import { supabaseCacheStore } from "@/lib/seller-hub/data-cache";
 import { buildStockAnalytics } from "@/lib/seller-hub/stock-analytics";
+import { frozenPurchase } from "@/lib/seller-hub/product-signal";
 import { loadScenarioProducts } from "./scenario-inputs";
 import { composeSnapshot } from "@/lib/seller-hub/sync/derive";
 import { SyncStore } from "@/lib/seller-hub/sync/store";
@@ -58,11 +59,12 @@ export async function buildChatInput(db: SupabaseClient, userId: string): Promis
         const hit = await store.read<{ daily?: Array<{ date: string; orders: number; cancelled: number; sum: number }> }>(`region-orders:v4:${days}`);
         if (hit?.payload?.daily && hit.payload.daily.length >= 7) {
           const todayKey = new Date(Date.now() + 3 * 3_600_000).toISOString().slice(0, 10);
-          const done = hit.payload.daily.filter((d) => d.date < todayKey).slice(-28).map((d) => ({ date: d.date, orders: d.orders - d.cancelled, revenue_rub: Math.round(d.sum) }));
+          const full = hit.payload.daily.filter((d) => d.date < todayKey).slice(-28);
+          const done = full.map((d) => ({ date: d.date, orders: d.orders - d.cancelled, revenue_rub: Math.round(d.sum) }));
           const last7 = done.slice(-7);
           const prev7 = done.slice(-14, -7);
           const tot = (rows: typeof done) => ({ orders: rows.reduce((a, r) => a + r.orders, 0), revenue_rub: rows.reduce((a, r) => a + r.revenue_rub, 0) });
-          return { daily_complete_days: done, last_7_complete_days: tot(last7), previous_7_complete_days: prev7.length === 7 ? tot(prev7) : null };
+          return { note: "Заказы по дням даны без отменённых. store.orders_28d_total считает все заказы вместе с отменёнными, поэтому суммы отличаются на число отмен: это не ошибка и не расхождение.", cancelled_in_these_days: full.reduce((a, d) => a + d.cancelled, 0), daily_complete_days: done, last_7_complete_days: tot(last7), previous_7_complete_days: prev7.length === 7 ? tot(prev7) : null };
         }
       }
     } catch {
@@ -75,7 +77,15 @@ export async function buildChatInput(db: SupabaseClient, userId: string): Promis
     // Поручения владельца: чтобы агент мог ответить «что у меня запланировано» и не создавал дубли.
     standing_orders: ordersForChat,
     orders_by_day: dailySeries,
-    sales_last_7_days: snap.analytics ? { period: `${snap.analytics.periodStart} — ${snap.analytics.periodEnd}`, orders: snap.analytics.ordersTotal, revenue_rub: Math.round(snap.analytics.revenueTotal), avg_order_value_rub: snap.analytics.avgOrderValue != null ? Math.round(snap.analytics.avgOrderValue) : null, buyouts: snap.analytics.buyoutsTotal } : null,
+    // Та же сумма, что «Зависший капитал» в разделе «Товары»: закупка штук сверх темпа продаж за 28 дней.
+    frozen_capital_rub_by_cost: frozenPurchase(snap.items, snap.realization ?? null),
+    frozen_capital_top_products_by_cost: snap.items
+      .map((i) => ({ title: i.title.slice(0, 50), rub: frozenPurchase([i], snap.realization ?? null) ?? 0, stock: i.totalStock }))
+      .filter((r) => r.rub > 0)
+      .sort((a, b) => b.rub - a.rub)
+      .slice(0, 6),
+    // Одно число «за 7 дней»: по полным суткам, как в графике. Отчёт с неполным сегодняшним днём идёт, только если полных суток нет.
+    sales_last_7_days: dailySeries ? null : snap.analytics ? { period: `${snap.analytics.periodStart} — ${snap.analytics.periodEnd}`, orders: snap.analytics.ordersTotal, revenue_rub: Math.round(snap.analytics.revenueTotal), avg_order_value_rub: snap.analytics.avgOrderValue != null ? Math.round(snap.analytics.avgOrderValue) : null, buyouts: snap.analytics.buyoutsTotal } : null,
     daily_sales_last_7_days: (snap.analytics?.daily ?? []).map((d) => ({ date: d.date, orders: d.orders, revenue_rub: Math.round(d.revenue) })),
     ads_last_7_days: snap.adsStats
       ? (() => {

@@ -261,7 +261,7 @@ export async function runChatTurn(input: {
     }
   }
   // Поручение без названного владельцем времени или срока не создаём: вместо карточки задаём вопросы.
-  const gap = orderGaps(rawText);
+  const gap = orderGaps(rawText, messages.filter((m) => m.role === "user").slice(-4).map((m) => m.text).concat(message).join(" "));
   if (gap && !blocks.some((b) => b.type === "order")) {
     turn = { ...turn, mode: "ask", reply: "Почти готово. Уточню детали, чтобы поручение сработало ровно так, как вы хотите:", questions: gap.questions, questionOptions: gap.options };
   }
