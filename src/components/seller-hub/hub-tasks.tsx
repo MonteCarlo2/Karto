@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   CheckCircle2,
   CircleCheck,
@@ -56,6 +56,8 @@ import { HubTasksNavigator, type NavRow, type NavSection } from "./hub-tasks-nav
 import { HubPriceFixDialog } from "./hub-price-fix-dialog";
 import { HubTasksOk } from "./hub-tasks-ok";
 import { AiFindingCard, useAiFindings } from "./hub-ai-findings";
+import { PlanTasksFold, TaskGroupRow } from "./hub-task-groups";
+import { buildTaskFeed, entryLevel, groupTitle, shownInTasks } from "./task-feed";
 import type { AiFeedItem } from "@/lib/seller-hub/client-api";
 import { HubTasksRisks } from "./hub-tasks-risks";
 import { buildTopActions } from "./top-actions";
@@ -356,6 +358,7 @@ export function HubTasks({
     [items],
   );
   const ai = useAiFindings({ previewItems: previewAiItems, titleByNm: aiTitleByNm, cardByNm: aiCardByNm });
+  const aiItems = useMemo(() => ai.items.filter(shownInTasks), [ai.items]);
   const failed = error && loadedKey === requestKey;
   const loading = Boolean(requestKey) && loadedKey !== requestKey;
 
@@ -405,7 +408,7 @@ export function HubTasks({
   const nowMs = Date.now();
   const openTasks = useMemo(() => tasks.filter((task) => isActionableTask(task, nowMs)), [tasks, nowMs]);
   const topActions = useMemo(() => buildTopActions(tasks, nowMs), [tasks, nowMs]);
-  const totalActive = openTasks.length + ai.items.length;
+  const totalActive = useMemo(() => buildTaskFeed(openTasks, aiItems, { grouped: true }).length, [openTasks, aiItems]);
 
   const visibleAll = useMemo(() => {
     const needle = query.trim().toLowerCase();
@@ -433,9 +436,9 @@ export function HubTasks({
   const navRows = useMemo<NavRow[]>(
     () => [
       ...openTasks.map((task) => ({ level: task.severity, cat: task.category, nm: task.nmId ?? null })),
-      ...ai.items.map((row) => ({ level: (row.severity === "watch" ? "opportunity" : row.severity) as NavRow["level"], cat: "ai" as const, nm: row.finding?.nmId ?? null })),
+      ...aiItems.map((row) => ({ level: (row.severity === "watch" ? "opportunity" : row.severity) as NavRow["level"], cat: "ai" as const, nm: row.finding?.nmId ?? null })),
     ],
-    [openTasks, ai.items],
+    [openTasks, aiItems],
   );
   const productInfo = useCallback(
     (nm: string) => {
@@ -460,7 +463,7 @@ export function HubTasks({
   const aiVisible = useMemo(() => {
     if (lifecycle !== "open" || impact !== "all" || category !== "all") return [];
     const needle = query.trim().toLowerCase();
-    return ai.items.filter((row) => {
+    return aiItems.filter((row) => {
       const level = row.severity === "watch" ? "opportunity" : row.severity;
       if (severity !== "all" && level !== severity) return false;
       if (productNm && row.finding!.nmId !== productNm) return false;
@@ -469,18 +472,35 @@ export function HubTasks({
       const haystack = [f.title, f.what, f.nmId, f.nmId ? aiTitleByNm.get(f.nmId) : null].filter(Boolean).join(" ").toLowerCase();
       return haystack.includes(needle);
     });
-  }, [ai.items, lifecycle, impact, category, severity, productNm, query, aiTitleByNm]);
-  const entries = useMemo(() => {
-    const rank = { critical: 0, important: 1, opportunity: 2 } as const;
-    const out: Array<{ kind: "ai"; item: AiFeedItem } | { kind: "task"; task: SellerTask }> = [];
-    for (const level of ["critical", "important", "opportunity"] as const) {
-      for (const row of aiVisible) {
-        if (rank[row.severity === "watch" ? "opportunity" : row.severity] === rank[level]) out.push({ kind: "ai", item: row });
-      }
-      for (const task of visible) if (task.severity === level) out.push({ kind: "task", task });
-    }
-    return out;
-  }, [aiVisible, visible]);
+  }, [aiItems, lifecycle, impact, category, severity, productNm, query, aiTitleByNm]);
+  // Одинаковое объединяем только в общем списке: при поиске и выборе товара человек хочет видеть всё по отдельности.
+  const grouped = lifecycle === "open" && !productNm && !query.trim();
+  const entries = useMemo(() => buildTaskFeed(visible, aiVisible, { grouped }), [visible, aiVisible, grouped]);
+  // Счётчики наверху считают карточки, которые человек видит, а не все задачи внутри них.
+  const cardRows = useMemo<NavRow[]>(
+    () => buildTaskFeed(openTasks, aiItems, { grouped: true }).map((e) => ({ level: entryLevel(e), cat: e.kind === "plan" ? ("ai" as const) : e.kind === "task" ? e.task.category : e.tasks[0]!.category, nm: e.kind === "plan" ? e.item.nmId : e.kind === "task" ? (e.task.nmId ?? null) : null })),
+    [openTasks, aiItems],
+  );
+
+  function renderTask(task: SellerTask, index: number) {
+    return (
+      <TaskRow
+        key={task.id}
+        index={index}
+        task={task}
+        item={findItem(items, task)}
+        repeats={repeatsById.get(task.id) ?? 1}
+        saving={statusSaving}
+        onOpen={() => openTask(task)}
+        onOpenProduct={(row) => setProduct(row)}
+        onAction={() => runAction(task)}
+        onFix={task.status === "active" && fixFor(task) ? () => openFix(task) : undefined}
+        onComplete={() => void saveStatus(task, { status: "completed" })}
+        onReopen={task.status === "snoozed" || isUserCompleted(task) ? () => void saveStatus(task, { status: "active" }) : undefined}
+        onMute={muteHandler(task)}
+      />
+    );
+  }
 
   const selected = tasks.find((task) => task.id === selectedId) ?? null;
 
@@ -637,7 +657,7 @@ export function HubTasks({
   const filtersNarrow = severity !== "all" || impact !== "all" || category !== "all" || onlyAi || productNm != null || query.trim().length > 0;
   const funnelNote = funnelDemandNote(snapshot.funnel);
   const showOk =
-    entries.length === 0 && lifecycle === "open" && !filtersNarrow && openTasks.length === 0 && ai.items.length === 0 && snapshot && (blocked?.cards.length ?? 0) === 0;
+    entries.length === 0 && lifecycle === "open" && !filtersNarrow && openTasks.length === 0 && aiItems.length === 0 && snapshot && (blocked?.cards.length ?? 0) === 0;
 
   function resetFilters() {
     setSeverity("all");
@@ -671,6 +691,7 @@ export function HubTasks({
     <div className="grid gap-x-12 gap-y-10 pb-8 xl:grid-cols-[minmax(0,1fr)_296px]">
       <HubTasksNavigator
         rows={navRows}
+        cardRows={cardRows}
         severityRows={SEVERITY_ROWS}
         categoryOrder={CATEGORY_ORDER}
         categoryLabel={TASK_CATEGORY_LABEL}
@@ -793,24 +814,17 @@ export function HubTasks({
           ) : (
             <ul className="space-y-3">
               {entries.map((entry, index) =>
-                entry.kind === "ai" ? (
-                  <AiFindingCard key={entry.item.key} item={entry.item} ctx={ai} />
+                entry.kind === "plan" ? (
+                  <Fragment key={entry.item.key}>
+                    <AiFindingCard item={entry.item} ctx={ai} />
+                    {entry.inside.length > 0 ? <PlanTasksFold count={entry.inside.length}>{entry.inside.map((task, i) => renderTask(task, i))}</PlanTasksFold> : null}
+                  </Fragment>
+                ) : entry.kind === "group" ? (
+                  <TaskGroupRow key={entry.id} title={groupTitle(entry)} problem={entry.problem} action={entry.action} level={entry.level} count={entry.tasks.length}>
+                    {(limit) => entry.tasks.slice(0, limit).map((task, i) => renderTask(task, i))}
+                  </TaskGroupRow>
                 ) : (
-                  <TaskRow
-                    key={entry.task.id}
-                    index={index}
-                    task={entry.task}
-                    item={findItem(items, entry.task)}
-                    repeats={repeatsById.get(entry.task.id) ?? 1}
-                    saving={statusSaving}
-                    onOpen={() => openTask(entry.task)}
-                    onOpenProduct={(row) => setProduct(row)}
-                    onAction={() => runAction(entry.task)}
-                    onFix={entry.task.status === "active" && fixFor(entry.task) ? () => openFix(entry.task) : undefined}
-                    onComplete={() => void saveStatus(entry.task, { status: "completed" })}
-                    onReopen={entry.task.status === "snoozed" || isUserCompleted(entry.task) ? () => void saveStatus(entry.task, { status: "active" }) : undefined}
-                    onMute={muteHandler(entry.task)}
-                  />
+                  renderTask(entry.task, index)
                 ),
               )}
             </ul>

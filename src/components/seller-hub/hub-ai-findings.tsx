@@ -118,7 +118,7 @@ function Hi({ text }: { text: string }) {
     <>
       {chunks.map((chunk, index) =>
         index % 2 === 1 ? (
-          <b key={index} className="whitespace-nowrap rounded-[6px] px-1 font-bold" style={{ ...hubNumeric, backgroundColor: hub.limeSoft, color: hub.text }}>
+          <b key={index} className="whitespace-nowrap rounded-[6px] px-1 font-semibold" style={{ ...hubNumeric, backgroundColor: hub.limeSoft, color: hub.text }}>
             {chunk}
           </b>
         ) : (
@@ -180,7 +180,7 @@ function HoldToConfirm({ label, busy, onDone }: { label: string; busy: boolean; 
         }
       }}
       onKeyUp={cancel}
-      className="relative inline-flex h-12 min-w-[260px] select-none items-center justify-center overflow-hidden rounded-full border px-7 text-[15px] font-bold outline-none focus-visible:shadow-[0_0_0_2px_#fff,0_0_0_4px_var(--hub-lime-ring)] disabled:opacity-60"
+      className="relative inline-flex h-12 min-w-[260px] select-none items-center justify-center overflow-hidden rounded-full border px-7 text-[15px] font-semibold outline-none focus-visible:shadow-[0_0_0_2px_#fff,0_0_0_4px_var(--hub-lime-ring)] disabled:opacity-60"
       style={{ ...hubSans, borderColor: hub.limeEdge, backgroundColor: hub.limeSoft, color: hub.onLime, touchAction: "none" }}
     >
       <span className="absolute inset-y-0 left-0" style={{ width: `${progress * 100}%`, backgroundColor: hub.lime }} aria-hidden />
@@ -233,7 +233,7 @@ function StrategyConfirm({ item, titleByNm, startAt, busy, onConfirm, onClose }:
                 { label: "сделает программа", value: String(program.length) },
               ].map((tile) => (
                 <div key={tile.label} className="rounded-[14px] px-4 py-3" style={{ backgroundColor: hub.surfaceMuted }}>
-                  <dd className="text-[24px] font-bold leading-7 tracking-[-0.02em]" style={{ ...hubNumeric, color: hub.text }}>{tile.value}</dd>
+                  <dd className="text-[24px] font-semibold leading-7 tracking-[-0.02em]" style={{ ...hubNumeric, color: hub.text }}>{tile.value}</dd>
                   <dt className="mt-0.5 text-[12px] leading-4" style={{ ...hubSans, color: hub.textSubtle }}>{tile.label}</dt>
                 </div>
               ))}
@@ -471,7 +471,7 @@ export function AiFindingCard({ item, ctx, compact = false, demoActions }: { ite
                     <HubBadge tone={SEVERITY_TONE[item.severity]}>{SEVERITY_TEXT[item.severity]}</HubBadge>
                     {statusText ? <HubBadge tone={state?.status === "worked" ? "ok" : state?.status === "not_worked" ? "danger" : "accent"}>{statusText}</HubBadge> : null}
                   </div>
-                  <p className="mt-3 text-balance text-[21px] font-bold leading-[1.25] tracking-[-0.02em] [overflow-wrap:anywhere]" style={{ ...hubSans, color: hub.text }}>
+                  <p className="mt-3 text-balance text-[21px] font-semibold leading-[1.25] tracking-[-0.02em] [overflow-wrap:anywhere]" style={{ ...hubSans, color: hub.text }}>
                     {plainKeys(f.title)}
                   </p>
                   {whatParts(f.what ?? "")[0] && whatParts(f.what ?? "")[0]!.length <= 150 ? (
@@ -512,7 +512,7 @@ export function AiFindingCard({ item, ctx, compact = false, demoActions }: { ite
                     {numbers.map((e) => (
                       <div key={e.key}>
                         <dt className="whitespace-nowrap text-[13px] leading-4 first-letter:uppercase" style={{ ...hubSans, color: hub.textSubtle }}>{evidenceLabel(e.key)}</dt>
-                        <dd className="mt-1 whitespace-nowrap text-[24px] font-bold leading-7 tracking-[-0.02em]" style={{ ...hubSans, ...hubNumeric, color: hub.text }}>
+                        <dd className="mt-1 whitespace-nowrap text-[24px] font-semibold leading-7 tracking-[-0.02em]" style={{ ...hubSans, ...hubNumeric, color: hub.text }}>
                           {e.value}
                         </dd>
                       </div>
@@ -592,7 +592,7 @@ export function AiFindingCard({ item, ctx, compact = false, demoActions }: { ite
                             <Flag className="h-4 w-4" strokeWidth={1.75} aria-hidden />
                             Цель стратегии
                           </p>
-                          <p className="mt-3 text-pretty text-[21px] font-bold leading-[1.4] tracking-[-0.01em]" style={{ ...hubSans, color: hub.text }}>
+                          <p className="mt-3 text-pretty text-[21px] font-semibold leading-[1.4] tracking-[-0.01em]" style={{ ...hubSans, color: hub.text }}>
                             <Hi text={goalParts(st.goal)[0] ?? st.goal} />
                           </p>
                           {goalParts(st.goal).length > 1 ? (
@@ -610,11 +610,11 @@ export function AiFindingCard({ item, ctx, compact = false, demoActions }: { ite
 
                       {whatParts(f.what ?? "").length > 0 ? (
                         <section>
-                          <h3 className="text-[18px] font-bold tracking-[-0.01em]" style={{ ...hubSans, color: hub.text }}>Почему мы это предлагаем</h3>
+                          <h3 className="text-[18px] font-semibold tracking-[-0.01em]" style={{ ...hubSans, color: hub.text }}>Почему мы это предлагаем</h3>
                           <ol className="mt-3 overflow-hidden rounded-[16px] border bg-white" style={{ borderColor: hub.border }}>
                             {whatParts(f.what ?? "").map((part, index) => (
                               <li key={index} className="flex gap-3.5 border-t px-4 py-3.5 first:border-t-0" style={{ borderColor: hub.borderSoft }}>
-                                <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[12px] font-bold" style={{ ...hubNumeric, backgroundColor: AI_BLUE_SOFT, color: AI_BLUE_INK }}>{index + 1}</span>
+                                <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[12px] font-semibold" style={{ ...hubNumeric, backgroundColor: AI_BLUE_SOFT, color: AI_BLUE_INK }}>{index + 1}</span>
                                 <p className="min-w-0 text-pretty text-[15px] leading-[1.55] [overflow-wrap:anywhere]" style={{ ...hubSans, color: index === 0 ? hub.text : hub.textMuted, fontWeight: index === 0 ? 500 : 400 }}>
                                   <Hi text={part} />
                                 </p>
@@ -629,7 +629,7 @@ export function AiFindingCard({ item, ctx, compact = false, demoActions }: { ite
                           {f.evidence.map((e) => (
                             <div key={e.key} className="rounded-[14px] px-4 py-3" style={{ backgroundColor: hub.surfaceMuted }}>
                               <dt className="text-[12px] leading-4 first-letter:uppercase" style={{ ...hubSans, color: hub.textSubtle }}>{evidenceLabel(e.key)}</dt>
-                              <dd className="mt-1 text-[20px] font-bold leading-6 tracking-[-0.02em]" style={{ ...hubSans, ...hubNumeric, color: hub.text }}>{e.value}</dd>
+                              <dd className="mt-1 text-[20px] font-semibold leading-6 tracking-[-0.02em]" style={{ ...hubSans, ...hubNumeric, color: hub.text }}>{e.value}</dd>
                             </div>
                           ))}
                         </dl>
@@ -652,7 +652,7 @@ export function AiFindingCard({ item, ctx, compact = false, demoActions }: { ite
                       {st ? (
                         <>
                       <div>
-                        <p className="text-[20px] font-bold tracking-[-0.02em]" style={{ ...hubSans, color: hub.text }}>
+                        <p className="text-[20px] font-semibold tracking-[-0.02em]" style={{ ...hubSans, color: hub.text }}>
                           {st.steps.length === 1 ? "Что сделать" : "План по срокам"}
                           <span className="ml-2 text-[13px] font-medium" style={{ color: hub.textSubtle }}>{st.steps.length} {st.steps.length === 1 ? "шаг" : st.steps.length < 5 ? "шага" : "шагов"}</span>
                         </p>
@@ -670,14 +670,14 @@ export function AiFindingCard({ item, ctx, compact = false, demoActions }: { ite
                               <li key={i} className="relative grid grid-cols-[32px_minmax(0,1fr)] gap-x-4 pb-5 last:pb-0">
                                 {i < list.length - 1 ? <span className="absolute left-[15px] top-8 h-[calc(100%-2rem)] w-px" style={{ backgroundColor: hub.borderCard }} aria-hidden /> : null}
                                 <span
-                                  className="z-10 flex h-8 w-8 items-center justify-center rounded-full text-[13px] font-bold"
+                                  className="z-10 flex h-8 w-8 items-center justify-center rounded-full text-[13px] font-semibold"
                                   style={{ ...hubNumeric, backgroundColor: done ? hub.greenSoft : "#fff", color: done ? hub.greenDark : hub.text, border: `1.5px solid ${done ? "#14874E" : hub.borderStrong}` }}
                                 >
                                   {done ? <Check className="h-4 w-4" strokeWidth={2.5} aria-hidden /> : i + 1}
                                 </span>
                                 <div className="min-w-0 rounded-[16px] border bg-white px-6 py-5" style={timing.tone === "final" ? { borderColor: AI_BLUE, boxShadow: `0 0 0 3px ${AI_BLUE_SOFT}` } : { borderColor: hub.border }}>
                                   <div className="flex items-start justify-between gap-3">
-                                    <p className="flex min-w-0 flex-1 flex-wrap items-center gap-2.5 text-[15px] font-bold" style={{ ...hubSans, color: hub.text }}>
+                                    <p className="flex min-w-0 flex-1 flex-wrap items-center gap-2.5 text-[15px] font-semibold" style={{ ...hubSans, color: hub.text }}>
                                       <span
                                         className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full"
                                         style={{ backgroundColor: timing.tone === "now" ? hub.lime : timing.tone === "final" ? hub.greenSoft : timing.tone === "review" ? AI_BLUE_SOFT : hub.surfaceMuted, color: timing.tone === "now" ? hub.onLime : timing.tone === "final" ? hub.greenDark : timing.tone === "review" ? AI_BLUE_INK : hub.text }}
@@ -703,7 +703,7 @@ export function AiFindingCard({ item, ctx, compact = false, demoActions }: { ite
                                     <div className="mt-3 flex items-start gap-2.5 rounded-[12px] px-3.5 py-2.5 text-[14px] leading-[1.4]" style={{ ...hubSans, backgroundColor: hub.warnSoft, color: hub.text }}>
                                       <GitBranch className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={2} style={{ color: hub.warn }} aria-hidden />
                                       <span>
-                                        <b className="font-bold" style={{ color: hub.warn }}>Только если: </b>
+                                        <b className="font-semibold" style={{ color: hub.warn }}>Только если: </b>
                                         <span className="font-semibold">{describeCondition(p.onlyIf)}</span>
                                       </span>
                                     </div>
@@ -792,12 +792,12 @@ export function AiFindingCard({ item, ctx, compact = false, demoActions }: { ite
                       <div className="border-t" style={{ borderColor: hub.border }} />
                       {st.checks.length > 0 ? (
                         <div>
-                          <p className="text-[20px] font-bold tracking-[-0.02em]" style={{ ...hubSans, color: hub.text }}>Контрольные точки</p>
+                          <p className="text-[20px] font-semibold tracking-[-0.02em]" style={{ ...hubSans, color: hub.text }}>Контрольные точки</p>
                           <p className="mt-1 text-[13px] leading-5" style={{ ...hubSans, color: hub.textSubtle }}>В эти дни программа сверит цифры и скажет, идёт ли план по задуманному.</p>
                           <ul className="mt-5 space-y-4">
                             {st.checks.map((c, i) => (
                               <li key={i} className="grid grid-cols-[72px_minmax(0,1fr)] items-start gap-x-4 rounded-[16px] border bg-white px-5 py-4" style={/^итог/iu.test(c.label) ? { borderColor: AI_BLUE, boxShadow: `0 0 0 3px ${AI_BLUE_SOFT}` } : { borderColor: hub.border }}>
-                                <span className="inline-flex h-8 items-center justify-center rounded-full text-[13px] font-bold" style={{ ...hubSans, backgroundColor: hub.surfaceMuted, color: hub.text }}>день {c.day}</span>
+                                <span className="inline-flex h-8 items-center justify-center rounded-full text-[13px] font-semibold" style={{ ...hubSans, backgroundColor: hub.surfaceMuted, color: hub.text }}>день {c.day}</span>
                                 <div className="min-w-0">
                                   <p className="text-pretty text-[16px] font-semibold leading-[1.4] [overflow-wrap:anywhere]" style={{ ...hubSans, color: hub.text }}><Hi text={whatParts(c.label)[0] ?? c.label} /></p>
                                   {whatParts(c.label).length > 1 ? <p className="mt-1 text-[14px] leading-[1.5]" style={{ ...hubSans, color: hub.textMuted }}>{whatParts(c.label).slice(1).join(" ")}</p> : null}
@@ -912,7 +912,7 @@ export function AiFindingCard({ item, ctx, compact = false, demoActions }: { ite
                       <div className="grid gap-5 md:grid-cols-[repeat(auto-fit,minmax(280px,1fr))]">
                         {st.success.length > 0 ? (
                           <section className="rounded-[20px] px-6 py-5" style={{ backgroundColor: hub.greenSoft }}>
-                            <h3 className="flex items-center gap-2.5 text-[16px] font-bold" style={{ ...hubSans, color: hub.greenDark }}>
+                            <h3 className="flex items-center gap-2.5 text-[16px] font-semibold" style={{ ...hubSans, color: hub.greenDark }}>
                               <span className="flex h-8 w-8 items-center justify-center rounded-full bg-white"><Target className="h-4 w-4" strokeWidth={2} aria-hidden /></span>
                               Как поймём, что помогло
                             </h3>
@@ -920,7 +920,7 @@ export function AiFindingCard({ item, ctx, compact = false, demoActions }: { ite
                               {st.success.map((c, i) => (
                                 <li key={i} className="flex items-baseline justify-between gap-3 border-t py-2.5 text-[14px] first:border-t-0" style={{ ...hubSans, borderColor: "rgba(20, 135, 78, 0.18)", color: hub.text }}>
                                   <span style={{ color: hub.textMuted }}>{METRIC_LABEL[c.metric] ?? c.metric}</span>
-                                  <span className="shrink-0 font-bold" style={hubNumeric}>{c.op === ">=" ? "не ниже" : "не выше"} {c.value}</span>
+                                  <span className="shrink-0 font-semibold" style={hubNumeric}>{c.op === ">=" ? "не ниже" : "не выше"} {c.value}</span>
                                 </li>
                               ))}
                             </ul>
@@ -929,7 +929,7 @@ export function AiFindingCard({ item, ctx, compact = false, demoActions }: { ite
                         ) : null}
                         {st.guards.length > 0 ? (
                           <section className="rounded-[20px] px-6 py-5" style={{ backgroundColor: hub.warnSoft }}>
-                            <h3 className="flex items-center gap-2.5 text-[16px] font-bold" style={{ ...hubSans, color: hub.warn }}>
+                            <h3 className="flex items-center gap-2.5 text-[16px] font-semibold" style={{ ...hubSans, color: hub.warn }}>
                               <span className="flex h-8 w-8 items-center justify-center rounded-full bg-white"><ShieldAlert className="h-4 w-4" strokeWidth={2} aria-hidden /></span>
                               Не должно ухудшиться
                             </h3>
@@ -937,7 +937,7 @@ export function AiFindingCard({ item, ctx, compact = false, demoActions }: { ite
                               {st.guards.map((c, i) => (
                                 <li key={i} className="flex items-baseline justify-between gap-3 border-t py-2.5 text-[14px] first:border-t-0" style={{ ...hubSans, borderColor: "rgba(160, 110, 10, 0.2)", color: hub.text }}>
                                   <span style={{ color: hub.textMuted }}>{METRIC_LABEL[c.metric] ?? c.metric}</span>
-                                  <span className="shrink-0 font-bold" style={hubNumeric}>{c.op === ">=" ? "не ниже" : "не выше"} {c.value}</span>
+                                  <span className="shrink-0 font-semibold" style={hubNumeric}>{c.op === ">=" ? "не ниже" : "не выше"} {c.value}</span>
                                 </li>
                               ))}
                             </ul>
@@ -946,7 +946,7 @@ export function AiFindingCard({ item, ctx, compact = false, demoActions }: { ite
                         ) : null}
                         {st.fallback ? (
                           <section className="rounded-[20px] border bg-white px-6 py-5" style={{ borderColor: hub.borderCard }}>
-                            <h3 className="flex items-center gap-2.5 text-[16px] font-bold" style={{ ...hubSans, color: hub.text }}>
+                            <h3 className="flex items-center gap-2.5 text-[16px] font-semibold" style={{ ...hubSans, color: hub.text }}>
                               <span className="flex h-8 w-8 items-center justify-center rounded-full" style={{ backgroundColor: hub.surfaceMuted }}><LifeBuoy className="h-4 w-4" strokeWidth={2} aria-hidden /></span>
                               Если не поможет
                             </h3>

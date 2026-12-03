@@ -41,10 +41,12 @@ describe("срок зависит от товара", () => {
     assert.equal(pauseDays(3), 7);
     assert.equal(pauseDays(0), 7);
   });
-  it("только вопросы — короткий план", () => {
-    const s = schedule(plan({ ...good, orders28: 20, ordersPrev28: 21, contentScore: 90, photos: 8, hasVideo: true }), []);
-    assert.equal(s.durationDays, 3);
-    assert.ok(s.checks.at(-1)!.text.includes("шаги выполнены"));
+  it("только вопросы — не план, а обычная задача", () => {
+    assert.equal(frame({ ...good, orders28: 20, ordersPrev28: 21, contentScore: 90, photos: 8, hasVideo: true }).kind, "observe");
+  });
+  it("хватит на три недели или слабая карточка без падения — тоже не план", () => {
+    assert.equal(frame({ ...good, orders28: 37, ordersPrev28: 43, stock: 28 }).kind, "observe");
+    assert.equal(frame({ ...good, orders28: 20, ordersPrev28: 21, contentScore: 30 }).kind, "observe");
   });
 });
 
@@ -130,12 +132,8 @@ describe("лечим то место воронки, которое сломал
     const f = plan({ ...good, orders28: 20, ordersPrev28: 60, opens28: 1000, opensPrev28: 1000, cartPct: 10, cartPctPrev: 10, orderPct: 8, orderPctPrev: 20, sellerWarehouse: true });
     assert.match(f.candidates.find((c) => c.id === "warehouses")!.label, /отгружаете/);
   });
-  it("ни разу не продавался и не виден: карточка, потом пробная реклама с пределом", () => {
-    const dead = { ...base, periods: [], orders28: 0, ordersPrev28: 0, opens28: 5, contentScore: 40 };
-    const s = schedule(plan(dead), []);
-    const ad = s.steps.find((x) => x.id === "ad_test")!;
-    assert.ok(ad.day > 1 && ad.text.includes("300"));
-    assert.ok(!ids(plan({ ...dead, cost: 900 })).includes("ad_test"));
+  it("ни разу не продавался: отдельного плана нет, он в общей строке «Не продаются»", () => {
+    assert.equal(frame({ ...base, periods: [], orders28: 0, ordersPrev28: 0, opens28: 5, contentScore: 40 }).kind, "observe");
   });
   it("убыточный, который не берут: не дорожить, а решать с остатком", () => {
     const f = plan({ ...base, orders28: 0, ordersPrev28: 12 });

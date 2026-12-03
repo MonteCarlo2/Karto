@@ -15,6 +15,7 @@ import { askHubModel } from "@/lib/seller-hub/llm";
 import type { SellerCatalogSnapshot } from "@/lib/seller-hub/types";
 import { frame, type Plan, type Schedule } from "./composer";
 import { decidePlan, isRunning, type PlanMeta, type StoredPlan } from "./decide";
+import { planTitle } from "./goal";
 import { planProducts, type OwnerLimits, type PlanProduct } from "./from-snapshot";
 import { renderPlanText } from "./render";
 import { toStrategy } from "./to-strategy";
@@ -70,7 +71,7 @@ export function findingRow(written: WrittenPlan, product: PlanProduct, tasks: Pl
     nm_id: product.nmId,
     kind: kindOf(written.skeleton, product),
     severity: written.skeleton.losing || tasks.some((t) => t.severity === "critical" || t.severity === "important") ? "important" : "watch",
-    title: written.title,
+    title: planTitle(written.skeleton, product),
     what: written.causes.join(" "),
     why_now: written.skeleton.notes.join(" "),
     evidence: claims.filter(([, v]) => typeof v === "number").map(([key, value]) => ({ key, value: Math.round(value as number) })),

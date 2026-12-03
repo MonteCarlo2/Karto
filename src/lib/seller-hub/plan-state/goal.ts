@@ -19,3 +19,22 @@ export function planGoal(plan: Plan, product: PlanProduct): string {
   if (input.contentScore != null) return `Усилить карточку: сейчас ${input.contentScore} из 100`;
   return `Сохранить продажи: за 28 дней заказов ${orders}`;
 }
+
+/** Заголовок называет проблему, цель под ним — что должно измениться. Считает программа, поэтому он не устаревает и не врёт. */
+export function planTitle(plan: Plan, product: PlanProduct): string {
+  const orders = product.input.orders28 ?? 0;
+  const before = product.input.ordersPrev28 ?? 0;
+  const down = before > 0 && orders < before;
+  if (plan.losing) return down ? "Убыток на продаже и падают заказы" : "Каждая продажа в убыток";
+  if (plan.candidates.some((c) => c.id === "supply")) return "Ходовой товар заканчивается";
+  if (orders === 0 && before > 0) return "Заказы остановились";
+  if (down) {
+    if (plan.broken.includes("opens")) return "Товар стали реже открывать, заказы упали";
+    if (plan.broken.includes("order")) return "Кладут в корзину, но не заказывают";
+    if (plan.broken.includes("cart")) return "Реже кладут в корзину, заказы упали";
+    return "Заказы упали";
+  }
+  if (plan.candidates.some((c) => c.id === "ad_pause")) return "Реклама тратит деньги впустую";
+  if (plan.broken.includes("order")) return "Кладут в корзину, но не заказывают";
+  return "Расходы выросли и съедают прибыль";
+}

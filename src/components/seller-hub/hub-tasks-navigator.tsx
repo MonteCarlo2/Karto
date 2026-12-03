@@ -21,6 +21,7 @@ const PICKER_PAGE = 60;
  */
 export function HubTasksNavigator({
   rows,
+  cardRows,
   severityRows,
   categoryOrder,
   categoryLabel,
@@ -35,6 +36,8 @@ export function HubTasksNavigator({
   total,
 }: {
   rows: NavRow[];
+  /** Карточки списка (планы, задачи, объединённые): по ним счётчики важности, пока ничего не выбрано. */
+  cardRows?: NavRow[];
   severityRows: readonly SeverityRowDef[];
   categoryOrder: readonly TaskCategory[];
   categoryLabel: Record<TaskCategory, string>;
@@ -74,7 +77,7 @@ export function HubTasksNavigator({
     (skip === "section" || section === "all" || row.cat === section) &&
     (skip === "product" || !productNm || row.nm === productNm);
 
-  const severityCount = (level: TaskSeverity) => rows.filter((row) => passes(row, "severity") && row.level === level).length;
+  const severityCount = (level: TaskSeverity) => (cardRows && section === "all" && !productNm ? cardRows : rows).filter((row) => passes(row, "severity") && row.level === level).length;
   const sectionCount = (value: TaskCategory | "ai") => rows.filter((row) => passes(row, "section") && row.cat === value).length;
   const aiCount = sectionCount("ai");
 

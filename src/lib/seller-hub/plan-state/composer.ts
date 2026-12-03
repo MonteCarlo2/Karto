@@ -210,7 +210,10 @@ export function frame(input: ComposeInput): Frame {
 
   if (input.stock == null) return { kind: "observe", text: "Остаток не загрузился: не советуем ничего, пока не увидим его." };
   if (stock === 0) return { kind: "observe", text: "Товара нет в наличии: сначала поставка. Планы по цене и рекламе вернутся, когда он появится." };
-  if (!losing && !problem && !low && !adBad && !lossPromo && input.questions === 0 && !weak) {
+  // План нужен там, где под угрозой деньги или продажи и одного действия мало. Мелочи остаются обычными задачами.
+  const ateProfit = m?.spentBefore != null && m.profit < m.spent - m.spentBefore;
+  const serious = losing || adBad || Boolean(lossPromo) || ateProfit || (critical && profitable) || ((dropped || stuckInCart) && !season);
+  if (!serious) {
     return {
       kind: "observe",
       text: season
@@ -323,7 +326,6 @@ export function frame(input: ComposeInput): Frame {
   const negatives = input.negatives ?? 0;
   if (negatives > 0 && problem) add("reply_reviews", "draft", `Ответить на свежие плохие отзывы (${negatives})`, 2, "их читают перед заказом");
   const own = input.sellerWarehouse === true;
-  const ateProfit = m?.spentBefore != null && m.profit < m.spent - m.spentBefore;
   if (losing ? m!.spentBefore != null : ateProfit) {
     add("warehouses", "user", own ? "Проверить тариф доставки этого товара и склад, с которого вы отгружаете" : "Проверить склады и тариф доставки этого товара", 2, "доставка подорожала", true);
   } else if (problem && broken.includes("order")) {
@@ -338,14 +340,15 @@ export function frame(input: ComposeInput): Frame {
   if (!losing) {
     const score = input.contentScore != null ? `оценка карточки ${input.contentScore} из 100` : "карточку давно не меняли";
     const seenLess = problem && (broken.includes("opens") || unseen);
-    if (weak || seenLess) {
+    // Название и поля карточки трогаем, только когда товар перестали находить: «просто улучшить» никто не делает.
+    if (seenLess) {
       // Если товар не открывают, без поиска не обойтись: характеристики и название обязательны.
       if (weak) add("characteristics", "user", "Заполнить пустые характеристики в карточке", RULES.contentDays, score, unseen || broken.includes("opens"));
       add("title", "user", "Обновить название в карточке", RULES.contentDays, weak ? score : unseen ? "карточку почти не открывают" : "карточку стали открывать реже", unseen && weak);
     }
-    if (weak && !unseen) add("description", "user", "Обновить описание (черновик можно подготовить в «Мастерской»)", RULES.contentDays, score);
+    if (weak && !unseen && problem && broken.includes("cart")) add("description", "user", "Обновить описание (черновик можно подготовить в «Мастерской»)", RULES.contentDays, score);
     if (problem && (broken.includes("opens") || broken.includes("cart"))) add("main_photo", "user", "Заменить главное фото (варианты можно подготовить в «Потоке»)", RULES.contentDays, "его видят первым, по нему решают, открывать ли и брать ли", broken.includes("opens"));
-    if (need && (weak || problem)) add("photos", "user", "Добавить фото и видео (фото можно подготовить в «Потоке»)", RULES.contentDays, need);
+    if (need && (problem || ateProfit)) add("photos", "user", "Добавить фото и видео (фото можно подготовить в «Потоке»)", RULES.contentDays, need);
   }
   const area = (id: ActionId) => (PRICE_LIKE.includes(id) || id === "promo_exit" ? "prices" : id.startsWith("ad_") ? "ads" : CARD.includes(id) ? "cards" : null);
   for (let i = candidates.length - 1; i >= 0; i -= 1) {
