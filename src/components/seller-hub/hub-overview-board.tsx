@@ -148,9 +148,9 @@ export function HubOverviewBoard({ snapshot, events = [], eventsReady = true, on
       {/* Показатели и график */}
       <div className="flex min-h-[480px] min-w-0 flex-col lg:col-span-8 lg:min-h-0">
         <div className="grid grid-cols-2 border-b sm:grid-cols-3 lg:grid-cols-[27fr_20fr_22fr_18fr_22fr]" style={{ borderColor: HAIR }}>
-          <Kpi order={0} hero label="Оборот" color={AI_COLOR} value={analytics ? formatRub(analytics.revenueTotal) : "—"} delta={<DeltaChip change={revenueDelta} />} sub={days > 0 ? `за ${days} дн.` : undefined} onClick={() => onNavigate("analytics")} />
-          <Kpi order={1} label="Заказы" color={chartColors.teal} value={analytics ? `${formatInt(analytics.ordersTotal)} шт` : "—"} delta={<DeltaChip change={ordersDelta} />} onClick={() => onNavigate("orders")} />
-          <Kpi order={2} label="Средний чек" color={chartColors.amber} value={analytics?.avgOrderValue != null ? formatRub(analytics.avgOrderValue) : "—"} delta={<DeltaChip change={checkDelta} good="neutral" />} onClick={() => onNavigate("analytics")} />
+          <Kpi order={0} hero label="Оборот" color={AI_COLOR} value={analytics ? formatRub(analytics.revenueTotal) : "—"} delta={<DayDelta change={revenueDelta} light />} sub={days > 0 ? `за ${days} дн.` : undefined} onClick={() => onNavigate("analytics")} />
+          <Kpi order={1} label="Заказы" color={chartColors.teal} value={analytics ? `${formatInt(analytics.ordersTotal)} шт` : "—"} delta={<DayDelta change={ordersDelta} />} onClick={() => onNavigate("orders")} />
+          <Kpi order={2} label="Средний чек" color={chartColors.amber} value={analytics?.avgOrderValue != null ? formatRub(analytics.avgOrderValue) : "—"} delta={<DayDelta change={checkDelta} good="neutral" />} onClick={() => onNavigate("analytics")} />
           <Kpi order={3} label="Выкуп" color={chartColors.violet} value={buyoutStat ? `${buyoutStat.percent}%` : "—"} sub={buyoutStat ? `${buyoutStat.buyouts} из ${buyoutStat.completed}` : "нужна воронка"} onClick={() => onNavigate("analytics")} />
           <Kpi order={4} label="На счёте" color={chartColors.green} value={financeKnown ? formatRub(snapshot!.finance!.balance!) : "—"} sub={financeKnown ? undefined : "нет в выгрузке"} last onClick={() => onNavigate("analytics")} />
         </div>
@@ -466,6 +466,19 @@ function Big({ label, value, accent }: { label: string; value: string; accent?: 
         {label}
       </p>
     </div>
+  );
+}
+
+/** Значок рядом с суммой за неделю сравнивает вчера с позавчера: подписываем, чтобы его не читали как изменение недели. */
+function DayDelta({ change, good, light }: { change: number | null; good?: "neutral"; light?: boolean }) {
+  if (change == null) return null;
+  return (
+    <span className="inline-flex items-center gap-1.5">
+      <DeltaChip change={change} good={good} />
+      <span className="whitespace-nowrap text-[11.5px]" style={{ color: light ? "rgba(255,255,255,0.75)" : hub.textSubtle }}>
+        за вчера
+      </span>
+    </span>
   );
 }
 
