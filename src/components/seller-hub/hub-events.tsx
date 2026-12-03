@@ -226,6 +226,9 @@ const GROUP_ICON: Record<SellerEventGroup, LucideIcon> = {
   other: Activity,
 };
 
+/** «5шт» в названии товара это комплект, а не цифра события. */
+const withoutName = (text: string, name: string | null | undefined) => (name ? text.split(name).join(" ") : text);
+
 /** Главная цифра события («1 083 ₽», «40 шт.», «+32%»): показываем справа жирно, чтобы строка читалась без открытия. */
 function keyFigure(text: string): string | null {
   const m = text.match(/[+\-−]?\d[\d\u00a0 ]*(?:[.,]\d+)?\s?(?:₽|%|шт\.?)/u);
@@ -1161,7 +1164,7 @@ export function HubEvents({
                     const summary = item.type === "single" && first.productTitle && firstLine && firstLine.length > 3 ? firstLine : "";
                     const isNewsRow = first.kind === "news_item" || first.kind === "news_general";
                     const countInTitle = first.kind === "promo_left" || first.kind === "promo_entered" ? first.title.match(/:\s*(\d+)\s*$/)?.[1] : undefined;
-                    const figure = item.type === "burst" ? `${item.events.length} шт.` : countInTitle ? `${countInTitle} шт.` : isNewsRow || first.kind === "promo_deadline" ? null : keyFigure(firstLine) ?? keyFigure(first.title);
+                    const figure = item.type === "burst" ? `${item.events.length} шт.` : countInTitle ? `${countInTitle} шт.` : isNewsRow || first.kind === "promo_deadline" || first.kind === "card_blocked" ? null : keyFigure(withoutName(firstLine, first.productTitle)) ?? keyFigure(withoutName(first.title, first.productTitle));
                     const photo = item.type === "single" && first.productTitle ? (first.itemId ? (itemById.get(first.itemId)?.imageUrl ?? undefined) : undefined) : null;
                     const GroupGlyph = GROUP_ICON[first.group];
                     return (

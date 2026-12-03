@@ -29,7 +29,8 @@ const SCOPE_KEY_BY_LABEL: Record<string, SellerHubScope> = {
 };
 
 const LEVEL_COLOR = { ok: "#14874E", soon: "#B7791F", urgent: "#D33A3C", expired: "#D33A3C" } as const;
-const fmtDay = (iso: string) => new Date(iso).toLocaleDateString("ru-RU", { day: "numeric", month: "long", year: "numeric" });
+// Без «г.» на конце: дата стоит в конце фраз, иначе получается «2027 г..».
+const fmtDay = (iso: string) => new Date(iso).toLocaleDateString("ru-RU", { day: "numeric", month: "long", year: "numeric" }).replace(/\s*г\.$/, "");
 
 /** Раздел «Подключения»: срок токена, крупное поле токена с инструкцией рядом, ход загрузки каталога, доступы и отключение. */
 export function HubAccountConnect({ connection, wbTokenDraft, onWbTokenDraftChange, onPatch, onVerify, onDisconnect, verifying, syncing, error, notice, phase, onOpenCatalog }: AccountProps) {

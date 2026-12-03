@@ -34,12 +34,19 @@ export async function buildChatInput(db: SupabaseClient, userId: string): Promis
     .filter((t) => t.status === "active" || t.status === "in_progress")
     .map((t) => ({ id: t.id, nmId: t.nmId, title: t.title, severity: t.severity, category: t.category }));
   const stock = buildStockAnalytics(built.snapshot.stocksReport, built.snapshot.items);
+  // Дни запаса по товару берём те же, что в «Остатках» и в карточке товара: отчёт WB по остаткам считает их иначе, и агент называл два разных срока.
+  const ownDays = new Map(products.map((p) => [p.nmId, p.ai?.facts?.turnover_days]));
+  const daysLeft = (r: { nmId?: string; saleRateDays: number | null }) => {
+    const own = r.nmId ? ownDays.get(r.nmId) : undefined;
+    const v = typeof own === "number" && Number.isFinite(own) ? own : r.saleRateDays;
+    return v != null ? Math.round(v) : null;
+  };
   const stockReport = stock
     ? {
         out_or_low_count: stock.rows.filter((r) => r.status === "out" || r.status === "low").length,
         overstock_count: stock.rows.filter((r) => r.status === "over").length,
-        fewest_days_left: stock.rows.filter((r) => r.saleRateDays != null && !r.noSales).sort((a, b) => a.saleRateDays! - b.saleRateDays!).slice(0, 6).map((r) => ({ title: r.title.slice(0, 50), days_left: Math.round(r.saleRateDays!), stock: r.stock, status: r.status })),
-        most_overstocked: stock.rows.filter((r) => r.status === "over").sort((a, b) => (b.saleRateDays ?? 1e9) - (a.saleRateDays ?? 1e9)).slice(0, 6).map((r) => ({ title: r.title.slice(0, 50), days_left: r.saleRateDays != null ? Math.round(r.saleRateDays) : null, stock: r.stock, no_sales: r.noSales })),
+        fewest_days_left: stock.rows.filter((r) => !r.noSales && daysLeft(r) != null).sort((a, b) => daysLeft(a)! - daysLeft(b)!).slice(0, 6).map((r) => ({ title: r.title.slice(0, 50), days_left: daysLeft(r), stock: r.stock })),
+        most_overstocked: stock.rows.filter((r) => r.status === "over").sort((a, b) => (b.saleRateDays ?? 1e9) - (a.saleRateDays ?? 1e9)).slice(0, 6).map((r) => ({ title: r.title.slice(0, 50), days_left: daysLeft(r), stock: r.stock, no_sales: r.noSales })),
       }
     : undefined;
   const snap = built.snapshot;
@@ -104,6 +111,8 @@ export async function buildChatInput(db: SupabaseClient, userId: string): Promis
     unanswered_questions: snap.comms?.unansweredQuestions ?? null,
     promotions: (snap.promotions ?? []).slice(0, 8).map((p) => ({ name: p.name.slice(0, 60), starts: p.startAt ?? null, ends: p.endAt ?? null, products_in: p.participatingSkuCount ?? null })),
     supplies: snap.supplies ? { open: snap.supplies.openCount, closed: snap.supplies.closedCount } : null,
+    // Список блокировок из отчёта WB «Скрытые товары»: null — отчёт ещё не получен, пустой список — заблокированных нет.
+    cards_blocked_by_wb: snap.blockedCards ? snap.blockedCards.cards.slice(0, 20).map((c) => ({ nmId: c.nmId, title: (c.title || snap.items.find((i) => String(i.externalId) === c.nmId)?.title || c.vendorCode || c.nmId).slice(0, 60), reason: (c.reason ?? "").replace(/s+/g, " ").slice(0, 300) })) : null,
     fbs_orders: snap.orders ? { new: snap.orders.newCount, in_assembly: snap.orders.inAssembly, in_delivery: snap.orders.inDelivery, canceled: snap.orders.canceled } : null,
   };
   return {
