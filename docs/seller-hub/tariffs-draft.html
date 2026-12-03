@@ -1,178 +1,213 @@
 <title>Тарифы KARTO</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Source+Serif+4:wght@600;700&display=swap">
 <style>
-/* Одна колонка: вывод, что есть сейчас, дыры, новая сетка, деньги, калькулятор, решения */
+/* Одна колонка: решение, тарифы, рынок, удобство, мастерская, расходы, экономика, калькулятор, привлечение, риски, решения */
 :root{--bg:#fbfcf9;--ink:#0a160c;--muted:#566257;--line:#dfe5dc;--soft:#f1f4ee;--lime:#b9ff4b;--lime-wash:#effbdc;--bad:#a8381f;--bad-wash:#fbeae5;--warn:#8a5b00;--warn-wash:#fdf2d8;--ok:#146b3d;
 --head:"Source Serif 4",Georgia,serif;--body:Inter,system-ui,sans-serif}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0d140f;--ink:#eef3ea;--muted:#a6b2a6;--line:#29342b;--soft:#162019;--lime:#a9ea3c;--lime-wash:#1d2d12;--bad:#ff9a84;--bad-wash:#331a14;--warn:#f1c566;--warn-wash:#2f2610;--ok:#7bd8a2;color-scheme:dark}}
 :root[data-theme="dark"]{--bg:#0d140f;--ink:#eef3ea;--muted:#a6b2a6;--line:#29342b;--soft:#162019;--lime:#a9ea3c;--lime-wash:#1d2d12;--bad:#ff9a84;--bad-wash:#331a14;--warn:#f1c566;--warn-wash:#2f2610;--ok:#7bd8a2;color-scheme:dark}
 body{background:var(--bg);color:var(--ink);font-family:var(--body);font-size:15px;line-height:1.55}
-main{max-width:920px;margin:0 auto;padding-block:40px 72px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+main{max-width:960px;margin:0 auto;padding-block:40px 72px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
 h1{font-family:var(--head);font-size:clamp(30px,5vw,44px);line-height:1.1;margin:0 0 14px;text-wrap:balance}
-h2{font-family:var(--head);font-size:26px;line-height:1.2;margin:52px 0 12px;text-wrap:balance}
-h3{font-size:16px;margin:0 0 6px}
+h2{font-family:var(--head);font-size:26px;line-height:1.2;margin:54px 0 12px;text-wrap:balance}
+h3{font-size:16px;margin:26px 0 8px}
 p{margin:0 0 12px;max-width:68ch}
-.muted{color:var(--muted)}
-.small{font-size:13px}
+a{color:inherit;text-underline-offset:3px}
+.muted{color:var(--muted)}.small{font-size:13px}
 .verdict{background:var(--lime-wash);border-radius:18px;padding:20px 22px;margin-top:22px}
 .verdict p:last-child{margin:0}
-.nums{display:flex;flex-wrap:wrap;gap:28px;margin:22px 0 6px}
-.nums div{min-width:130px}
-.nums b{display:block;font-family:var(--head);font-size:30px;font-variant-numeric:tabular-nums}
+.plans{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:20px}
+.plan{border:1px solid var(--line);border-radius:18px;padding:16px;display:flex;flex-direction:column;gap:8px;min-width:0}
+.plan.main{border:2px solid var(--ink)}
+.plan h3{margin:0}
+.price{font-family:var(--head);font-size:28px;line-height:1.1;font-variant-numeric:tabular-nums}
+.plan ul{margin:0;padding-left:17px;display:flex;flex-direction:column;gap:5px;font-size:13.5px}
 .scroll{overflow-x:auto;border-top:1px solid var(--line)}
-table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;min-width:560px}
-th,td{text-align:left;vertical-align:top;padding:10px 14px 10px 0;border-bottom:1px solid var(--line)}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;min-width:600px;font-size:14px}
+th,td{text-align:left;vertical-align:top;padding:9px 14px 9px 0;border-bottom:1px solid var(--line)}
 th{font-size:12.5px;color:var(--muted);font-weight:600}
 .tag{display:inline-block;border-radius:999px;padding:1px 10px;font-size:12.5px;font-weight:600;white-space:nowrap}
 .bad{background:var(--bad-wash);color:var(--bad)}.warn{background:var(--warn-wash);color:var(--warn)}.ok{background:var(--lime-wash);color:var(--ok)}
-.holes{list-style:none;padding:0;margin:0;border-top:1px solid var(--line)}
-.holes li{padding:14px 0;border-bottom:1px solid var(--line);display:grid;grid-template-columns:110px minmax(0,1fr);gap:6px 16px}
-.holes p{margin:0}
-.plans{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:16px}
-.plan{border:1px solid var(--line);border-radius:18px;padding:18px;display:flex;flex-direction:column;gap:10px}
-.plan.main{border:2px solid var(--ink)}
-.price{font-family:var(--head);font-size:30px;line-height:1.1;font-variant-numeric:tabular-nums}
-.plan ul{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px;font-size:14px}
-.calc{background:var(--soft);border-radius:18px;padding:20px;display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px}
+.rows{list-style:none;padding:0;margin:0;border-top:1px solid var(--line)}
+.rows li{padding:13px 0;border-bottom:1px solid var(--line);display:grid;grid-template-columns:200px minmax(0,1fr);gap:4px 18px}
+.rows p{margin:0}
+.calc{background:var(--soft);border-radius:18px;padding:20px;display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:16px}
 label{font-size:13px;color:var(--muted);display:block}
-input{width:100%;box-sizing:border-box;margin-top:4px;padding:9px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:600 16px var(--body)}
-input:focus-visible{outline:2px solid var(--lime);outline-offset:1px}
+input,select{width:100%;box-sizing:border-box;margin-top:4px;padding:9px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:600 15px var(--body)}
+input:focus-visible,select:focus-visible{outline:2px solid var(--lime);outline-offset:1px}
 .out{display:flex;flex-wrap:wrap;gap:30px;margin-top:18px}
 .out b{display:block;font-family:var(--head);font-size:28px;font-variant-numeric:tabular-nums}
-ol{padding-left:20px;max-width:68ch}ol li{margin-bottom:10px}
-@media (max-width:720px){.plans{grid-template-columns:1fr}.holes li{grid-template-columns:1fr}}
+ol,ul.plain{padding-left:20px;max-width:70ch}ol li,ul.plain li{margin-bottom:9px}
+@media (max-width:860px){.plans{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:560px){.plans{grid-template-columns:1fr}.rows li{grid-template-columns:1fr}}
 </style>
 <main>
-<h1>Тарифы KARTO: как продавать и не терять деньги</h1>
-<p class="muted">Черновик для обсуждения, пункты 3.1 и 3.2 плана запуска. 3 декабря 2026. Ничего в ценах на сайте не менялось.</p>
+<h1>Тарифы KARTO: удобно селлеру и выгодно нам</h1>
+<p class="muted">Вторая версия для обсуждения, 3 декабря 2026. Цены на сайте не менялись. Курс принят 95 ₽ за доллар.</p>
 
 <div class="verdict">
-<p><b>Мой совет.</b> Продавать одну понятную подписку «Агент» в двух размерах, с бесплатным входом. Автоответы и кредиты мастерской положить внутрь подписки, а сверх нормы продавать докупками. Отдельные пакеты «Потока» пересчитать: самый крупный сейчас отдаёт кредиты за полцены.</p>
-<p>Главная проблема сегодня шире цены: люди регистрируются, а платить почти перестали.</p>
+<p><b>Решение.</b> Открытые цены на сайте, подписка по числу товаров с щедрой нормой внутри, одна «валюта» для всей мастерской и проба 14 дней без карты. Никаких «запросите расчёт».</p>
+<p>Основной клиент: средний селлер, у которого уже началась рутина, а нанимать человека рано. Медиана зарплаты менеджера маркетплейсов в Москве на hh.ru 74 950 ₽ в месяц. Наш самый дорогой тариф меньше 7% от этой суммы.</p>
 </div>
 
-<div class="nums">
-<div><b>1 283</b><span class="muted small">регистрации всего</span></div>
-<div><b>77</b><span class="muted small">новых за 30 дней</span></div>
-<div><b>70</b><span class="muted small">человек платили хоть раз, из них 12 повторно</span></div>
-<div><b>35 099 ₽</b><span class="muted small">оплат с марта по ноябрь</span></div>
-<div><b>1</b><span class="muted small">плативший за последние 90 дней</span></div>
+<div class="plans">
+<div class="plan"><h3>Старт</h3><div class="price">0 ₽</div><p class="muted small">Увидеть свой магазин.</p>
+<ul><li>цифры, прибыль по товарам, события, задачи</li><li>цена и карточка своей рукой</li><li>2 плана в месяц</li><li>15 сообщений агенту в месяц</li><li>30 ответов на отзывы при подключении</li><li>300 кредитов в подарок один раз</li></ul></div>
+<div class="plan main"><h3>Агент</h3><div class="price">1 490 ₽</div><p class="muted small">до 100 товаров, 1 270 ₽ при оплате за год</p>
+<ul><li>все планы, агент делает шаги сам или по вашему «да»</li><li>поручения и уведомления</li><li>300 сообщений агенту</li><li>500 ответов на отзывы</li><li>1 500 кредитов (15 фото 4K)</li></ul></div>
+<div class="plan"><h3>Агент Плюс</h3><div class="price">2 990 ₽</div><p class="muted small">до 300 товаров, 2 540 ₽ при оплате за год</p>
+<ul><li>всё из «Агента»</li><li>600 сообщений агенту</li><li>1 500 ответов на отзывы</li><li>3 000 кредитов (30 фото 4K или 3 «Потока»)</li></ul></div>
+<div class="plan"><h3>Агент Про</h3><div class="price">4 990 ₽</div><p class="muted small">до 1 000 товаров, 4 240 ₽ при оплате за год</p>
+<ul><li>всё из «Плюса»</li><li>1 000 сообщений агенту</li><li>3 000 ответов на отзывы</li><li>5 000 кредитов</li><li>поддержка в первую очередь</li></ul></div>
 </div>
-<p class="muted small">Из вашей базы на 3 декабря (сводка оплат, без личных данных). Половина покупателей потратили не больше 299 ₽.</p>
+<p class="small muted" style="margin-top:10px">Больше 1 000 товаров: плюс 1 000 ₽ за каждую следующую тысячу, тоже по открытой цене.</p>
 
-<h2>Что продаётся сейчас и сколько стоит нам</h2>
+<h2>Что на рынке</h2>
+<p>Проверено 3 декабря по страницам самих сервисов, если не сказано иное.</p>
 <div class="scroll"><table>
-<tr><th>Что</th><th>Цена для клиента</th><th>Наш расход</th><th>Остаётся до комиссий</th></tr>
-<tr><td>Фото 4K в «Креативе»</td><td>≈ 30 ₽ (100 кредитов)</td><td>7–10 ₽</td><td><span class="tag ok">65–75%</span></td></tr>
-<tr><td>Фото 4K внутри крупного пакета «Потока» (15 за 2 990 ₽)</td><td>≈ 14,5 ₽</td><td>7–10 ₽</td><td><span class="tag warn">30–50%</span></td></tr>
-<tr><td>Видео по описанию 8 с внутри того же пакета</td><td>≈ 10 ₽ (70 кредитов)</td><td>≈ 16 ₽</td><td><span class="tag bad">убыток</span></td></tr>
-<tr><td>Ответ на отзыв (пакеты 249–14 400 ₽)</td><td>1,2–5 ₽</td><td>около 0,1 ₽</td><td><span class="tag ok">выше 90%</span></td></tr>
-<tr><td>SEO-описание</td><td>бесплатно, без ограничения</td><td>≈ 4 ₽</td><td><span class="tag bad">только расход</span></td></tr>
-<tr><td>Сообщение агенту</td><td>цены нет</td><td>около 0,5 ₽</td><td class="muted">оценка по расходу ноября</td></tr>
-<tr><td>План по товару</td><td>цены нет</td><td>около 1,2 ₽</td><td class="muted">два прохода моделей</td></tr>
+<tr><th>Сервис</th><th>Что это</th><th>Цена в месяц или за пакет</th><th>Вывод для нас</th></tr>
+<tr><td><a href="https://jvo.ru/pricing">JVO</a></td><td>ИИ-агенты, самый близкий к нам</td><td>цен нет: «запросить демо», «рассчитать стоимость». По <a href="https://uniseller.io/blog/jvo-otmenyaet-podpisku-pay-as-you-go">пересказу</a>, с ноября 2025 оплата за действия</td><td>наше отличие: цена видна сразу</td></tr>
+<tr><td><a href="https://mpstats.io/tariffs">MPSTATS</a></td><td>аналитика рынка</td><td>12 990 · 29 990 · 69 990 ₽; за 3, 6 и 12 месяцев скидка 10, 15 и 20%</td><td>другая задача, но показывает, сколько селлеры видят в счёте</td></tr>
+<tr><td><a href="https://uniseller.io/tariffs">Uniseller CRM</a></td><td>учёт, цены, остатки</td><td>1 490 ₽ (100 товаров), 4 990 (250), 7 490 (1 000), 15 990 (5 000); год −15%; проба 14 дней без карты</td><td>деление по товарам привычно; мы дешевле на 1 000 товаров</td></tr>
+<tr><td><a href="https://otveto.ru/prices/">Ответо</a></td><td>только ответы на отзывы</td><td>100 за 549 ₽, 500 за 2 190 ₽, 5 000 за 11 990 ₽; 250 бесплатно; не сгорают</td><td>здесь одни 500 ответов дороже всего нашего «Агента»</td></tr>
+<tr><td><a href="https://aawb.ru/lending">AutoAnswersWB</a></td><td>только ответы</td><td>100 за 350 ₽, 500 за 1 250 ₽, 5 000 за 5 000 ₽; неделя бесплатно</td><td>нижняя граница рынка</td></tr>
+<tr><td><a href="https://wondercard.ru/">WonderCard</a></td><td>конструктор карточек</td><td>1 490 ₽</td><td>у нас генерация входит в тариф</td></tr>
+<tr><td><a href="https://selsup.ru/blog/wildberries-povyshaet-tseny-na-podpisku-dzhem-sellerov-zhdet-podorozhanie-na-4-7-tysyach-rublej/">«Джем» от WB</a></td><td>аналитика самой площадки</td><td>«Стандарт» 22 990 ₽ за 30 дней (по статье SelSup, не из кабинета)</td><td>мы не замена, но намного доступнее</td></tr>
+<tr><td><a href="https://career.hh.ru/profession/29">Менеджер</a></td><td>человек</td><td>медиана 74 950 ₽, без налогов работодателя</td><td>главный якорь для сравнения</td></tr>
 </table></div>
-<p class="muted small">Курс принят 80 ₽ за доллар. Цены моделей фото и видео записаны 26 ноября, их нужно перепроверить перед запуском. Кредиты «Потока» сгорают, если их не потратить, поэтому на деле убыток реже, чем в худшем случае.</p>
+<p class="small muted">Открытых цен Marpla, MarketGuru, XWAY и большинства репрайсеров я на их сайтах не получил, поэтому в таблицу не включил. Опроса о том, сколько селлеры тратят на сервисы, не нашёл. Перед окончательными цифрами стоит спросить 10–20 ваших бывших покупателей.</p>
 
-<h2>Дыры, которые надо закрыть до продаж</h2>
-<ul class="holes">
-<li><span><span class="tag bad">деньги</span></span><p><b>Пакет «15 потоков» вдвое дешевле кредитов.</b> 2 990 ₽ дают 20 625 кредитов в «Потоке» и 10 000 в «Креативе». На видео такой пакет уходит в минус.</p></li>
-<li><span><span class="tag bad">деньги</span></span><p><b>Бесплатные описания без предела.</b> Один человек или скрипт может сжечь любую сумму. Предлагаю 10 в день бесплатно, в подписке без счётчика, но с высоким предохранителем.</p></li>
-<li><span><span class="tag warn">учёт</span></span><p><b>Мы не знаем себестоимость клиента.</b> В учёт попадают только чат и планы. Оценка фото и текста карточек, разборы рекламы, подсказки, описания и автоответы не записываются.</p></li>
-<li><span><span class="tag warn">защита</span></span><p><b>Один потолок на всех, 3 доллара в месяц.</b> Платящему он мал, за ноябрь ваш кабинет его уже превысил. Нужен свой предел на каждый тариф. Часть суточных счётчиков обнуляется при перезапуске сервера.</p></li>
-<li><span><span class="tag warn">качество</span></span><p><b>Основной модели оценки фото в каталоге поставщика я сегодня не нашёл.</b> Вероятно, работает запасная, и оценки карточек могли измениться. Это надо проверить отдельно, до рекламы.</p></li>
-<li><span><span class="tag warn">выбор</span></span><p><b>Четыре разные системы оплаты:</b> потоки, кредиты, пакеты ответов и пока ничего за «Агента». Новый человек не понимает, что ему купить.</p></li>
-<li><span><span class="tag warn">абуз</span></span><p><b>Подарки новому аккаунту</b> (300 кредитов, пробный поток, 30 ответов) можно собирать повторными регистрациями. Пробный период агента надо привязать к кабинету Wildberries: один кабинет, одна проба.</p></li>
+<h2>Чтобы человек не чувствовал себя зажатым</h2>
+<ul class="rows">
+<li><b>Нормы с запасом</b><p>300 сообщений в месяц это 10 в день. 500 ответов хватает магазину примерно с 500 отзывами в месяц.</p></li>
+<li><b>Видно остаток</b><p>Простыми единицами: сообщения, ответы, кредиты. Предупреждение на 80%, без сюрпризов.</p></li>
+<li><b>Лимит не ломает работу</b><p>Цифры, задачи, принятые планы, поручения и остановка убыточной рекламы работают всегда. Встаёт только то, что закончилось.</p></li>
+<li><b>Не пропадает</b><p>Кредиты из подписки переходят на следующий месяц. Купленные отдельно не сгорают. Нынешние остатки сохраняются.</p></li>
+<li><b>Легко уйти и вернуться</b><p>Отмена в один клик, напоминание за 3 дня до списания, переход на «Старт» без потери данных.</p></li>
+<li><b>Смена тарифа</b><p>Вверх сразу с зачётом остатка месяца, вниз со следующего периода. Если товаров стало больше, предупреждаем и даём 14 дней.</p></li>
 </ul>
 
-<h2>Новая сетка</h2>
-<p>Размер тарифа зависит от числа товаров: продавец знает это число сразу. Год со скидкой около 20%.</p>
-<div class="plans">
-<div class="plan"><h3>Старт</h3><div class="price">0 ₽</div><p class="muted small">Чтобы подключить кабинет и увидеть пользу.</p>
-<ul><li>цифры, события, задачи, прибыль по товарам</li><li>изменения цены и карточки своей рукой</li><li>3 плана на выбор в месяц</li><li>20 сообщений агенту</li><li>30 ответов на отзывы</li></ul></div>
-<div class="plan main"><h3>Агент</h3><div class="price">1 490 ₽ <span class="small muted">в месяц</span></div><p class="muted small">1 190 ₽ при оплате за год. До 100 товаров.</p>
-<ul><li>все планы, агент выполняет шаги сам или по вашему «да»</li><li>поручения и уведомления</li><li>200 сообщений агенту</li><li>300 ответов на отзывы</li><li>1 000 кредитов мастерской (10 фото 4K)</li></ul></div>
-<div class="plan"><h3>Агент Про</h3><div class="price">3 990 ₽ <span class="small muted">в месяц</span></div><p class="muted small">3 190 ₽ при оплате за год. До 1 000 товаров.</p>
-<ul><li>всё из «Агента»</li><li>800 сообщений агенту</li><li>1 500 ответов на отзывы</li><li>4 000 кредитов мастерской</li><li>ответ поддержки в первую очередь</li></ul></div>
-</div>
-<p style="margin-top:16px"><b>Докупки:</b> кредиты и пакеты ответов по нынешним ценам, 100 сообщений агенту за 249 ₽. Мастерской можно пользоваться и без подписки, только на кредитах.</p>
-<p><b>«Поток»:</b> первый за 299 ₽ с 1 250 кредитами оставить как вход. Пакет на 5 за 1 190 ₽ и пакет на 15 за 3 490 ₽ (сейчас 2 990 ₽) давать по 1 000 кредитов на поток: это 8 фото 4K и 2 коротких видео. Видео по описанию длиной 6–10 с поднять с 55–85 до 80–125 кредитов. Тогда даже самый крупный пакет оставляет на фото около 60%, а на длинном видео около 30%.</p>
-
-<h2>Что происходит, когда лимит кончился</h2>
+<h2>Мастерская: одна валюта вместо трёх</h2>
+<p>«Поток», «Креатив», видео и описания оплачиваются кредитами. Пакеты кредитов остаются по нынешним ценам: 249 ₽ за 800, 590 за 2 000, 1 490 за 5 000, 2 990 за 10 000. Ими можно пользоваться и без подписки.</p>
 <div class="scroll"><table>
-<tr><th>Закончилось</th><th>Что видит человек</th><th>Что продолжает работать</th></tr>
-<tr><td>Сообщения агенту</td><td>предложение докупить или дождаться нового месяца</td><td>цифры, задачи, принятые планы, поручения</td></tr>
-<tr><td>Ответы на отзывы</td><td>отзывы копятся с черновиками на паузе, кнопка пакета</td><td>всё остальное</td></tr>
-<tr><td>Кредиты</td><td>кнопка пакета прямо в мастерской</td><td>весь агент</td></tr>
-<tr><td>Подписка</td><td>переход на «Старт», данные сохраняются</td><td>защита расхода рекламы по уже принятым планам ещё 7 дней</td></tr>
+<tr><th>Действие</th><th>Кредиты</th><th>Для клиента</th><th>Наш расход сегодня</th><th>Остаётся до комиссий</th></tr>
+<tr><td>Фото 4K</td><td>100</td><td>≈ 30 ₽</td><td>8–11 ₽</td><td><span class="tag ok">63–73%</span></td></tr>
+<tr><td>Фото 2K</td><td>75</td><td>≈ 22 ₽</td><td>5–8 ₽</td><td><span class="tag ok">65–77%</span></td></tr>
+<tr><td>Видео 720p, 8 с</td><td>100</td><td>≈ 30 ₽</td><td>19 ₽</td><td><span class="tag ok">37%</span></td></tr>
+<tr><td>Видео 1080p, 8 с</td><td>215</td><td>≈ 64 ₽</td><td>38 ₽</td><td><span class="tag ok">41%</span></td></tr>
+<tr><td>Видео «Про» 1080p, 5 с</td><td>200</td><td>≈ 60 ₽</td><td>33 ₽</td><td><span class="tag ok">45%</span></td></tr>
+<tr><td>«Оживить», 5 с</td><td>110</td><td>≈ 33 ₽</td><td>19 ₽</td><td><span class="tag ok">42%</span></td></tr>
+<tr><td>Видео по описанию в «Потоке», 8 с: сейчас</td><td>70</td><td>≈ 21 ₽</td><td>19 ₽</td><td><span class="tag bad">10%</span></td></tr>
+<tr><td>То же, предлагаю</td><td>100</td><td>≈ 30 ₽</td><td>19 ₽</td><td><span class="tag ok">37%</span></td></tr>
+<tr><td>SEO-описание: сейчас бесплатно без предела</td><td>0</td><td>0 ₽</td><td>≈ 5 ₽</td><td><span class="tag bad">расход</span></td></tr>
+<tr><td>То же, предлагаю: 5 в месяц бесплатно, дальше</td><td>20</td><td>≈ 6 ₽</td><td>≈ 5 ₽</td><td><span class="tag warn">около нуля</span></td></tr>
 </table></div>
-<p class="muted small">Неиспользованные кредиты подписки переносятся на один месяц. Купленные отдельно не сгорают.</p>
+<p style="margin-top:14px"><b>«Поток» как отдельный пакет убираем.</b> Один «Поток» это около 1 000 кредитов, то есть те же 300 ₽. Сейчас 15 «Потоков» за 2 990 ₽ дают 20 625 кредитов: если потратить их на самое дорогое видео, расход превышает 3 900 ₽. Первый «Поток» за 299 ₽ можно оставить как входное предложение один раз.</p>
+<p><b>Видео по описанию в «Потоке»</b> длиной 3–10 с: 40, 50, 65, 75, 90, 100, 115 и 125 кредитов вместо 35–85.</p>
 
-<h2>Остаётся ли заработок</h2>
+<h2>Все наши расходы</h2>
+<h3>Постоянные, в месяц на всех</h3>
 <div class="scroll"><table>
-<tr><th>Тариф, оплата помесячно</th><th>Расход, если выбрать всё</th><th>Остаётся</th><th>Расход при обычном использовании</th><th>Остаётся</th></tr>
-<tr><td>Агент, 1 490 ₽</td><td>≈ 600 ₽</td><td><span class="tag ok">60%</span></td><td>≈ 330 ₽</td><td><span class="tag ok">78%</span></td></tr>
-<tr><td>Агент Про, 3 990 ₽</td><td>≈ 2 250 ₽</td><td><span class="tag warn">44%</span></td><td>≈ 1 130 ₽</td><td><span class="tag ok">72%</span></td></tr>
-<tr><td>Старт, 0 ₽</td><td>≈ 60 ₽</td><td class="muted">цена привлечения</td><td>≈ 20 ₽</td><td class="muted">цена привлечения</td></tr>
+<tr><th>Статья</th><th>₽ в месяц</th><th>Откуда цифра</th></tr>
+<tr><td>Сервер</td><td>810</td><td>ваши данные</td></tr>
+<tr><td>Claude, мой «оклад», 20 $</td><td>1 900</td><td>ваши данные</td></tr>
+<tr><td>База данных Supabase, тариф Pro, от 25 $</td><td>2 375</td><td>тариф проверил в вашем проекте, <a href="https://supabase.com/pricing">цену</a> на сайте</td></tr>
+<tr><td><b>Итого известных</b></td><td><b>5 085</b></td><td></td></tr>
 </table></div>
-<p class="muted small">В расход входят модели, доля сервера (50 ₽ и 150 ₽ на клиента), комиссия приёма оплаты 3,5% и налог 6%. Последние три цифры я принял сам, их нужно заменить на ваши. «Обычное использование» принято за треть лимитов. При оплате за год заработок ниже: у «Про» при полном расходе около 30%.</p>
+<p class="small muted">База в списке расходов отсутствовала, а она платная. В настройках ещё есть прокси для обращения к моделям, почта для писем и домен: если за них платите, добавьте. Один сервер за 810 ₽ вряд ли потянет сотни кабинетов, поэтому в расчётах ниже после 30 клиентов добавлено по 2 500 ₽ на каждую сотню. Это моё допущение.</p>
+<h3>Переменные, на каждое действие</h3>
+<div class="scroll"><table>
+<tr><th>Действие</th><th>Расход</th><th>Насколько точно</th></tr>
+<tr><td>Сообщение агенту</td><td>≈ 1 ₽</td><td>по учтённым расходам вашего кабинета; поиск в интернете дороже</td></tr>
+<tr><td>Составить план по товару</td><td>≈ 1,4 ₽</td><td>по расходам ноября</td></tr>
+<tr><td>Ответ на отзыв</td><td>≈ 0,2 ₽</td><td>оценка по цене модели</td></tr>
+<tr><td>Оценка карточки по фото и тексту</td><td>≈ 0,5 ₽</td><td>оценка; расход пока не записывается</td></tr>
+<tr><td>Фото и видео</td><td>5–66 ₽</td><td>цены поставщика, запрошены сегодня</td></tr>
+<tr><td>Приём оплаты</td><td>4,64%</td><td><a href="https://yookassa.ru/fees/">ЮKassa</a>: 2,8% + 1% за чек и НДС на комиссию; ваш договор может отличаться</td></tr>
+<tr><td>Налог</td><td>6%</td><td>моё допущение, нужен ваш режим</td></tr>
+</table></div>
 
-<h2>Сколько клиентов нужно, чтобы выйти в ноль</h2>
+<h2>Зарабатываем ли мы</h2>
+<div class="scroll"><table>
+<tr><th>Тариф</th><th>Расход, если выбрано всё</th><th>Остаётся</th><th>Расход при обычном использовании</th><th>Остаётся</th><th>При оплате за год, обычно</th></tr>
+<tr><td>Агент 1 490 ₽</td><td>1 017 ₽</td><td><span class="tag ok">32%</span></td><td>461 ₽</td><td><span class="tag ok">69%</span></td><td>≈ 66%</td></tr>
+<tr><td>Плюс 2 990 ₽</td><td>2 228 ₽</td><td><span class="tag warn">25%</span></td><td>998 ₽</td><td><span class="tag ok">67%</span></td><td>≈ 63%</td></tr>
+<tr><td>Про 4 990 ₽</td><td>4 151 ₽</td><td><span class="tag warn">17%</span></td><td>1 865 ₽</td><td><span class="tag ok">63%</span></td><td>≈ 58%</td></tr>
+</table></div>
+<p class="small muted">«Выбрано всё» значит: израсходованы все сообщения, планы, ответы и все кредиты на самое дорогое видео. «Обычно» принято за треть норм. Это предположение, его нужно сверить после первых 20 клиентов. Даже в худшем случае тариф не уходит в минус; при годовой оплате «Про» в худшем случае выходит около нуля.</p>
+
+<h3>Что остаётся в месяц после всех расходов</h3>
+<div class="scroll"><table>
+<tr><th>Платящих клиентов</th><th>Выручка</th><th>Обычное использование</th><th>Все выбрали всё</th></tr>
+<tr><td>20</td><td>45 800 ₽</td><td>≈ 24 000 ₽</td><td>≈ 5 600 ₽</td></tr>
+<tr><td>50</td><td>114 500 ₽</td><td>≈ 66 000 ₽</td><td>≈ 19 000 ₽</td></tr>
+<tr><td>100</td><td>229 000 ₽</td><td>≈ 139 000 ₽</td><td>≈ 46 000 ₽</td></tr>
+<tr><td>300</td><td>687 000 ₽</td><td>≈ 428 000 ₽</td><td>≈ 148 000 ₽</td></tr>
+</table></div>
+<p class="small muted">Доли клиентов приняты так: 60% «Агент», 30% «Плюс», 10% «Про», и по три бесплатных на одного платящего (по 20 ₽ расхода). Выплаты блогерам и реклама не учтены. Известные постоянные расходы покрывают уже 5 клиентов на «Агенте».</p>
+
+<h3>Проверьте на своих числах</h3>
 <div class="calc">
-<label for="fixed">Постоянные расходы в месяц, ₽ (сервер, база, домен, связь)<input id="fixed" type="number" min="0" step="1000" value="15000"></label>
-<label for="a">Клиентов на «Агенте»<input id="a" type="number" min="0" value="30"></label>
-<label for="p">Клиентов на «Про»<input id="p" type="number" min="0" value="5"></label>
-<label for="f">Активных на «Старте»<input id="f" type="number" min="0" value="150"></label>
+<label for="a">Клиентов «Агент»<input id="a" type="number" min="0" value="30"></label>
+<label for="p">Клиентов «Плюс»<input id="p" type="number" min="0" value="15"></label>
+<label for="x">Клиентов «Про»<input id="x" type="number" min="0" value="5"></label>
+<label for="f">Бесплатных активных<input id="f" type="number" min="0" value="150"></label>
+<label for="fixed">Постоянные расходы, ₽<input id="fixed" type="number" min="0" step="500" value="7585"></label>
+<label for="blog">Выплаты блогерам, % от выручки<input id="blog" type="number" min="0" max="90" value="0"></label>
+<label for="use">Использование<select id="use"><option value="typ">обычное</option><option value="max">все выбрали всё</option></select></label>
 </div>
 <div class="out" aria-live="polite">
 <div><span class="muted small">Выручка в месяц</span><b id="rev"></b></div>
-<div><span class="muted small">Остаётся при обычном использовании</span><b id="net"></b></div>
-<div><span class="muted small">Если все выбрали всё</span><b id="worst"></b></div>
-<div><span class="muted small">Нужно клиентов «Агента», чтобы покрыть постоянные расходы</span><b id="be"></b></div>
+<div><span class="muted small">Расходы</span><b id="costs"></b></div>
+<div><span class="muted small">Остаётся</span><b id="net"></b></div>
 </div>
-<p class="muted small">Числа клиентов и постоянные расходы здесь примерные: подставьте свои.</p>
 
-<h2>Как привлекать и не отпугнуть</h2>
+<h2>Как привлечь</h2>
 <ol>
-<li><b>Проба 14 дней тарифа «Агент» без карты,</b> после подключения кабинета, с 40 сообщениями. Она стоит нам не больше 150 ₽ на человека.</li>
-<li><b>Польза в первый час.</b> Сразу после подключения показать, сколько денег заморожено и на каких товарах убыток, и дать один план бесплатно.</li>
-<li><b>Бывшим покупателям</b> (70 человек) сохранить все остатки и дать 30% скидки на три месяца. С них и начинать: они уже платили.</li>
-<li><b>Цена против понятной вещи.</b> «Агент» показывать рядом с тем, что он нашёл в кабинете: например, убыток на продаже по товару.</li>
-<li><b>Никаких списаний врасплох:</b> напоминание за 3 дня, отмена в один клик, переход на «Старт» без потери данных.</li>
+<li><b>Проба «Плюса» на 14 дней без карты</b> после подключения кабинета, с нормой 80 сообщений, 100 ответов и 300 кредитов. Расход не больше 300 ₽ на человека. Один кабинет Wildberries, одна проба.</li>
+<li><b>Польза в первые 10 минут:</b> показать, сколько денег заморожено, где продажа в убыток, и дать один план.</li>
+<li><b>70 бывших покупателей первыми:</b> остатки сохраняются, скидка 30% на три месяца.</li>
+<li><b>Простой выбор на странице цен:</b> «Сколько у вас товаров?» и сразу один рекомендованный тариф.</li>
+<li><b>Сравнение с человеком и набором сервисов,</b> без громких обещаний: что агент делает каждый день и сколько это стоит.</li>
+<li><b>Считать с первого дня:</b> сколько проб, сколько оплат, сколько расхода на клиента. Для ориентира: в <a href="https://chartmogul.com/reports/saas-conversion-report/">исследовании ChartMogul</a> половина сервисов переводит в оплату меньше 8% бесплатных пользователей, самый частый срок пробы 14 дней, а с картой переводят чаще, но регистрируются реже. Я за пробу без карты, потому что нас пока не знают.</li>
 </ol>
-<p class="muted small">Цены конкурентов в этом черновике не сравнивались. Это следующий шаг перед окончательными цифрами.</p>
 
-<h2>Что решить вам</h2>
-<ol>
-<li>Бесплатный тариф «Старт» вместе с пробой или только проба?</li>
-<li>Устраивают ли цены 1 490 и 3 990 ₽ и деление по числу товаров?</li>
-<li>Согласны ли на 1 000 кредитов на поток в пакетах, 3 490 ₽ за 15 потоков и более дорогое длинное видео?</li>
-<li>Ограничиваем бесплатные описания сейчас, вместе с тарифами?</li>
-</ol>
-<p><b>Нужны ваши цифры:</b> сколько в месяц уходит на сервер и базу, комиссия приёма оплаты по договору, ваш налоговый режим и сколько платите блогерам с продажи.</p>
+<h2>Что может сломать это до запуска</h2>
+<ul class="rows">
+<li><span><span class="tag bad">срочно</span></span><p><b>На счёте поставщика фото и видео по ключу проекта $0,0065.</b> С таким остатком генерация новой версии сайта не пройдёт.</p></li>
+<li><span><span class="tag bad">деньги</span></span><p>Крупный пакет «Потока», дешёвое видео по описанию и бесплатные описания без предела. Решения выше.</p></li>
+<li><span><span class="tag warn">учёт</span></span><p>Расход на клиента пишется только по чату и планам. Без полного учёта эти расчёты нечем проверить. Делать первым.</p></li>
+<li><span><span class="tag warn">защита</span></span><p>Общий предел расхода на кабинет 3 $ в месяц меньше нормы платных тарифов. Нужен свой на каждый тариф.</p></li>
+<li><span><span class="tag warn">качество</span></span><p>Основной модели оценки фото в каталоге поставщика сегодня нет, вероятно работает запасная.</p></li>
+<li><span><span class="tag warn">надёжность</span></span><p>Всё проверялось на одном кабинете с 44 товарами. На 300 и 1 000 товаров скорость и расход не измерены.</p></li>
+</ul>
 
-<h2>Порядок работы после ваших ответов</h2>
+<h2>Решить вам</h2>
 <ol>
-<li>Учёт расхода по каждому клиенту и по каждой функции, предел на тариф.</li>
-<li>Закрыть дыры с пакетами «Потока» и описаниями.</li>
-<li>Тарифы в базе, лимиты и экраны «лимит кончился».</li>
-<li>Блок оплаты в кабинете и страница цен на сайте.</li>
-<li>Пробная оплата своими деньгами, затем открытие доступа.</li>
+<li>Четыре ступени 0, 1 490, 2 990 и 4 990 ₽ с делением по товарам?</li>
+<li>Убрать отдельные пакеты «Потока» и перейти на кредиты?</li>
+<li>Поднять кредиты за видео по описанию и сделать описания платными после 5 в месяц?</li>
+<li>Проба 14 дней без карты?</li>
 </ol>
+<p><b>Нужно от вас:</b> налоговый режим, комиссия ЮKassa по договору, доля блогерам, платите ли за прокси, почту и домен.</p>
 </main>
 <script>
 (function(){
-  var A={price:1490,typ:330,max:600},P={price:3990,typ:1130,max:2250},F={typ:20,max:60};
-  var ids=["fixed","a","p","f"];
+  var FEE=0.0464,TAX=0.06;
+  var T=[{id:"a",price:1490,max:1017,typ:461},{id:"p",price:2990,max:2228,typ:998},{id:"x",price:4990,max:4151,typ:1865}];
+  var FREE={typ:20,max:60};
+  var ids=["a","p","x","f","fixed","blog","use"];
   var rub=function(v){return Math.round(v).toLocaleString("ru-RU")+" ₽"};
+  function num(i){return Math.max(0,Number(document.getElementById(i).value)||0)}
   function run(){
-    var v={};ids.forEach(function(i){v[i]=Math.max(0,Number(document.getElementById(i).value)||0)});
-    var rev=v.a*A.price+v.p*P.price;
+    var use=document.getElementById("use").value,rev=0,cost=0;
+    T.forEach(function(t){var n=num(t.id);rev+=n*t.price;cost+=n*t[use]});
+    cost+=num("f")*FREE[use]+num("fixed")+rev*Math.min(90,num("blog"))/100;
     document.getElementById("rev").textContent=rub(rev);
-    document.getElementById("net").textContent=rub(rev-v.a*A.typ-v.p*P.typ-v.f*F.typ-v.fixed);
-    document.getElementById("worst").textContent=rub(rev-v.a*A.max-v.p*P.max-v.f*F.max-v.fixed);
-    document.getElementById("be").textContent=Math.ceil((v.fixed+v.f*F.typ)/(A.price-A.typ));
+    document.getElementById("costs").textContent=rub(cost);
+    document.getElementById("net").textContent=rub(rev-cost);
   }
-  ids.forEach(function(i){document.getElementById(i).addEventListener("input",run)});
+  ids.forEach(function(i){document.getElementById(i).addEventListener("input",run);document.getElementById(i).addEventListener("change",run)});
   run();
 })();
 </script>
