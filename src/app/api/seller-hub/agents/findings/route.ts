@@ -59,10 +59,10 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   const auth = await requireSellerHubUser(request);
   if (!auth.user) return NextResponse.json({ ok: false, error: auth.error }, { status: auth.status });
-  const body = (await request.json().catch(() => null)) as { id?: unknown; ids?: unknown; action?: unknown; stepIndex?: unknown; status?: unknown; on?: unknown; startAt?: unknown; auto?: unknown; proposalId?: unknown } | null;
+  const body = (await request.json().catch(() => null)) as { id?: unknown; ids?: unknown; action?: unknown; stepIndex?: unknown; status?: unknown; on?: unknown; startAt?: unknown; auto?: unknown; proposalId?: unknown; docsRiskOk?: unknown } | null;
   // «Агент делает шаги сам» у плана: включается только у принятого плана; подошедшие шаги выполняются сразу.
   if (body && body.action === "autopilot" && typeof body.id === "string" && typeof body.on === "boolean") {
-    const res = await setPlanAutopilot(createServerClient(), auth.user.id, body.id, body.on);
+    const res = await setPlanAutopilot(createServerClient(), auth.user.id, body.id, body.on, body.docsRiskOk === true);
     return NextResponse.json(res, { status: res.ok ? 200 : 409 });
   }
   // Пауза и продолжение плана: на паузе шаги не предлагаются, автопилот не работает, итог не подводится. После продолжения срок плана сдвигается на время паузы.
@@ -146,7 +146,7 @@ export async function POST(request: NextRequest) {
   const startMs = typeof body.startAt === "string" ? Date.parse(body.startAt) : NaN;
   const scheduled = body.action === "accept" && Number.isFinite(startMs) && startMs > Date.now() + 60_000 && startMs < Date.now() + 60 * 86_400_000;
   const auto = body.action === "accept" && body.auto === true;
-  const patch = body.action === "dismiss" ? { status: "dismissed" } : body.action === "restore" ? { status: "open" } : body.action === "accept" ? { owner_accepted: true, autopilot: auto, strategy_state: { ...(scheduled ? { status: "scheduled", scheduledStartAt: new Date(startMs).toISOString() } : { status: "running", acceptedAt: new Date().toISOString() }), ...(auto ? { autoAllAt: new Date().toISOString() } : {}) } } : { owner_accepted: false, autopilot: false, strategy_state: {} };
+  const patch = body.action === "dismiss" ? { status: "dismissed" } : body.action === "restore" ? { status: "open" } : body.action === "accept" ? { owner_accepted: true, autopilot: auto, strategy_state: { ...(scheduled ? { status: "scheduled", scheduledStartAt: new Date(startMs).toISOString() } : { status: "running", acceptedAt: new Date().toISOString() }), ...(auto ? { autoAllAt: new Date().toISOString(), ...(body.docsRiskOk === true ? { docsRiskOk: true } : {}) } : {}) } } : { owner_accepted: false, autopilot: false, strategy_state: {} };
   const update = db.from("seller_hub_ai_findings").update(patch).in("id", ids && ids.length > 0 ? ids : [body.id as string]).eq("user_id", auth.user.id);
   // Вернуть можно только скрытую находку: открытую или закрытую по другой причине не трогаем.
   const { error } = await (body.action === "restore" ? update.eq("status", "dismissed") : update);

@@ -137,6 +137,8 @@ export function humanizeText(input: string): string {
   value = value.replace(/\b(\d{4})-(\d{2})-(\d{2})\b/gu, (_m, _y, month: string, day: string) => `${Number(day)} ${MONTHS[Number(month) - 1] ?? ""}`.trim());
   value = value.replace(/\s*\([^()]*(?:[a-z]+_[a-z0-9_]+|[0-9a-f]{8}-[0-9a-f]{4})[^()]*\)/giu, "");
   value = value.replace(/по данным Hub(?:а)?/giu, "по данным кабинета");
+  // Служебное обозначение выкупа в уже сохранённых задачах о марже.
+  value = value.replace(/\s*при (?:одном|общем) (?:выкупе )?b(?:₉₀)?(?: за 90 дней)?/gu, "");
   value = value.replace(/Это не доказательство\./gu, "Это предположение, а не точный вывод.");
   value = value.replace(/\(\s*([^()→]+?)\s*→\s*([^()]+?)\s*\)/gu, "(было $1, стало $2)");
   value = value.replace(/:\s*([^:;→()]+?)\s*→\s*([^;.()]+)/gu, ": было $1, стало $2");

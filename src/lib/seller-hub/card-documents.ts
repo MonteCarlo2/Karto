@@ -31,4 +31,4 @@ export function documentsForUpdate(documents: WbCardDocuments | null | undefined
 
 export const DOCS_RISK_CODE = "docs_risk";
 
-export const DOCS_RISK_TEXT = "У карточки в Wildberries нет разрешительных документов. Любая правка отправляет карточку на проверку, и Wildberries может её заблокировать, пока документы не добавлены.";
+export const DOCS_RISK_TEXT = "В карточке нет разрешительных документов. После правки Wildberries может отправить её на проверку и заблокировать, в том числе по ошибке.";

@@ -101,3 +101,25 @@ describe("выполнение шага плана", () => {
     assert.ok(s.tables.seller_hub_ai_findings![0]!.strategy_state.stepErrors["0"].message);
   });
 });
+
+describe("карточка без документов в режиме «сам»", () => {
+  const risky = () => {
+    const s = fakeDb();
+    s.tables.seller_hub_agent_proposals![0]!.meta.docsRisk = true;
+    return s;
+  };
+  it("без увиденного предупреждения агент сам не правит", async () => {
+    const s = risky();
+    const sent: TgAction[] = [];
+    assert.equal((await executePlanProposal(s.db, "u", "p", "auto", deps(sent))).ok, false);
+    assert.equal(sent.length, 0);
+    assert.equal(s.tables.seller_hub_agent_proposals![0]!.status, "open");
+  });
+  it("после включения «сам» под предупреждением правит", async () => {
+    const s = risky();
+    s.tables.seller_hub_ai_findings![0]!.strategy_state.docsRiskOk = true;
+    const sent: TgAction[] = [];
+    assert.equal((await executePlanProposal(s.db, "u", "p", "auto", deps(sent))).ok, true);
+    assert.equal(sent.length, 1);
+  });
+});

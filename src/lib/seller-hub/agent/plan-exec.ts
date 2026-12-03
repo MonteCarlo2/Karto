@@ -68,6 +68,12 @@ async function writeStepLog(db: SupabaseClient, userId: string, findingId: strin
   await db.from(FINDINGS).update({ strategy_state: update((data.strategy_state ?? {}) as StrategyState) }).eq("id", findingId).eq("user_id", userId);
 }
 
+async function docsRiskAccepted(db: SupabaseClient, userId: string, findingId: string | undefined): Promise<boolean> {
+  if (!findingId) return false;
+  const { data } = await db.from(FINDINGS).select("strategy_state").eq("id", findingId).eq("user_id", userId).maybeSingle();
+  return (data?.strategy_state as StrategyState | null | undefined)?.docsRiskOk === true;
+}
+
 export type PlanExecDeps = { exec?: Partial<ExecDeps>; now?: () => number };
 
 export async function executePlanProposal(db: SupabaseClient, userId: string, proposalId: string, by: PlanStepBy, deps: PlanExecDeps = {}): Promise<PlanExecResult> {
@@ -79,8 +85,8 @@ export async function executePlanProposal(db: SupabaseClient, userId: string, pr
   if (!row) return { ok: false, message: "Этот шаг уже выполнен, выполняется или больше не актуален." };
   const release = () => db.from(TABLE).update({ resolution_note: null }).eq("id", proposalId).eq("user_id", userId).eq("status", "open");
 
-  // Правку карточки без документов агент сам не отправляет ни в каком режиме: только после «да» человека.
-  if (by === "auto" && row.meta?.docsRisk) {
+  // Правку карточки без документов агент делает сам, только если владелец включал этот режим, видя предупреждение.
+  if (by === "auto" && row.meta?.docsRisk && !(await docsRiskAccepted(db, userId, row.meta.strategy?.findingId))) {
     await release();
     return { ok: false, message: DOCS_RISK_TEXT };
   }

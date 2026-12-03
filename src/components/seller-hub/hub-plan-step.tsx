@@ -8,9 +8,10 @@ import { AgentSwitch } from "./hub-agents-ui";
 import { HubButton, hub, hubNumeric, hubSans } from "./hub-ui";
 
 /** «Агент делает шаги сам»: выбирается до принятия плана и меняется в любой момент. */
-export function PlanAutoSwitch({ checked, disabled, onChange, className = "" }: { checked: boolean; disabled?: boolean; onChange: (on: boolean) => void; className?: string }) {
+export function PlanAutoSwitch({ checked, disabled, onChange, warning, className = "" }: { checked: boolean; disabled?: boolean; onChange: (on: boolean) => void; /** Предупреждение, которое человек видит в момент включения. */ warning?: string; className?: string }) {
   return (
-    <div className={`flex items-start justify-between gap-5 rounded-[16px] px-5 py-4 ${className}`} style={{ backgroundColor: "rgba(1,20,8,0.045)" }}>
+    <div className={`rounded-[16px] px-5 py-4 ${className}`} style={{ backgroundColor: "rgba(1,20,8,0.045)" }}>
+      <div className="flex items-start justify-between gap-5">
       <div className="min-w-0">
         <p className="text-[15px] font-semibold" style={{ ...hubSans, color: hub.text }}>Агент делает шаги сам</p>
         <p className="mt-1 max-w-[62ch] text-pretty text-[13.5px] leading-[1.5]" style={{ ...hubSans, color: hub.textMuted }}>
@@ -19,9 +20,27 @@ export function PlanAutoSwitch({ checked, disabled, onChange, className = "" }: 
             : "Выключено: перед каждым изменением агент спросит «Да, выполнить?»."}
         </p>
       </div>
-      <AgentSwitch label="Агент делает шаги плана сам" checked={checked} disabled={disabled} onChange={onChange} />
+        <AgentSwitch label="Агент делает шаги плана сам" checked={checked} disabled={disabled} onChange={onChange} />
+      </div>
+      {warning ? <div className="mt-3"><CardWarning text={warning} /></div> : null}
     </div>
   );
+}
+
+/** Предупреждение по плану, если в нём есть правка карточки: для переключателя в окне плана. */
+export function usePlanWarning(findingId: string, active: boolean): string | undefined {
+  const [warning, setWarning] = useState<string | undefined>();
+  useEffect(() => {
+    if (!active) return;
+    let alive = true;
+    void previewSellerHubPlan(findingId).then((res) => {
+      if (alive && res.ok) setWarning(res.steps?.find((s) => s.warning)?.warning);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [findingId, active]);
+  return warning;
 }
 
 export function CardWarning({ text }: { text: string }) {
@@ -34,22 +53,27 @@ export function CardWarning({ text }: { text: string }) {
 }
 
 /** В окне принятия: что именно изменит программа, тем же видом, что и после выполнения. */
-export function PlanPreview({ findingId, auto }: { findingId: string; auto: boolean }) {
+export function PlanPreview({ findingId, onWarned }: { findingId: string; onWarned: (warned: boolean) => void }) {
   const [steps, setSteps] = useState<SellerHubPlanPreview[] | null>(null);
   useEffect(() => {
     let alive = true;
     void previewSellerHubPlan(findingId).then((res) => {
-      if (alive) setSteps(res.ok ? (res.steps ?? []) : []);
+      if (!alive) return;
+      const found = res.ok ? (res.steps ?? []) : [];
+      setSteps(found);
+      onWarned(found.some((s) => s.warning));
     });
     return () => {
       alive = false;
     };
+    // onWarned меняется на каждом рендере; перечитывать нужно только при смене плана.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [findingId]);
   if (steps == null) return <div className="mt-4 h-20 animate-pulse rounded-[14px] motion-reduce:animate-none" style={{ backgroundColor: hub.greenSoft }} aria-label="Считаю изменения" />;
   if (steps.length === 0) return null;
   return (
     <div className="mt-4">
-      <p className="text-[14px] font-semibold" style={{ ...hubSans, color: hub.text }}>{auto ? "Агент изменит сам" : "Агент изменит после вашего «да»"}</p>
+      <p className="text-[14px] font-semibold" style={{ ...hubSans, color: hub.text }}>Что изменит агент</p>
       <ul className="mt-2 space-y-2">
         {steps.map((step) => (
           <li key={step.stepIndex} className="rounded-[14px] px-4 py-3.5" style={{ backgroundColor: hub.greenSoft }}>
@@ -59,7 +83,7 @@ export function PlanPreview({ findingId, auto }: { findingId: string; auto: bool
             ) : (
               <p className="mt-1 text-[14.5px] font-medium leading-[1.45] first-letter:uppercase [overflow-wrap:anywhere]" style={{ ...hubSans, color: hub.text }}>{step.title}</p>
             )}
-            {step.warning ? <div className="mt-2.5"><CardWarning text={auto ? `${step.warning} Этот шаг агент сам не выполнит, а спросит вас.` : step.warning} /></div> : null}
+            {step.warning ? <div className="mt-2.5"><CardWarning text={step.warning} /></div> : null}
           </li>
         ))}
       </ul>
@@ -188,7 +212,7 @@ export function PlanStepRun({ findingId, index, canRun, pending, log, lastError,
           <div className="mt-3.5 flex flex-wrap items-center gap-2">
             <HubButton size="sm" variant="primary" disabled={busy} onClick={() => void confirm(proposal.id)}>
               <Check className="h-3.5 w-3.5" strokeWidth={2.5} />
-              {proposal.warning ? "Понимаю риск, выполнить" : "Да, выполнить"}
+              Да, выполнить
             </HubButton>
             <HubButton size="sm" variant="ghost" disabled={busy} onClick={() => void later()}>Не сейчас</HubButton>
           </div>

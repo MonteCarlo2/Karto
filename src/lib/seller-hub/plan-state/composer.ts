@@ -497,11 +497,15 @@ export function schedule(f: Plan, chosen: Choice[]): Schedule {
 /** Слова и обороты, которых в тексте для клиента быть не должно. */
 export const BANNED = /неизвестн|не знаем|габарит|объ[её]м упаков|размер упаков|дренаж/i;
 
+/** Излишек на складе — следствие слабых продаж, а не их причина. */
+const EXCESS_AS_CAUSE = /(избыточ|излишк|затовар)[^.]*(запас|остат)|(запас|остат)[^.]*(избыточ|излиш)|затоварен/iu;
+
 export function checkText(texts: string[]): string[] {
   const errors: string[] = [];
   for (const t of texts) {
     if (/\d/.test(t.replace(/\d+\s?(л|шт)(?![а-я])/gi, ""))) errors.push(`цифры в объяснении писать нельзя: «${t.slice(0, 60)}»`);
     if (BANNED.test(t)) errors.push(`запрещённый оборот: «${t.slice(0, 60)}»`);
+    if (EXCESS_AS_CAUSE.test(t)) errors.push(`лишний запас не объясняет, почему стали меньше заказывать: «${t.slice(0, 60)}»`);
   }
   return errors;
 }

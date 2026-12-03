@@ -49,12 +49,13 @@ async function readPlan(db: SupabaseClient, userId: string, id: string): Promise
 
 const saveState = (db: SupabaseClient, userId: string, id: string, state: StrategyState) => db.from(FINDINGS).update({ strategy_state: state }).eq("id", id).eq("user_id", userId);
 
-export async function setPlanAutopilot(db: SupabaseClient, userId: string, id: string, on: boolean): Promise<{ ok: boolean; error?: string; executed?: number; failed?: number }> {
+export async function setPlanAutopilot(db: SupabaseClient, userId: string, id: string, on: boolean, docsRiskOk = false): Promise<{ ok: boolean; error?: string; executed?: number; failed?: number }> {
   const plan = await readPlan(db, userId, id);
   if (!plan || (on && !plan.owner_accepted)) return { ok: false, error: "Сначала примите план" };
-  const { autoAllAt: _old, ...rest } = plan.strategy_state ?? {};
+  const { autoAllAt: _old, docsRiskOk: _seen, ...rest } = plan.strategy_state ?? {};
   void _old;
-  const state: StrategyState = on ? { ...rest, autoAllAt: new Date().toISOString() } : rest;
+  void _seen;
+  const state: StrategyState = on ? { ...rest, autoAllAt: new Date().toISOString(), ...(docsRiskOk ? { docsRiskOk: true } : {}) } : rest;
   const { error } = await db.from(FINDINGS).update({ autopilot: on, strategy_state: state }).eq("id", id).eq("user_id", userId);
   if (error) return { ok: false, error: "Не удалось сохранить" };
   if (!on) return { ok: true };

@@ -153,7 +153,7 @@ export function HubTaskSettings({ marketplaceId, items, onClose, onSaved }: { ma
                         </label>
                         <p className="mt-1 max-w-[52ch] text-pretty text-[13px] leading-5" style={{ ...hubSans, color: hub.textMuted }}>{f.hint}</p>
                         <p className="text-[12px] leading-4" style={{ ...hubSans, color: errors[f.key] ? hub.danger : hub.textSubtle }}>
-                          {errors[f.key] ?? `По умолчанию: ${f.defaultValue == null ? "выключено" : `${f.defaultValue} ${f.unit}`}. Допустимо: ${f.min}–${f.max}.`}
+                          {errors[f.key] ?? `По умолчанию: ${(f.defaultValue == null ? "выключено" : `${f.defaultValue} ${f.unit}`).replace(/\.$/, "")}. Допустимо: ${f.min}–${f.max}.`}
                         </p>
                       </div>
                     ))}

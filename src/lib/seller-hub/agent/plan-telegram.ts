@@ -58,7 +58,7 @@ export async function askPlanStepsInTelegram(db: SupabaseClient, userId: string,
     const ref = p.meta!.strategy!;
     const plan = planById.get(ref.findingId!);
     const state = (plan?.strategy_state ?? null) as { status?: string; pausedAt?: string; autoAllAt?: string } | null;
-    if (!plan || plan.owner_accepted !== true || state?.status !== "running" || state.pausedAt || (plan.autopilot === true && state.autoAllAt && !p.meta?.docsRisk)) continue;
+    if (!plan || plan.owner_accepted !== true || state?.status !== "running" || state.pausedAt || (plan.autopilot === true && state.autoAllAt && (!p.meta?.docsRisk || (state as { docsRiskOk?: boolean }).docsRiskOk))) continue;
     const { count } = await db.from(PENDING).select("short_id", { count: "exact", head: true }).eq("user_id", userId).eq("action->>proposalId", p.id);
     if ((count ?? 0) > 0) continue;
     const action = { type: "plan_step" as const, proposalId: p.id, action: p.action, undoRef: { findingId: ref.findingId!, stepIndex: ref.stepIndex! } };

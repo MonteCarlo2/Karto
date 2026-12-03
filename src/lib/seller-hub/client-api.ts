@@ -1672,8 +1672,8 @@ export const cancelSellerHubPlanStep = (id: string, stepIndex: number) => planPo
 export const undoSellerHubPlanStep = (id: string, stepIndex: number) => planPost<{ ok: boolean; error?: string; message?: string; simulated?: boolean }>({ id, action: "step_undo", stepIndex }, 120_000);
 
 /** startAt (ISO) — запустить план позже, в указанный момент; без него план начинается сразу. */
-export async function acceptSellerHubAiFinding(id: string, accept: boolean, startAt?: string, auto?: boolean): Promise<{ ok: boolean; error?: string; executed?: number; failed?: number }> {
-  return planPost<{ ok: boolean; error?: string; executed?: number; failed?: number }>({ id, action: accept ? "accept" : "unaccept", ...(startAt ? { startAt } : {}), ...(auto ? { auto: true } : {}) }, 120_000);
+export async function acceptSellerHubAiFinding(id: string, accept: boolean, startAt?: string, auto?: boolean, docsRiskOk?: boolean): Promise<{ ok: boolean; error?: string; executed?: number; failed?: number }> {
+  return planPost<{ ok: boolean; error?: string; executed?: number; failed?: number }>({ id, action: accept ? "accept" : "unaccept", ...(startAt ? { startAt } : {}), ...(auto ? { auto: true } : {}), ...(auto && docsRiskOk ? { docsRiskOk: true } : {}) }, 120_000);
 }
 
 /** Принять сразу несколько планов (после одного пересчёта предложений). */
@@ -1804,8 +1804,8 @@ export async function pauseSellerHubPlan(id: string, pause: boolean): Promise<{ 
   return res.ok && data.ok ? { ok: true } : { ok: false, error: data.error ?? httpErrorText(res.status) };
 }
 
-export async function setSellerHubPlanAutopilot(id: string, on: boolean): Promise<{ ok: boolean; error?: string; executed?: number; failed?: number }> {
-  return planPost<{ ok: boolean; error?: string; executed?: number; failed?: number }>({ id, action: "autopilot", on }, 120_000);
+export async function setSellerHubPlanAutopilot(id: string, on: boolean, docsRiskOk?: boolean): Promise<{ ok: boolean; error?: string; executed?: number; failed?: number }> {
+  return planPost<{ ok: boolean; error?: string; executed?: number; failed?: number }>({ id, action: "autopilot", on, ...(on && docsRiskOk ? { docsRiskOk: true } : {}) }, 120_000);
 }
 
 export type AgentReportView = { id: string; period_start: string; period_end: string; payload: import("@/lib/seller-hub/agent/report").WeeklyReport };

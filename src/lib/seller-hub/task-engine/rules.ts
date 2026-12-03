@@ -1516,7 +1516,7 @@ export function ruleMarginDeterioration(
     severityCeiling: "important",
     title: "Маржа ухудшилась",
     description: `${fact.title}: маржа на 1 продажу упала с ${marginPct(fact.priorMarginPercent)} до ${marginPct(fact.unitSaleWindowMarginPercent)} (Δ ${dropPts.toLocaleString("ru-RU")} п.п.). На 1 продажу прибыль изменилась на ${rub(du)}. Изменения себестоимости не отслеживаются.`,
-    reason: `Падение маржи на 1 продажу ≥ ${thresholds.marginDropPoints} п.п. между окнами доставок при общем b₉₀.`,
+    reason: `Падение маржи на 1 продажу ≥ ${thresholds.marginDropPoints} п.п. между двумя периодами при одинаковом проценте выкупа.`,
     evidence: {
       previous_margin_percent: fact.priorMarginPercent,
       margin_percent: fact.unitSaleWindowMarginPercent,

@@ -8,6 +8,14 @@ import { formatInt, hub, hubSans } from "./hub-ui";
  * Риски, о которых сообщает сам WB: заблокированные карточки. Пока карточка заблокирована, она не продаёт совсем,
  * поэтому такое сообщение стоит выше любых задач. Исправить блокировку через API нельзя: показываем причину и что делать.
  */
+/** WB присылает причину обрезанной на полуслове: оставляем законченные предложения и говорим, где прочитать остальное. */
+function wholeSentences(reason: string): string {
+  const text = reason.trim();
+  if (/[.!?»]$/u.test(text)) return text;
+  const end = text.lastIndexOf(". ");
+  return end > 0 ? `${text.slice(0, end + 1)} Подробности — в кабинете WB.` : text;
+}
+
 export function HubTasksRisks({ blocked }: { blocked: SellerBlockedCards | null }) {
   if (!blocked || blocked.cards.length === 0) return null;
   const shown = blocked.cards.slice(0, 5);
@@ -31,7 +39,7 @@ export function HubTasksRisks({ blocked }: { blocked: SellerBlockedCards | null 
                 </span>
                 <span style={{ color: hub.textSubtle }}> · {card.nmId}</span>
                 <br />
-                <span style={{ color: hub.danger }}>{card.reason ?? "Причина не указана"}</span>
+                <span style={{ color: hub.danger }}>{card.reason ? wholeSentences(card.reason) : "Причина не указана"}</span>
               </li>
             ))}
           </ul>

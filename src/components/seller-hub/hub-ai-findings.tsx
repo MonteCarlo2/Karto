@@ -6,7 +6,7 @@ import { HubDateTimePicker } from "./hub-datetime-picker";
 import { Bot, Check, ClipboardCheck, Clock, Pause, Play, Trash2, Eye, EyeOff, Flag, GitBranch, LifeBuoy, Lightbulb, ListChecks, Megaphone, Minus, PenLine, Percent, Route, ShieldAlert, ShieldCheck, Target, TrendingDown, TrendingUp, Trophy, User, X, Zap, type LucideIcon } from "lucide-react";
 import { acceptSellerHubAiFinding, loadSellerHubPlanPending, pauseSellerHubPlan, dismissSellerHubAiFinding, loadSellerHubAiFeed, markSellerHubPlanStep, setSellerHubPlanAutopilot, type AiFeedItem, type SellerHubPlanProposal } from "@/lib/seller-hub/client-api";
 import { PlanResult } from "./hub-plan-progress";
-import { PlanAutoSwitch, PlanPreview, PlanStepRun } from "./hub-plan-step";
+import { PlanAutoSwitch, PlanPreview, PlanStepRun, usePlanWarning } from "./hub-plan-step";
 import { planBrief, describeCondition, describePlanAction, effectReport, evidenceLabel, stepProgress } from "@/lib/seller-hub/agent/strategy";
 import { writeHubCardSeed } from "@/lib/seller-hub/card-seed";
 import { ArticleChip, HubBadge, HubButton, HubPhoto, RubleGlyph, hub, hubNumeric, hubSans, hubSerif } from "./hub-ui";
@@ -193,7 +193,7 @@ function HoldToConfirm({ label, busy, onDone }: { label: string; busy: boolean; 
 }
 
 /** Окно «Принять стратегию?»: короткий конспект и подтверждение удержанием. */
-function StrategyConfirm({ item, titleByNm, startAt, auto, onAuto, busy, onConfirm, onClose }: { item: AiFeedItem; titleByNm?: Map<string, string>; startAt?: string; auto: boolean; onAuto: (on: boolean) => void; busy: boolean; onConfirm: () => void; onClose: () => void }) {
+function StrategyConfirm({ item, titleByNm, startAt, auto, onAuto, onWarned, busy, onConfirm, onClose }: { item: AiFeedItem; titleByNm?: Map<string, string>; startAt?: string; auto: boolean; onAuto: (on: boolean) => void; onWarned: (warned: boolean) => void; busy: boolean; onConfirm: () => void; onClose: () => void }) {
   const f = item.finding!;
   const st = f.strategy ?? null;
   const brief = st ? planBrief(st) : null;
@@ -238,7 +238,7 @@ function StrategyConfirm({ item, titleByNm, startAt, auto, onAuto, busy, onConfi
                 </div>
               ))}
             </dl>
-            {program.length > 0 ? <PlanPreview findingId={f.id} auto={auto} /> : null}
+            {program.length > 0 ? <PlanPreview findingId={f.id} onWarned={onWarned} /> : null}
           </>
         ) : (
           <p className="mt-5 text-pretty text-[15px] leading-[1.5]" style={{ ...hubSans, color: hub.text }}>{f.action?.reason ?? f.title}</p>
@@ -249,7 +249,7 @@ function StrategyConfirm({ item, titleByNm, startAt, auto, onAuto, busy, onConfi
         <p className="mt-3 flex items-start gap-2.5 rounded-[14px] px-4 py-3 text-[13.5px] leading-[1.5]" style={{ ...hubSans, backgroundColor: hub.canvas, color: hub.textMuted, boxShadow: `inset 0 0 0 1px ${hub.borderSoft}` }}>
           <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.75} style={{ color: hub.limeRing }} aria-hidden />
           <span>
-            {auto && program.length > 0 ? "Изменения уйдут в Wildberries без вашей кнопки, кроме шагов с предупреждением. Остановить план можно в любой момент." : "В кабинет ничего не уйдёт без вашего «да». Остановить можно в любой момент."}
+            {auto && program.length > 0 ? "Изменения уйдут в Wildberries без вашей кнопки. Остановить план можно в любой момент." : "В кабинет ничего не уйдёт без вашего «да». Остановить можно в любой момент."}
             {startAt ? ` Старт: ${new Date(startAt).toLocaleString("ru-RU", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" })}.` : " Старт сразу после принятия."}
           </span>
         </p>
@@ -333,6 +333,8 @@ export function AiFindingCard({ item, ctx, compact = false, demoActions }: { ite
   }, [isOpen, confirming, closeId, closeDialog]);
   const { busy, setBusy, setItems, load, markStep, openIds, setOpenIds, startAtById, setStartAtById, autoById, setAutoById, titleByNm, cardByNm } = ctx;
   const [pending, setPending] = useState<SellerHubPlanProposal[]>([]);
+  const [docsWarned, setDocsWarned] = useState(false);
+  const docsWarning = usePlanWarning(closeId, isOpen && !demoActions && Boolean(item.finding!.strategy?.steps.some((x) => x.action?.type === "characteristics_edit" || x.action?.type === "content_edit")));
   const isRunning = item.finding!.ownerAccepted === true && item.finding!.strategyState?.status === "running";
   const stateStamp = JSON.stringify([item.finding!.strategyState?.doneSteps, item.finding!.strategyState?.pausedAt, item.finding!.autopilot]);
   useEffect(() => {
@@ -366,7 +368,7 @@ export function AiFindingCard({ item, ctx, compact = false, demoActions }: { ite
           const numbers = f.evidence.slice(0, 2);
           async function doAccept() {
             setBusy(f.id);
-            const res = await acceptSellerHubAiFinding(f.id, !f.ownerAccepted, !f.ownerAccepted && startAtById[f.id] ? new Date(startAtById[f.id]!).toISOString() : undefined, !f.ownerAccepted && autoById[f.id] === true);
+            const res = await acceptSellerHubAiFinding(f.id, !f.ownerAccepted, !f.ownerAccepted && startAtById[f.id] ? new Date(startAtById[f.id]!).toISOString() : undefined, !f.ownerAccepted && autoById[f.id] === true, docsWarned || Boolean(docsWarning));
             // Сервер уже пересчитал предложения: перечитываем ленту, чтобы увидеть ход стратегии.
             if (res.ok) await load();
             setBusy(null);
@@ -669,13 +671,14 @@ export function AiFindingCard({ item, ctx, compact = false, demoActions }: { ite
                             className="mt-4"
                             checked={f.ownerAccepted ? f.autopilot === true && Boolean(state?.autoAllAt) : autoById[f.id] === true}
                             disabled={busy === f.id}
+                            warning={docsWarning}
                             onChange={async (on) => {
                               if (!f.ownerAccepted) {
                                 setAutoById((prev) => ({ ...prev, [f.id]: on }));
                                 return;
                               }
                               setBusy(f.id);
-                              const res = await setSellerHubPlanAutopilot(f.id, on);
+                              const res = await setSellerHubPlanAutopilot(f.id, on, Boolean(docsWarning));
                               if (res.ok) await load();
                               setBusy(null);
                             }}
@@ -976,7 +979,7 @@ export function AiFindingCard({ item, ctx, compact = false, demoActions }: { ite
               ) : null}
               {confirming
                 ? createPortal(
-                    <StrategyConfirm item={item} titleByNm={titleByNm} startAt={startAtById[f.id]} auto={autoById[f.id] === true} onAuto={(on) => setAutoById((prev) => ({ ...prev, [f.id]: on }))} busy={busy === f.id} onConfirm={() => void doAccept()} onClose={() => setConfirming(false)} />,
+                    <StrategyConfirm item={item} titleByNm={titleByNm} startAt={startAtById[f.id]} auto={autoById[f.id] === true} onAuto={(on) => setAutoById((prev) => ({ ...prev, [f.id]: on }))} onWarned={setDocsWarned} busy={busy === f.id} onConfirm={() => void doAccept()} onClose={() => setConfirming(false)} />,
                     document.body,
                   )
                 : null}

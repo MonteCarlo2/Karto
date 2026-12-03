@@ -155,8 +155,9 @@ export async function runAutopilot(input: { db: SupabaseClient; userId: string; 
     return plan?.autopilot === true && Boolean((plan.strategy_state as { autoAllAt?: string } | null)?.autoAllAt);
   };
   // Без разрешения «всё сам» план идёт по общим правилам автопилота: только безопасные виды и только когда он включён.
-  // Правки карточек без разрешительных документов ждут человека: сам автопилот их не отправляет.
-  const candidates = possible.filter((p) => !p.meta?.docsRisk).filter((p) => !p.meta?.strategy?.findingId || fullPlan(p) || (settings.enabled && isAutopilotType(p.action.type)));
+  // Правки карточек без разрешительных документов ждут человека, пока он не включил «сам», видя предупреждение.
+  const docsAllowed = (p: OpenProposal) => !p.meta?.docsRisk || (fullPlan(p) && (planById.get(p.meta.strategy!.findingId!)?.strategy_state as { docsRiskOk?: boolean } | null)?.docsRiskOk === true);
+  const candidates = possible.filter(docsAllowed).filter((p) => !p.meta?.strategy?.findingId || fullPlan(p) || (settings.enabled && isAutopilotType(p.action.type)));
 
   const usage = await loadUsageToday(db, userId, nowMs);
 
