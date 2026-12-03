@@ -1,5 +1,6 @@
 "use client";
 
+import { usePagedLimit } from "./use-paged-limit";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   CheckCircle2,
@@ -469,13 +470,19 @@ export function HubTasks({
       if (productNm && row.finding!.nmId !== productNm) return false;
       if (!needle) return true;
       const f = row.finding!;
-      const haystack = [f.title, f.what, f.nmId, f.nmId ? aiTitleByNm.get(f.nmId) : null].filter(Boolean).join(" ").toLowerCase();
+      const item = f.nmId ? items.find((x) => String(x.externalId) === f.nmId) : undefined;
+      const haystack = [f.title, f.what, f.nmId, f.nmId ? aiTitleByNm.get(f.nmId) : null, item?.title, item?.vendorCode].filter(Boolean).join(" ").toLowerCase();
       return haystack.includes(needle);
     });
-  }, [aiItems, lifecycle, impact, category, severity, productNm, query, aiTitleByNm]);
+  }, [aiItems, lifecycle, impact, category, severity, productNm, query, aiTitleByNm, items]);
   // Одинаковое объединяем только в общем списке: при поиске и выборе товара человек хочет видеть всё по отдельности.
   const grouped = lifecycle === "open" && !productNm && !query.trim();
-  const entries = useMemo(() => buildTaskFeed(visible, aiVisible, { grouped }), [visible, aiVisible, grouped]);
+  // «Завершённые» идут по дате закрытия, самые свежие сверху: только что отмеченное сразу на виду и его легко вернуть.
+  const entries = useMemo(() => (lifecycle === "done" ? visible.map((task) => ({ kind: "task" as const, task })) : buildTaskFeed(visible, aiVisible, { grouped })), [visible, aiVisible, grouped, lifecycle]);
+  // Список любой длины: сначала первые 30 карточек, дальше по кнопке. Новый фильтр или поиск начинает заново.
+  const page = usePagedLimit(`${lifecycle}|${severity}|${category}|${impact}|${productNm ?? ""}|${query.trim()}`, 30, 30);
+  // Переход к конкретной задаче из другого раздела: она должна быть на экране, где бы в списке ни стояла.
+  const shownLimit = pendingFocus ? Number.MAX_SAFE_INTEGER : page.limit;
   // Счётчики наверху считают карточки, которые человек видит, а не все задачи внутри них.
   const cardRows = useMemo<NavRow[]>(
     () => buildTaskFeed(openTasks, aiItems, { grouped: true }).map((e) => ({ level: entryLevel(e), cat: e.kind === "plan" ? ("ai" as const) : e.kind === "task" ? e.task.category : e.tasks[0]!.category, nm: e.kind === "plan" ? e.item.nmId : e.kind === "task" ? (e.task.nmId ?? null) : null })),
@@ -813,7 +820,7 @@ export function HubTasks({
             />
           ) : (
             <ul className="space-y-3">
-              {entries.map((entry, index) =>
+              {entries.slice(0, shownLimit).map((entry, index) =>
                 entry.kind === "plan" ? (
                   <Fragment key={entry.item.key}>
                     <AiFindingCard item={entry.item} ctx={ai} />
@@ -827,6 +834,13 @@ export function HubTasks({
                   renderTask(entry.task, index)
                 ),
               )}
+              {entries.length > shownLimit ? (
+                <li className="flex justify-center pt-1">
+                  <HubButton variant="secondary" onClick={page.more}>
+                    Показать ещё {Math.min(page.step, entries.length - shownLimit)} из {entries.length - shownLimit}
+                  </HubButton>
+                </li>
+              ) : null}
             </ul>
           )}
             </>

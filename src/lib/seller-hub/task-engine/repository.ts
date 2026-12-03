@@ -513,7 +513,22 @@ export async function updateSellerHubTaskStatus(
 
 /** Уже посчитанные задачи магазина. Правила здесь не запускаются. */
 export async function listSellerHubTasks(userId: string, marketplaceId: string): Promise<SellerTask[]> {
-  return loadTasks(createServerClient(), userId, marketplaceId);
+  const db = createServerClient();
+  const [tasks, mutes] = await Promise.all([
+    loadTasks(db, userId, marketplaceId),
+    db.from(OVERRIDES).select("nm_id, task_type").eq("user_id", userId).eq("marketplace_id", marketplaceId).eq("disabled", true),
+  ]);
+  return withoutMuted(tasks, (mutes.data ?? []) as Array<{ nm_id: string; task_type: string }>);
+}
+
+/**
+ * Скрытое человеком пропадает из списков сразу, не дожидаясь фонового пересчёта, и так же сразу возвращается.
+ * Завершённые остаются в истории.
+ */
+export function withoutMuted(tasks: SellerTask[], mutes: Array<{ nm_id: string; task_type: string }>): SellerTask[] {
+  if (mutes.length === 0) return tasks;
+  const hidden = new Set(mutes.map((m) => `${m.nm_id}|${m.task_type}`));
+  return tasks.filter((task) => task.status === "completed" || !task.nmId || !hidden.has(`${task.nmId}|${task.type}`));
 }
 
 /** userId только из сессии. Чтение и запись фильтруются по нему и marketplace_id. */
