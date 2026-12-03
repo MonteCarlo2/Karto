@@ -3,10 +3,14 @@ import { composeSnapshot } from "@/lib/seller-hub/sync/derive";
 import { SyncStore } from "@/lib/seller-hub/sync/store";
 import type { SellerCatalogSnapshot } from "@/lib/seller-hub/types";
 import { runAutopilot } from "./autopilot";
-import { pendingPlanProposals, type PlanProposalView } from "./plan-exec";
+import { changeLines, pendingPlanProposals, type PlanProposalView } from "./plan-exec";
+import { DOCS_RISK_TEXT } from "@/lib/seller-hub/card-documents";
+import { refreshMissingDocs } from "@/lib/seller-hub/card-documents-cache";
+import { loadScenarioProducts } from "./scenario-inputs";
+import { adsStepProposal } from "./strategy-step-proposals";
 import { askPlanStepsInTelegram } from "./plan-telegram";
 import { syncAgentProposals, type ProposalSyncResult } from "./repository";
-import type { Strategy, StrategyState } from "./strategy";
+import { describePlanAction, programSteps, type Strategy, type StrategyState } from "./strategy";
 
 /** То, что происходит с планом по кнопкам в его окне: переключатель «Агент делает сам», «Выполнить сейчас», «Не сейчас». */
 
@@ -71,6 +75,7 @@ export async function preparePlanStep(db: SupabaseClient, userId: string, id: st
   if (state.doneSteps?.includes(stepIndex)) return { ok: false, error: "Этот шаг уже выполнен." };
   if (step.after && !state.doneSteps?.includes(step.after.step)) return { ok: false, error: `Сначала нужно выполнить шаг ${step.after.step + 1}: этот опирается на него.` };
 
+  if (step.action.type === "characteristics_edit" || step.action.type === "content_edit") await refreshMissingDocs(db, userId);
   // Раньше отклонённое предложение по этому шагу человек просит снова: убираем срок ожидания.
   await db.from(PROPOSALS).update({ status: "expired", resolved_at: null }).eq("user_id", userId).eq("meta->strategy->>findingId", id).eq("meta->strategy->>stepIndex", String(stepIndex)).in("status", ["dismissed", "failed"]);
   await saveState(db, userId, id, { ...state, forcedSteps: [...new Set([...(state.forcedSteps ?? []), stepIndex])] });
@@ -82,6 +87,38 @@ export async function preparePlanStep(db: SupabaseClient, userId: string, id: st
   const reason = built.sync.planSkips.find((x) => x.findingId === id && x.stepIndex === stepIndex)?.reason;
   await cancelPlanStep(db, userId, id, stepIndex, false);
   return { ok: false, error: reason ? `Сейчас этот шаг не нужен: ${reason.replace(/\.$/, "")}.` : "Сейчас этот шаг выполнить нельзя: цену меняли недавно или данные по товару ещё обновляются. Попробуйте позже." };
+}
+
+export type PlanStepPreview = { stepIndex: number; when: string; title: string; lines: string[]; warning?: string };
+
+const rub = (v: number) => `${Math.round(v).toLocaleString("ru-RU")} ₽`;
+
+/** Что именно изменит программа по каждому своему шагу, по свежим данным. Только считает: ни предложений, ни записей. */
+export async function previewPlanSteps(db: SupabaseClient, userId: string, id: string): Promise<PlanStepPreview[]> {
+  const plan = await readPlan(db, userId, id);
+  const { data: row } = await db.from(FINDINGS).select("nm_id, title").eq("id", id).eq("user_id", userId).maybeSingle();
+  const strategy = plan?.strategy;
+  const nmId = row?.nm_id ? String(row.nm_id) : "";
+  if (!strategy || !nmId) return [];
+  if (programSteps(strategy).some((ref) => ref.step.action.type === "characteristics_edit" || ref.step.action.type === "content_edit")) await refreshMissingDocs(db, userId);
+  const built = await composeSnapshot(new SyncStore(db), db, { userId, marketplaceId: MARKETPLACE });
+  if (!built) return [];
+  const product = (await loadScenarioProducts(db, userId, built.snapshot, Date.now())).find((p) => p.nmId === nmId);
+  if (!product) return [];
+  return programSteps(strategy).map((ref) => {
+    const action = ref.step.action;
+    const when = ref.step.day === 0 ? "сразу" : ref.step.when || `через ${ref.step.day} дн.`;
+    const base: PlanStepPreview = { stepIndex: ref.index, when, title: describePlanAction(action), lines: [] };
+    if (action.type === "price") {
+      const now = product.base != null && product.discount != null ? product.base * (1 - product.discount / 100) : null;
+      const next = now != null ? now * (1 + ((action.direction === "raise" ? 1 : -1) * action.stepPercent) / 100) : null;
+      return { ...base, lines: now != null && next != null && !ref.step.after ? [`Цена для покупателя: ${rub(now)} → около ${rub(next)}`] : [] };
+    }
+    const made = adsStepProposal({ ref, findingId: id, nmId, planTitle: String(row?.title ?? ""), goal: strategy.goal, product });
+    if (!made.proposal) return base;
+    const warning = (made.proposal.meta as { docsRisk?: boolean } | undefined)?.docsRisk ? DOCS_RISK_TEXT : undefined;
+    return { ...base, title: made.proposal.title, lines: changeLines(made.proposal.facts, made.proposal.action), ...(warning ? { warning } : {}) };
+  });
 }
 
 /** «Не сейчас»: шаг возвращается к своему сроку. */

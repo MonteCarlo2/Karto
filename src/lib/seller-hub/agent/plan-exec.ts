@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { AgentAction } from "@/lib/seller-hub/ads-agent-engine";
 import { executeTgAction, inverseAction, type ExecDeps, type ExecResult } from "@/lib/telegram/action-exec";
 import { resolveAgentProposal } from "./repository";
+import { DOCS_RISK_TEXT } from "@/lib/seller-hub/card-documents";
 import type { StrategyState } from "./strategy";
 
 /**
@@ -26,11 +27,11 @@ export type PlanStepLog = {
   undoneAt?: string;
 };
 
-export type PlanProposalView = { id: string; stepIndex: number; title: string; lines: string[]; effect: string; risk: "low" | "medium" | "high"; canUndo: boolean };
+export type PlanProposalView = { id: string; stepIndex: number; title: string; lines: string[]; effect: string; risk: "low" | "medium" | "high"; canUndo: boolean; /** Предупреждение, которое нельзя пропустить. */ warning?: string };
 
 export type PlanExecResult = ExecResult & { canUndo?: boolean; title?: string; lines?: string[] };
 
-type Row = { id: string; title: string; facts: unknown; effect: string | null; risk: string | null; action: AgentAction; meta: { strategy?: { findingId?: string; stepIndex?: number } } | null };
+type Row = { id: string; title: string; facts: unknown; effect: string | null; risk: string | null; action: AgentAction; meta: { strategy?: { findingId?: string; stepIndex?: number }; docsRisk?: boolean } | null };
 
 const COLUMNS = "id, title, facts, effect, risk, action, meta";
 
@@ -51,6 +52,7 @@ const viewOf = (row: Row): PlanProposalView => ({
   effect: row.effect ?? "",
   risk: row.risk === "high" ? "high" : row.risk === "medium" ? "medium" : "low",
   canUndo: inverseAction(row.action) != null,
+  ...(row.meta?.docsRisk ? { warning: DOCS_RISK_TEXT } : {}),
 });
 
 /** Открытые предложения по шагам одного плана: то, что ждёт «да». */
@@ -76,6 +78,12 @@ export async function executePlanProposal(db: SupabaseClient, userId: string, pr
   const row = (claimed ?? [])[0] as Row | undefined;
   if (!row) return { ok: false, message: "Этот шаг уже выполнен, выполняется или больше не актуален." };
   const release = () => db.from(TABLE).update({ resolution_note: null }).eq("id", proposalId).eq("user_id", userId).eq("status", "open");
+
+  // Правку карточки без документов агент сам не отправляет ни в каком режиме: только после «да» человека.
+  if (by === "auto" && row.meta?.docsRisk) {
+    await release();
+    return { ok: false, message: DOCS_RISK_TEXT };
+  }
 
   let res: ExecResult;
   try {

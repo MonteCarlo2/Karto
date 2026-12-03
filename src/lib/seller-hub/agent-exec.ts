@@ -79,7 +79,7 @@ export async function executeAgentAction(a: AgentAction): Promise<AgentExecResul
     const created = await createSellerHubAdCampaign({ nmId: Number(a.nmId), name: a.name, ...(a.paymentType === "cpc" ? { paymentType: "cpc" as const } : {}) });
     return { ok: created.ok, error: created.error, createdId: created.ok && created.campaignId ? String(created.campaignId) : null };
   }
-  if (a.type === "characteristics") return updateSellerHubCard({ nmId: Number(a.nmId), characteristics: a.changes.map((c) => ({ id: c.charcId, value: c.value, numeric: c.numeric, remove: c.remove })) });
+  if (a.type === "characteristics") return updateSellerHubCard({ nmId: Number(a.nmId), characteristics: a.changes.map((c) => ({ id: c.charcId, value: c.value, numeric: c.numeric, remove: c.remove })), acceptDocsRisk: a.acceptDocsRisk });
   if (a.type === "minus_phrases") {
     const res = await addSellerHubAdMinusPhrases({ advertId: Number(a.advertId), nmId: Number(a.nmId), queries: a.queries });
     return { ok: res.ok, error: res.error };
@@ -105,7 +105,7 @@ export async function executeAgentAction(a: AgentAction): Promise<AgentExecResul
   }
   if (a.type === "content") {
     // Отправляется только изменённое поле: остальное в карточке сервер оставляет как есть.
-    return updateSellerHubCard({ nmId: Number(a.nmId), ...(a.field === "title" ? { title: a.text } : { description: a.text }) });
+    return updateSellerHubCard({ nmId: Number(a.nmId), ...(a.field === "title" ? { title: a.text } : { description: a.text }), acceptDocsRisk: a.acceptDocsRisk });
   }
   if (a.type === "price") {
     const res = await updateSellerHubPrices({ updates: [{ nmId: Number(a.nmId), price: a.baseRub, discount: a.discount, expected: { price: a.currentBaseRub ?? null, discount: a.discount } }] });

@@ -6,7 +6,7 @@ import { HubDateTimePicker } from "./hub-datetime-picker";
 import { Bot, Check, ClipboardCheck, Clock, Pause, Play, Trash2, Eye, EyeOff, Flag, GitBranch, LifeBuoy, Lightbulb, ListChecks, Megaphone, Minus, PenLine, Percent, Route, ShieldAlert, ShieldCheck, Target, TrendingDown, TrendingUp, Trophy, User, X, Zap, type LucideIcon } from "lucide-react";
 import { acceptSellerHubAiFinding, loadSellerHubPlanPending, pauseSellerHubPlan, dismissSellerHubAiFinding, loadSellerHubAiFeed, markSellerHubPlanStep, setSellerHubPlanAutopilot, type AiFeedItem, type SellerHubPlanProposal } from "@/lib/seller-hub/client-api";
 import { PlanResult } from "./hub-plan-progress";
-import { PlanAutoSwitch, PlanStepRun } from "./hub-plan-step";
+import { PlanAutoSwitch, PlanPreview, PlanStepRun } from "./hub-plan-step";
 import { planBrief, describeCondition, describePlanAction, effectReport, evidenceLabel, stepProgress } from "@/lib/seller-hub/agent/strategy";
 import { writeHubCardSeed } from "@/lib/seller-hub/card-seed";
 import { ArticleChip, HubBadge, HubButton, HubPhoto, RubleGlyph, hub, hubNumeric, hubSans, hubSerif } from "./hub-ui";
@@ -238,20 +238,7 @@ function StrategyConfirm({ item, titleByNm, startAt, auto, onAuto, busy, onConfi
                 </div>
               ))}
             </dl>
-            {program.length > 0 ? (
-              <div className="mt-4 flex flex-wrap gap-1.5">
-                {program.slice(0, 3).map((step, index) => {
-                  const Icon = planActionIcon(step.action!.type);
-                  return (
-                    <span key={index} className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[13px] font-semibold" style={{ ...hubSans, backgroundColor: hub.limeWash, borderColor: "rgba(165, 232, 58, 0.6)", color: hub.text }}>
-                      <Icon className="h-3.5 w-3.5 shrink-0" />
-                      {describePlanAction(step.action!)}
-                    </span>
-                  );
-                })}
-                {program.length > 3 ? <span className="px-1 py-1 text-[13px]" style={{ ...hubSans, color: hub.textSubtle }}>и ещё {program.length - 3}</span> : null}
-              </div>
-            ) : null}
+            {program.length > 0 ? <PlanPreview findingId={f.id} auto={auto} /> : null}
           </>
         ) : (
           <p className="mt-5 text-pretty text-[15px] leading-[1.5]" style={{ ...hubSans, color: hub.text }}>{f.action?.reason ?? f.title}</p>
@@ -262,7 +249,7 @@ function StrategyConfirm({ item, titleByNm, startAt, auto, onAuto, busy, onConfi
         <p className="mt-3 flex items-start gap-2.5 rounded-[14px] px-4 py-3 text-[13.5px] leading-[1.5]" style={{ ...hubSans, backgroundColor: hub.canvas, color: hub.textMuted, boxShadow: `inset 0 0 0 1px ${hub.borderSoft}` }}>
           <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.75} style={{ color: hub.limeRing }} aria-hidden />
           <span>
-            {auto && program.length > 0 ? "Изменения уйдут в Wildberries без вашей кнопки. Остановить план можно в любой момент." : "В кабинет ничего не уйдёт без вашего «да». Остановить можно в любой момент."}
+            {auto && program.length > 0 ? "Изменения уйдут в Wildberries без вашей кнопки, кроме шагов с предупреждением. Остановить план можно в любой момент." : "В кабинет ничего не уйдёт без вашего «да». Остановить можно в любой момент."}
             {startAt ? ` Старт: ${new Date(startAt).toLocaleString("ru-RU", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" })}.` : " Старт сразу после принятия."}
           </span>
         </p>

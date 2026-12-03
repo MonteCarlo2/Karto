@@ -1,3 +1,4 @@
+import { loadMissingDocs } from "@/lib/seller-hub/card-documents-cache";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { moscowDateKey } from "@/lib/seller-hub/complete-days";
 import { taskFactsFromSnapshot } from "@/lib/seller-hub/task-engine/facts";
@@ -62,6 +63,7 @@ export function adFactsFor(adsStats: SellerCatalogSnapshot["adsStats"] | undefin
 }
 
 export async function loadScenarioProducts(db: SupabaseClient, userId: string, snapshot: SellerCatalogSnapshot, nowMs: number): Promise<ScenarioProduct[]> {
+  const missingDocs = await loadMissingDocs(db, userId);
   const todayKey = moscowDateKey(nowMs);
   const since = new Date(nowMs - HISTORY_DAYS * 86_400_000).toISOString().slice(0, 10);
   const [ordersByNm, ratings, snippets] = await Promise.all([loadOrdersByNm(db, userId, since), loadFeedbackRatings(db, userId), loadNegativeSnippets(db, userId, nowMs).catch(() => new Map<string, string[]>())]);
@@ -112,7 +114,7 @@ export async function loadScenarioProducts(db: SupabaseClient, userId: string, s
         .filter((o) => o.inPromo === false && o.canManage && o.planPrice != null && o.cohort !== "loss")
         .map((o) => ({ promoId: o.promoId, name: o.promoName, endAt: o.endAt, cohort: o.cohort, marginPromoPercent: o.marginPromoPercent, planPrice: o.planPrice, planDiscount: snapshot.promotionEntryTerms?.[o.promoId]?.[fact.nmId]?.planDiscount ?? null })),
       promos: (fact.promoOffers ?? []).filter((o) => o.inPromo === true && o.canManage).map((o) => ({ promoId: o.promoId, name: o.promoName, endAt: o.endAt, cohort: o.cohort, marginPromoPercent: o.marginPromoPercent, planPrice: o.planPrice })),
-      card: { description: item?.description ?? "", brand: item?.brand ?? "", category: item?.category ?? "", characteristics: item?.characteristics ?? [], categoryCharcs: item?.categoryCharcs ?? [] },
+      card: { description: item?.description ?? "", brand: item?.brand ?? "", category: item?.category ?? "", characteristics: item?.characteristics ?? [], categoryCharcs: item?.categoryCharcs ?? [], documentsMissing: item?.documentsMissing === true || missingDocs.has(fact.nmId) },
       ai: signals
         ? {
             facts: {

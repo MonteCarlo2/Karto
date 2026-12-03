@@ -83,10 +83,11 @@ export function inverseAction(a: TgAction): TgAction | null {
       return {
         type: "characteristics",
         nmId: a.nmId,
+        ...(a.acceptDocsRisk ? { acceptDocsRisk: true } : {}),
         changes: a.changes.map((c) => ({ charcId: c.charcId, name: c.name, numeric: c.numeric, value: c.previous ?? "", previous: c.remove ? null : String(c.value), ...(c.previous == null ? { remove: true } : {}) })),
       };
     case "content":
-      return a.previousText.trim() ? { type: "content", nmId: a.nmId, field: a.field, text: a.previousText, previousText: a.text } : null;
+      return a.previousText.trim() ? { type: "content", nmId: a.nmId, field: a.field, text: a.previousText, previousText: a.text, ...(a.acceptDocsRisk ? { acceptDocsRisk: true } : {}) } : null;
     case "placements":
       return a.previousSearch != null && a.previousRecommendations != null ? { type: "placements", advertId: a.advertId, search: a.previousSearch, recommendations: a.previousRecommendations, previousSearch: a.search, previousRecommendations: a.recommendations } : null;
     case "plan_step":
@@ -212,9 +213,9 @@ export async function runWbAction(token: string, a: TgAction): Promise<WbResult>
     case "price":
       return applyPrices(token, [{ nmId: Number(a.nmId), price: a.baseRub, discount: a.discount, expected: { price: a.currentBaseRub ?? null, discount: a.discount } }]);
     case "characteristics":
-      return writeWbCard(token, { nmId: Number(a.nmId), characteristics: a.changes.map((c) => ({ id: c.charcId, value: c.value, numeric: c.numeric, remove: c.remove })) });
+      return writeWbCard(token, { nmId: Number(a.nmId), characteristics: a.changes.map((c) => ({ id: c.charcId, value: c.value, numeric: c.numeric, remove: c.remove })), acceptDocsRisk: a.acceptDocsRisk });
     case "content":
-      return writeWbCard(token, { nmId: Number(a.nmId), ...(a.field === "title" ? { title: a.text } : { description: a.text }) });
+      return writeWbCard(token, { nmId: Number(a.nmId), ...(a.field === "title" ? { title: a.text } : { description: a.text }), acceptDocsRisk: a.acceptDocsRisk });
     case "create_campaign": {
       const parsed = parseAdCreateRequest({ nmId: Number(a.nmId), name: a.name, confirmNmId: Number(a.nmId), ...(a.paymentType === "cpc" ? { paymentType: "cpc" } : {}) });
       return parsed.ok ? createWbAdCampaign(token, parsed.request) : { ok: false, error: parsed.error };

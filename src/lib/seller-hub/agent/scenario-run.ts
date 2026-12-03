@@ -44,7 +44,7 @@ export type ScenarioProduct = {
   promoOpen?: PromoOpenInfo[];
   /** Скидка WB Клуба сейчас, %. */
   clubDiscount?: number | null;
-  card?: { description: string; brand: string; category: string; characteristics?: Array<{ id?: number; name: string; value: string }>; categoryCharcs?: Array<{ id: number; name: string; required: boolean; type: number | null; unit: string | null; maxCount: number | null }> };
+  card?: { description: string; brand: string; category: string; characteristics?: Array<{ id?: number; name: string; value: string }>; categoryCharcs?: Array<{ id: number; name: string; required: boolean; type: number | null; unit: string | null; maxCount: number | null }>; documentsMissing?: boolean };
 };
 
 export type PromoInfo = { promoId: string; name: string; endAt: string | null; cohort: "boost" | "hold" | "loss" | "open"; marginPromoPercent: number | null; planPrice: number | null };

@@ -47,7 +47,7 @@ export async function askPlanStepsInTelegram(db: SupabaseClient, userId: string,
   const chatId = await chatOf(db, userId);
   if (!chatId) return 0;
   const { data: open } = await db.from("seller_hub_agent_proposals").select("id, action, facts, meta").eq("user_id", userId).eq("marketplace_id", "wildberries").eq("status", "open").is("resolution_note", null);
-  const steps = ((open ?? []) as Array<{ id: string; action: AgentAction; facts: unknown; meta: { strategy?: { findingId?: string; stepIndex?: number } } | null }>).filter((p) => p.meta?.strategy?.findingId);
+  const steps = ((open ?? []) as Array<{ id: string; action: AgentAction; facts: unknown; meta: { strategy?: { findingId?: string; stepIndex?: number }; docsRisk?: boolean } | null }>).filter((p) => p.meta?.strategy?.findingId);
   if (steps.length === 0) return 0;
   const { data: plans } = await db.from("seller_hub_ai_findings").select("id, title, autopilot, owner_accepted, strategy_state").eq("user_id", userId).in("id", [...new Set(steps.map((p) => p.meta!.strategy!.findingId!))]);
   const planById = new Map((plans ?? []).map((p) => [String(p.id), p]));
@@ -58,7 +58,7 @@ export async function askPlanStepsInTelegram(db: SupabaseClient, userId: string,
     const ref = p.meta!.strategy!;
     const plan = planById.get(ref.findingId!);
     const state = (plan?.strategy_state ?? null) as { status?: string; pausedAt?: string; autoAllAt?: string } | null;
-    if (!plan || plan.owner_accepted !== true || state?.status !== "running" || state.pausedAt || (plan.autopilot === true && state.autoAllAt)) continue;
+    if (!plan || plan.owner_accepted !== true || state?.status !== "running" || state.pausedAt || (plan.autopilot === true && state.autoAllAt && !p.meta?.docsRisk)) continue;
     const { count } = await db.from(PENDING).select("short_id", { count: "exact", head: true }).eq("user_id", userId).eq("action->>proposalId", p.id);
     if ((count ?? 0) > 0) continue;
     const action = { type: "plan_step" as const, proposalId: p.id, action: p.action, undoRef: { findingId: ref.findingId!, stepIndex: ref.stepIndex! } };

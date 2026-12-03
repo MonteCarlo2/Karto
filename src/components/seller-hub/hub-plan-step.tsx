@@ -1,8 +1,8 @@
 "use client";
 
-import { useState } from "react";
-import { ArrowRight, Check, Loader2, Undo2 } from "lucide-react";
-import { cancelSellerHubPlanStep, confirmSellerHubPlanStep, prepareSellerHubPlanStep, undoSellerHubPlanStep, type SellerHubPlanProposal } from "@/lib/seller-hub/client-api";
+import { useEffect, useState } from "react";
+import { ArrowRight, Check, Loader2, TriangleAlert, Undo2 } from "lucide-react";
+import { cancelSellerHubPlanStep, confirmSellerHubPlanStep, prepareSellerHubPlanStep, previewSellerHubPlan, undoSellerHubPlanStep, type SellerHubPlanPreview, type SellerHubPlanProposal } from "@/lib/seller-hub/client-api";
 import type { PlanStepLog } from "@/lib/seller-hub/agent/plan-exec";
 import { AgentSwitch } from "./hub-agents-ui";
 import { HubButton, hub, hubNumeric, hubSans } from "./hub-ui";
@@ -15,11 +15,54 @@ export function PlanAutoSwitch({ checked, disabled, onChange, className = "" }: 
         <p className="text-[15px] font-semibold" style={{ ...hubSans, color: hub.text }}>Агент делает шаги сам</p>
         <p className="mt-1 max-w-[62ch] text-pretty text-[13.5px] leading-[1.5]" style={{ ...hubSans, color: hub.textMuted }}>
           {checked
-            ? "Без вопросов, в свой день: цена, акции, характеристики и реклама из этого плана. После каждого шага придёт сообщение, что изменено. Ваши шаги остаются за вами."
-            : "Выключено: перед каждым изменением агент спросит «Да, выполнить?» здесь или в Telegram."}
+            ? "Агент выполнит шаги программы в свой день без вопросов и пришлёт уведомление, что изменил. Ваши шаги остаются за вами."
+            : "Выключено: перед каждым изменением агент спросит «Да, выполнить?»."}
         </p>
       </div>
       <AgentSwitch label="Агент делает шаги плана сам" checked={checked} disabled={disabled} onChange={onChange} />
+    </div>
+  );
+}
+
+export function CardWarning({ text }: { text: string }) {
+  return (
+    <p className="flex items-start gap-2.5 rounded-[12px] px-3.5 py-3 text-pretty text-[13.5px] leading-[1.5]" style={{ ...hubSans, backgroundColor: hub.warnSoft, color: hub.text }}>
+      <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={2} style={{ color: hub.warn }} aria-hidden />
+      <span>{text}</span>
+    </p>
+  );
+}
+
+/** В окне принятия: что именно изменит программа, тем же видом, что и после выполнения. */
+export function PlanPreview({ findingId, auto }: { findingId: string; auto: boolean }) {
+  const [steps, setSteps] = useState<SellerHubPlanPreview[] | null>(null);
+  useEffect(() => {
+    let alive = true;
+    void previewSellerHubPlan(findingId).then((res) => {
+      if (alive) setSteps(res.ok ? (res.steps ?? []) : []);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [findingId]);
+  if (steps == null) return <div className="mt-4 h-20 animate-pulse rounded-[14px] motion-reduce:animate-none" style={{ backgroundColor: hub.greenSoft }} aria-label="Считаю изменения" />;
+  if (steps.length === 0) return null;
+  return (
+    <div className="mt-4">
+      <p className="text-[14px] font-semibold" style={{ ...hubSans, color: hub.text }}>{auto ? "Агент изменит сам" : "Агент изменит после вашего «да»"}</p>
+      <ul className="mt-2 space-y-2">
+        {steps.map((step) => (
+          <li key={step.stepIndex} className="rounded-[14px] px-4 py-3.5" style={{ backgroundColor: hub.greenSoft }}>
+            <p className="text-[13px] font-semibold first-letter:uppercase" style={{ ...hubSans, color: hub.greenDark }}>{step.when}</p>
+            {step.lines.length > 0 ? (
+              <ul className="mt-1.5 space-y-2">{step.lines.map((l) => <ChangeLine key={l} line={l} />)}</ul>
+            ) : (
+              <p className="mt-1 text-[14.5px] font-medium leading-[1.45] first-letter:uppercase [overflow-wrap:anywhere]" style={{ ...hubSans, color: hub.text }}>{step.title}</p>
+            )}
+            {step.warning ? <div className="mt-2.5"><CardWarning text={auto ? `${step.warning} Этот шаг агент сам не выполнит, а спросит вас.` : step.warning} /></div> : null}
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }
@@ -121,7 +164,7 @@ export function PlanStepRun({ findingId, index, canRun, pending, log, lastError,
               {log.undo ? (
                 <HubButton size="sm" variant="secondary" disabled={busy} onClick={() => void undo()}>
                   <Undo2 className="h-3.5 w-3.5" strokeWidth={2} />
-                  {askUndo ? "Точно вернуть? План встанет на паузу" : "Вернуть как было"}
+                  {askUndo ? (log.action.type === "characteristics" || log.action.type === "content" ? "Точно? Карточка снова уйдёт на проверку" : "Точно вернуть? План встанет на паузу") : "Вернуть как было"}
                 </HubButton>
               ) : (
                 <p className="text-[13px]" style={{ ...hubSans, color: hub.textSubtle }}>Это действие автоматически не возвращается.</p>
@@ -141,10 +184,11 @@ export function PlanStepRun({ findingId, index, canRun, pending, log, lastError,
           <p className="text-[15px] font-semibold" style={{ ...hubSans, color: hub.text }}>Выполнить этот шаг?</p>
           <ul className="mt-3 space-y-2.5">{proposal.lines.map((l) => <ChangeLine key={l} line={l} />)}</ul>
           <p className="mt-3 max-w-[64ch] text-pretty text-[13.5px] leading-[1.5]" style={{ ...hubSans, color: hub.textMuted }}>{proposal.effect}</p>
+          {proposal.warning ? <div className="mt-3"><CardWarning text={proposal.warning} /></div> : null}
           <div className="mt-3.5 flex flex-wrap items-center gap-2">
             <HubButton size="sm" variant="primary" disabled={busy} onClick={() => void confirm(proposal.id)}>
               <Check className="h-3.5 w-3.5" strokeWidth={2.5} />
-              Да, выполнить
+              {proposal.warning ? "Понимаю риск, выполнить" : "Да, выполнить"}
             </HubButton>
             <HubButton size="sm" variant="ghost" disabled={busy} onClick={() => void later()}>Не сейчас</HubButton>
           </div>

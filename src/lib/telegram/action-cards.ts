@@ -1,4 +1,5 @@
 import { ACTION_SPECS } from "@/lib/seller-hub/agent/actions";
+import { DOCS_RISK_TEXT } from "@/lib/seller-hub/card-documents";
 import type { SellerCatalogSnapshot } from "@/lib/seller-hub/types";
 import { inverseAction, type PriceEditAction, type TgAction } from "./action-exec";
 import { orderDetails } from "@/lib/seller-hub/orders/preview";
@@ -116,6 +117,8 @@ export function actionCardHtml(a: TgAction, ctx: CardCtx, opts: { sandbox?: bool
   if (f.lines.length) parts.push(quote(f.lines.join("\n\n")));
   if (opts.why) parts.push(`💡 ${escapeHtml(clip(opts.why, 260))}`);
   parts.push(`${spec.risk === "high" ? "⚠️" : "ℹ️"} ${escapeHtml(clip(spec.note, 220))}`);
+  const inner = a.type === "plan_step" ? a.action : a;
+  if ((inner.type === "characteristics" || inner.type === "content") && inner.acceptDocsRisk) parts.push(`⚠️ ${bold(DOCS_RISK_TEXT)}`);
   parts.push(italic(inverseAction(a.type === "plan_step" ? a.action : a) || a.type === "order_create" ? "↩ Это можно будет отменить" : "Отменить это действие кнопкой нельзя"));
   if (opts.sandbox) parts.push(`🧪 ${italic("Тестовый режим: в кабинет ничего не уйдёт, это проверка")}`);
   return parts.join("\n\n");

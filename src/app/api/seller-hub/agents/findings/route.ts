@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { isOutdatedPlan } from "@/lib/seller-hub/plan-state/decide";
 import { PLAN_VERSION } from "@/lib/seller-hub/plan-state/write";
 import { requireSellerHubUser } from "@/lib/seller-hub/access";
-import { applyPlanChange, cancelPlanStep, preparePlanStep, setPlanAutopilot } from "@/lib/seller-hub/agent/plan-actions";
+import { applyPlanChange, cancelPlanStep, preparePlanStep, previewPlanSteps, setPlanAutopilot } from "@/lib/seller-hub/agent/plan-actions";
 import { executePlanProposal, pendingPlanProposals, undoPlanStep } from "@/lib/seller-hub/agent/plan-exec";
 import { syncAgentProposals } from "@/lib/seller-hub/agent/repository";
 import { composeSnapshot } from "@/lib/seller-hub/sync/derive";
@@ -107,6 +107,7 @@ export async function POST(request: NextRequest) {
         await applyPlanChange(dbn, auth.user.id);
         return NextResponse.json({ ok: true, message: res.message });
       }
+      if (body.action === "step_preview") return NextResponse.json({ ok: true, steps: await previewPlanSteps(dbn, auth.user.id, body.id) });
       if (index == null) return NextResponse.json({ ok: false, error: "Неверный запрос" }, { status: 400 });
       if (body.action === "step_prepare") {
         const res = await preparePlanStep(dbn, auth.user.id, body.id, index);

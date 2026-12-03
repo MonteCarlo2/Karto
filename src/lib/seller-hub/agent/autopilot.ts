@@ -126,7 +126,7 @@ export async function loadUsageToday(db: SupabaseClient, userId: string, nowMs: 
   return { actionsToday: (done ?? []).length, depositToday: (done ?? []).reduce((sum, r) => sum + ((r.action as AgentAction).type === "deposit" ? (r.action as { sumRub: number }).sumRub : 0), 0) };
 }
 
-type OpenProposal = { id: string; rule: string; action: AgentAction; meta: { strategy?: { findingId?: string } } | null };
+type OpenProposal = { id: string; rule: string; action: AgentAction; meta: { strategy?: { findingId?: string }; docsRisk?: boolean } | null };
 
 export type AutopilotRunResult = { considered: number; executed: number; failed: number; skipped: Array<{ id: string; reason: string }> };
 
@@ -155,7 +155,8 @@ export async function runAutopilot(input: { db: SupabaseClient; userId: string; 
     return plan?.autopilot === true && Boolean((plan.strategy_state as { autoAllAt?: string } | null)?.autoAllAt);
   };
   // Без разрешения «всё сам» план идёт по общим правилам автопилота: только безопасные виды и только когда он включён.
-  const candidates = possible.filter((p) => !p.meta?.strategy?.findingId || fullPlan(p) || (settings.enabled && isAutopilotType(p.action.type)));
+  // Правки карточек без разрешительных документов ждут человека: сам автопилот их не отправляет.
+  const candidates = possible.filter((p) => !p.meta?.docsRisk).filter((p) => !p.meta?.strategy?.findingId || fullPlan(p) || (settings.enabled && isAutopilotType(p.action.type)));
 
   const usage = await loadUsageToday(db, userId, nowMs);
 

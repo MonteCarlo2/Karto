@@ -1,4 +1,5 @@
 import { mergeCharacteristics, type CharcPatch } from "@/lib/seller-hub/card-characteristics";
+import { DOCS_RISK_CODE, DOCS_RISK_TEXT, documentsForUpdate, documentsMissing, type WbCardDocuments } from "@/lib/seller-hub/card-documents";
 import { descriptionForWb, WB_DESCRIPTION_LIMIT } from "@/lib/seller-hub/wb-description";
 import { safeSellerHubMessage, wbAuthorization } from "@/lib/seller-hub/wb-token";
 
@@ -16,6 +17,8 @@ type WbCard = {
   dimensions?: { length?: number; width?: number; height?: number; weightBrutto?: number };
   characteristics?: unknown[];
   sizes?: unknown[];
+  kizMarked?: boolean;
+  documents?: WbCardDocuments;
 };
 
 export type CardPatch = {
@@ -27,9 +30,11 @@ export type CardPatch = {
   width?: number;
   height?: number;
   characteristics?: CharcPatch[];
+  /** Человек видел предупреждение про документы и всё равно подтвердил правку. */
+  acceptDocsRisk?: boolean;
 };
 
-export type CardWriteResult = { ok: true } | { ok: false; error: string; status: number };
+export type CardWriteResult = { ok: true } | { ok: false; error: string; status: number; code?: string };
 
 export async function writeWbCard(token: string, patch: CardPatch): Promise<CardWriteResult> {
   const nmId = patch.nmId;
@@ -45,6 +50,9 @@ export async function writeWbCard(token: string, patch: CardPatch): Promise<Card
 
   const card = (listedJson.cards ?? []).find((row) => row.nmID === nmId);
   if (!card?.sizes?.length || !card.vendorCode) return { ok: false, error: "В карточке нет размеров. Её нельзя перезаписать частично, поэтому изменение не отправлено.", status: 409 };
+
+  // Проверяется по самой свежей карточке: без подтверждения человека такую правку не отправляет никто, и агент тоже.
+  if (documentsMissing(card.documents) && patch.acceptDocsRisk !== true) return { ok: false, error: DOCS_RISK_TEXT, status: 409, code: DOCS_RISK_CODE };
 
   const description = descriptionForWb(patch.description ?? card.description ?? "");
   if (description.length > WB_DESCRIPTION_LIMIT) return { ok: false, error: `Описание длиннее ${WB_DESCRIPTION_LIMIT} знаков. Wildberries такое поле не примет, я его не отправил.`, status: 400 };
@@ -69,13 +77,21 @@ export async function writeWbCard(token: string, patch: CardPatch): Promise<Card
         },
         characteristics: mergeCharacteristics(card.characteristics ?? [], patch.characteristics),
         sizes: card.sizes,
+        // Карточка перезаписывается целиком: без этих двух полей WB сбросил бы подтверждение маркировки и документы.
+        kizMarked: card.kizMarked === true,
+        ...(documentsForUpdate(card.documents) ? { documents: documentsForUpdate(card.documents) } : {}),
       },
     ]),
   });
 
-  if (!update.ok) {
-    const text = await update.text();
-    return { ok: false, error: safeSellerHubMessage(text || "WB не принял карточку", token), status: 502 };
+  const answer = await update.text();
+  let refused = "";
+  try {
+    const parsed = JSON.parse(answer) as { error?: boolean; errorText?: string };
+    if (parsed.error) refused = parsed.errorText || "WB не принял карточку";
+  } catch {
+    // Пустой или не разобранный ответ при успешном коде: WB принял запрос.
   }
+  if (!update.ok || refused) return { ok: false, error: safeSellerHubMessage(refused || answer || "WB не принял карточку", token), status: 502 };
   return { ok: true };
 }

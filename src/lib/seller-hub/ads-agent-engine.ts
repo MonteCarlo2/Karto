@@ -126,7 +126,7 @@ export type AgentAction =
   /** Выход товара из акции WB (календарной): прежние условия участия вернуть через API нельзя, повторный вход делается вручную на странице акции. */
   | { type: "promo_exit"; promoId: string; promoName: string; nmId: string }
   /** Правка характеристик карточки: replace по идентификатору. previous нужен для показа «было → станет» и отката (null: характеристика была пустой). */
-  | { type: "characteristics"; nmId: string; changes: Array<{ charcId: number; name: string; value: string | number; numeric: boolean; previous: string | null; remove?: boolean }> }
+  | { type: "characteristics"; nmId: string; changes: Array<{ charcId: number; name: string; value: string | number; numeric: boolean; previous: string | null; remove?: boolean }>; /** Предложение показано с предупреждением про документы: «да» человека его принимает. */ acceptDocsRisk?: boolean }
   /** Минус-фразы кампании по товару: показы по этим запросам прекращаются. */
   | { type: "minus_phrases"; advertId: string; nmId: string; queries: string[] }
   /** Где показывается реклама кампании: в поиске и/или в рекомендациях. previous нужен для отката. */
@@ -137,7 +137,7 @@ export type AgentAction =
   | { type: "promo_join"; promoId: string; promoName: string; nmId: string; planPrice: number; planDiscount: number | null; basePrice: number | null; discountedPrice: number | null; discountPercent: number | null }
   /** Скидка WB Клуба, целые проценты. previousPercent нужен для отката. */
   | { type: "club_discount"; nmId: string; clubPercent: number; previousPercent: number | null }
-  | { type: "content"; nmId: string; field: "title" | "description"; text: string; previousText: string }
+  | { type: "content"; acceptDocsRisk?: boolean; nmId: string; field: "title" | "description"; text: string; previousText: string }
   | { type: "price"; nmId: string; targetRub: number; baseRub: number; discount: number; currentRub: number;
       /** Базовая цена, которую видел человек, когда агент предложил действие: перед записью сверяется с WB. */
       currentBaseRub?: number | null };

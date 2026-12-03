@@ -12,6 +12,10 @@ import { describePlanAction, type PlanAction, type ProgramStepRef } from "./stra
 
 export type StepProposalResult = { proposal: AgentProposal | null; skip: string | null };
 
+/** Карточка без документов: предложение с высоким риском и пометкой, по которой автопилот его не трогает. */
+const cardRisk = (product: ScenarioProduct, meta: Record<string, unknown>) =>
+  product.card?.documentsMissing ? { risk: "high" as const, meta: { ...meta, docsRisk: true } } : { risk: "medium" as const };
+
 const round2 = (v: number) => Math.round(v * 100) / 100;
 const ACTIVE = 9;
 
@@ -254,8 +258,8 @@ export function adsStepProposal(input: { ref: ProgramStepRef; findingId: string;
         title: `Изменить характеристики карточки «${product.title.slice(0, 50)}» (${changes.length})`,
         facts: [...base.facts, ...changes.map((c) => `${c.name}: ${c.previous ?? "не заполнено"} → ${c.value}`)],
         effect: "Характеристики влияют на поиск и фильтры. Прежние значения сохранены: вернуть можно одной кнопкой.",
-        risk: "medium",
-        action: { type: "characteristics", nmId, changes },
+        ...cardRisk(product, meta),
+        action: { type: "characteristics", nmId, changes, ...(product.card?.documentsMissing ? { acceptDocsRisk: true } : {}) },
       },
       skip: null,
     };
@@ -272,8 +276,8 @@ export function adsStepProposal(input: { ref: ProgramStepRef; findingId: string;
         title: `${action.field === "title" ? "Изменить название" : "Изменить описание"} карточки «${product.title.slice(0, 50)}»`,
         facts: [...base.facts, `Было: ${cut(previous)}`, `Станет: ${cut(action.text)}`],
         effect: "Текст карточки влияет на поиск и конверсию; WB может применять изменение с задержкой. Прежний текст сохранён, вернуть можно в один клик.",
-        risk: "medium",
-        action: { type: "content", nmId, field: action.field, text: action.text, previousText: previous },
+        ...cardRisk(product, meta),
+        action: { type: "content", nmId, field: action.field, text: action.text, previousText: previous, ...(product.card?.documentsMissing ? { acceptDocsRisk: true } : {}) },
       },
       skip: null,
     };

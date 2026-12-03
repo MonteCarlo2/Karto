@@ -8,6 +8,7 @@ import type {
   SellerPromotionRow,
   SellerSuppliesSnapshot,
 } from "@/lib/seller-hub/types";
+import { documentsMissing, type WbCardDocuments } from "@/lib/seller-hub/card-documents";
 import { fetchWbAdsSnapshot } from "./advert-client";
 import { fetchWbFboStocksMap, fetchWbSalesSummary } from "./analytics-client";
 import { fetchCabinetExtras } from "./cabinet-extra";
@@ -206,6 +207,7 @@ type WbContentCard = {
   };
   sizes?: Array<Record<string, unknown> & { skus?: string[]; techSize?: string; chrtID?: number }>;
   characteristics?: Array<{ id?: number; name?: string; value?: unknown }>;
+  documents?: WbCardDocuments;
   createdAt?: string;
   updatedAt?: string;
 };
@@ -667,6 +669,7 @@ function mapCard(card: WbContentCard): SellerCatalogItem {
     filledCharacteristics: countFilledCharacteristics(card.characteristics),
     characteristicNames: filledCharacteristicNames(card.characteristics),
     characteristics: filledCharacteristicValues(card.characteristics),
+    documentsMissing: documentsMissing(card.documents),
     promotionIds: [],
     createdAt: card.createdAt,
     updatedAt: card.updatedAt,

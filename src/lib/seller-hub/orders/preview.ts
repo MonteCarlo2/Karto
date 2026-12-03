@@ -40,7 +40,7 @@ export function orderDetails(input: OrderInput, ctx: OrderDetailCtx = {}, nowMs 
 
   if (input.kind === "remind") {
     const p = input.params as RemindParams;
-    rows.push({ label: "Что сделает", text: p.promoDaysBefore ? `Пришлёт уведомление в Telegram и в кабинете за ${p.promoDaysBefore} ${daysWord(p.promoDaysBefore)} до начала любой акции Wildberries: название и даты. Об одной акции пишет один раз.` : `Пришлёт напоминание: «${p.text}».` });
+    rows.push({ label: "Что сделает", text: p.promoDaysBefore ? `Пришлёт уведомление за ${p.promoDaysBefore} ${daysWord(p.promoDaysBefore)} до начала любой акции Wildberries: название и даты. Об одной акции пишет один раз.` : `Пришлёт напоминание: «${p.text}».` });
   } else if (input.kind === "ads_deposit") {
     const p = input.params as AdsDepositParams;
     const name = ctx.campaignName?.(p.campaignId) ?? `кампания ${p.campaignId}`;

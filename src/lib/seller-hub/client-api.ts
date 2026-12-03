@@ -419,11 +419,13 @@ export async function updateSellerHubCard(params: {
   length?: number;
   width?: number;
   height?: number;
+  acceptDocsRisk?: boolean;
 }): Promise<{ ok: boolean; error?: string }> {
   const res = await autoRepliesAuthorizedFetch("/api/seller-hub/wildberries/cards/update", {
     method: "POST",
     body: JSON.stringify({
       nmId: params.nmId,
+      acceptDocsRisk: params.acceptDocsRisk,
       title: params.title,
       description: params.description,
       vendorCode: params.vendorCode,
@@ -434,7 +436,12 @@ export async function updateSellerHubCard(params: {
     }),
     timeoutMs: 60_000,
   });
-  const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
+  const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string; code?: string };
+  // У карточки нет документов: правку отправляем только после того, как человек прочитал предупреждение и согласился.
+  if (data.code === "docs_risk" && !params.acceptDocsRisk && typeof window !== "undefined") {
+    if (window.confirm(`${data.error}\n\nВсё равно отправить изменение?`)) return updateSellerHubCard({ ...params, acceptDocsRisk: true });
+    return { ok: false, error: "Изменение не отправлено: в карточке нет разрешительных документов." };
+  }
   if (!res.ok || !data.ok) return { ok: false, error: data.error ?? httpErrorText(res.status) };
   return { ok: true };
 }
@@ -1654,6 +1661,9 @@ async function planPost<T extends { ok?: boolean; error?: string }>(body: Record
 
 /** Что изменится, если выполнить шаг плана сейчас. В кабинет ничего не отправляет. */
 export const prepareSellerHubPlanStep = (id: string, stepIndex: number) => planPost<{ ok: boolean; error?: string; proposal?: SellerHubPlanProposal }>({ id, action: "step_prepare", stepIndex }, 60_000);
+export type SellerHubPlanPreview = import("@/lib/seller-hub/agent/plan-actions").PlanStepPreview;
+/** Что изменит программа по каждому шагу плана: для окна принятия. Только считает. */
+export const previewSellerHubPlan = (id: string) => planPost<{ ok: boolean; error?: string; steps?: SellerHubPlanPreview[] }>({ id, action: "step_preview" }, 40_000);
 /** Шаги плана, которые уже ждут «да». */
 export const loadSellerHubPlanPending = (id: string) => planPost<{ ok: boolean; error?: string; proposals?: SellerHubPlanProposal[] }>({ id, action: "step_pending" }, 20_000);
 /** «Да, выполни»: изменение уходит в Wildberries. */

@@ -22,7 +22,7 @@ async function handlePost(request: NextRequest) {
   }
 
   const result = await writeWbCard(access.token, { ...body, nmId });
-  return result.ok ? NextResponse.json({ ok: true }) : NextResponse.json({ ok: false, error: result.error }, { status: result.status });
+  return result.ok ? NextResponse.json({ ok: true }) : NextResponse.json({ ok: false, error: result.error, code: result.code }, { status: result.status });
 }
 
 /** После изменения в кабинете серверный снимок устарел: помечаем источники, воркер перечитает их в ближайшую минуту. */

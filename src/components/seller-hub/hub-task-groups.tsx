@@ -41,19 +41,17 @@ export function TaskGroupRow({ title, problem, action, level, count, children }:
   );
 }
 
-/** Задачи того же товара под его планом: приставка к карточке, тёмная полоса и счётчик. Лайм здесь не нужен: он для главных действий. */
+/** Задачи того же товара под его планом: тихая строка под карточкой. Видно, но не спорит с планом. */
 export function PlanTasksFold({ count, children }: { count: number; children: ReactNode }) {
   const [open, setOpen] = useState(false);
   return (
     <li className="!mt-0 pl-6">
-      <div className="border-l-[3px] pl-5 pt-2" style={{ borderColor: hub.ink }}>
-        <button type="button" aria-expanded={open} onClick={() => setOpen((v) => !v)} className="flex w-full items-center gap-3 rounded-[14px] px-4 py-3 text-left outline-none transition-colors hover:brightness-[0.98] focus-visible:shadow-[0_0_0_2px_var(--hub-lime-ring)]" style={{ ...hubSans, backgroundColor: hub.surfaceMuted }}>
-          <span className="inline-flex h-7 min-w-7 shrink-0 items-center justify-center rounded-full px-2 text-[13px] font-semibold text-white" style={{ backgroundColor: hub.ink }}>{count}</span>
-          <span className="min-w-0 flex-1 text-[14.5px] font-semibold" style={{ color: hub.text }}>Что ещё замечено по этому товару</span>
-          <span className="shrink-0 text-[13px] font-medium" style={{ color: hub.textMuted }}>{open ? "Свернуть" : "Показать"}</span>
-          <ChevronDown className={`h-4 w-4 shrink-0 transition-transform ${open ? "rotate-180" : ""}`} strokeWidth={1.75} style={{ color: hub.textMuted }} />
+      <div className="border-l-2 pl-4 pt-1.5" style={{ borderColor: hub.borderCard }}>
+        <button type="button" aria-expanded={open} onClick={() => setOpen((v) => !v)} className="inline-flex min-h-9 items-center gap-2 rounded-full px-3 text-[13.5px] font-medium outline-none transition-colors hover:bg-[var(--hub-surface-muted)] focus-visible:shadow-[0_0_0_2px_var(--hub-lime-ring)]" style={{ ...hubSans, color: hub.textMuted }}>
+          Ещё по этому товару: {count} {count % 10 === 1 && count % 100 !== 11 ? "замечание" : count % 10 >= 2 && count % 10 <= 4 && (count % 100 < 10 || count % 100 >= 20) ? "замечания" : "замечаний"}
+          <ChevronDown className={`h-4 w-4 shrink-0 transition-transform ${open ? "rotate-180" : ""}`} strokeWidth={1.75} aria-hidden />
         </button>
-        {open ? <ul className="mt-3 space-y-3 pb-1">{children}</ul> : null}
+        {open ? <ul className="mt-2 space-y-3 pb-1">{children}</ul> : null}
       </div>
     </li>
   );

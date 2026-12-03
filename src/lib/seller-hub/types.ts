@@ -81,6 +81,8 @@ export type SellerCatalogItem = {
   characteristicNames?: string[];
   /** Заполненные характеристики со значениями (до 40): ИИ правит текст карточки только по ним и по описанию. */
   characteristics?: Array<{ id?: number; name: string; value: string }>;
+  /** WB пометил, что у карточки нет разрешительных документов: правка отправит её на проверку. */
+  documentsMissing?: boolean;
   /** Характеристики категории товара с идентификаторами (из справочника WB). */
   categoryCharcs?: Array<{ id: number; name: string; required: boolean; type: number | null; unit: string | null; maxCount: number | null }>;
   /** Сколько полей в справочнике предмета. Нет поля — справочник ещё не читали. */
