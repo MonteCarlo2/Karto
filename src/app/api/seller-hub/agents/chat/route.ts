@@ -40,6 +40,16 @@ async function handle(request: NextRequest, onPhase?: (phase: import("@/lib/sell
   if (!body) return NextResponse.json({ ok: false, error: "Неверный запрос" }, { status: 400 });
   const db = createServerClient();
   const chatId = typeof body.chatId === "string" ? body.chatId : null;
+  if (body.action === "clear-history") {
+    const { error } = await db.from("seller_hub_ai_chats")
+      .update({ state: "closed", updated_at: new Date().toISOString() })
+      .eq("user_id", auth.user.id)
+      .eq("marketplace_id", MARKETPLACE)
+      .eq("channel", "web")
+      .neq("state", "closed");
+    if (error) return NextResponse.json({ ok: false, error: "Не удалось очистить историю" }, { status: 502 });
+    return NextResponse.json({ ok: true });
+  }
   if (body.action === "close" && chatId) {
     await db.from("seller_hub_ai_chats").update({ state: "closed", updated_at: new Date().toISOString() }).eq("id", chatId).eq("user_id", auth.user.id);
     // Планы закрытого диалога, которые владелец не принял, убираем из ленты: иначе пробные постановки копятся и мешают.

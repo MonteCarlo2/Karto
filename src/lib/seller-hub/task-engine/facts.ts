@@ -1,3 +1,4 @@
+import { jamReport } from "../jam";
 import { salesWindowShift } from "@/lib/seller-hub/event-engine/compare";
 import { productUnitEconomics, productWindowEconomics } from "@/lib/seller-hub/product-economics";
 import {
@@ -304,6 +305,8 @@ export function taskFactsFromSnapshot(
       createdAt: item.createdAt ?? null,
       paceSource,
       funnelStatus,
+      searchPosition:jamReport(snapshot,Date.now(),true)?.rows[nmId]?.position,
+      priorSearchPosition:jamReport(snapshot,Date.now(),true)?.rows[nmId]?.previous?.position,
       orders: funnelRow ? funnelRow.orders : null,
       priorOrders: funnelRow ? funnelRow.priorOrders : null,
       ordersPerDay: funnelRow ? funnelRow.ordersPerDay : null,

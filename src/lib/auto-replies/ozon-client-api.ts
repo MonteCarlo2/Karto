@@ -13,7 +13,8 @@ async function getAccessToken(): Promise<string | null> {
 export async function verifyOzonConnection(
   clientId: string,
   apiKey: string,
-  sellerNameHint?: string | null
+  sellerNameHint?: string | null,
+  shopId?: string
 ) {
   const token = await getAccessToken();
   if (!token) throw new Error("Войдите в аккаунт KARTO");
@@ -24,7 +25,7 @@ export async function verifyOzonConnection(
       "Content-Type": "application/json",
       Authorization: `Bearer ${token}`,
     },
-    body: JSON.stringify({ clientId, apiKey, sellerNameHint }),
+    body: JSON.stringify({ clientId, apiKey, sellerNameHint, shopId }),
   });
 
   const data = (await res.json()) as {

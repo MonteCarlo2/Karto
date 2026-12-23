@@ -6,6 +6,7 @@ import type { SellerCatalogSnapshot, SellerHubConnection } from "@/lib/seller-hu
 import { HubButton, HubEmptyState, HubPanel } from "./hub-ui";
 import type { SellerProductEvent } from "@/lib/seller-hub/event-engine/types";
 import { HubOverviewBoard } from "./hub-overview-board";
+import type { SellerTask } from "@/lib/seller-hub/task-engine/types";
 
 export function HubOverview({
   snapshot,
@@ -16,6 +17,8 @@ export function HubOverview({
   onSync,
   onNavigate,
   onOpenReviews,
+  demo = false,
+  demoTasks,
 }: {
   snapshot?: SellerCatalogSnapshot;
   events?: SellerProductEvent[];
@@ -26,6 +29,9 @@ export function HubOverview({
   onSync: () => void;
   onNavigate: (area: SellerHubAreaId) => void;
   onOpenReviews: () => void;
+  /** Изолированный просмотр: не загружать данные авторизованного кабинета. */
+  demo?: boolean;
+  demoTasks?: SellerTask[];
 }) {
   const items = snapshot?.items ?? [];
   const isConnected = connection.status === "active" && Boolean(connection.verifiedAt);
@@ -48,7 +54,7 @@ export function HubOverview({
               ? "Запустите выгрузку: KARTO соберёт заказы, продажи, остатки, рекламу и отзывы в один обзор."
               : hasStaleSnapshot
                 ? "В браузере лежит прошлая выгрузка. Пока кабинет не подключён, эти цифры скрыты — иначе они выглядят как живые данные магазина."
-                : "Вставьте персональный API-токен в разделе «Кабинет и API». После выгрузки здесь появятся заказы, продажи и баланс."
+                : "Вставьте API-токен Wildberries в разделе «Кабинет и API». После выгрузки здесь появятся заказы, продажи и баланс."
           }
           action={
             isConnected ? (
@@ -69,6 +75,6 @@ export function HubOverview({
   }
 
   return (
-    <HubOverviewBoard eventsReady={eventsReady} snapshot={snapshot} events={events} onNavigate={onNavigate} onOpenReviews={onOpenReviews} />
+    <HubOverviewBoard demo={demo} demoTasks={demoTasks} eventsReady={eventsReady} snapshot={snapshot} events={events} onNavigate={onNavigate} onOpenReviews={onOpenReviews} />
   );
 }

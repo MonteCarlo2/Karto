@@ -54,10 +54,19 @@ export async function writeWbCard(token: string, patch: CardPatch): Promise<Card
   // Проверяется по самой свежей карточке: без подтверждения человека такую правку не отправляет никто, и агент тоже.
   if (documentsMissing(card.documents) && patch.acceptDocsRisk !== true) return { ok: false, error: DOCS_RISK_TEXT, status: 409, code: DOCS_RISK_CODE };
 
-  const description = descriptionForWb(patch.description ?? card.description ?? "");
+  const description = patch.description == null ? card.description ?? "" : descriptionForWb(patch.description);
   if (description.length > WB_DESCRIPTION_LIMIT) return { ok: false, error: `Описание длиннее ${WB_DESCRIPTION_LIMIT} знаков. Wildberries такое поле не примет, я его не отправил.`, status: 400 };
 
-  const side = (next: number | undefined, current: number | undefined) => (Number.isFinite(next) ? Math.round(next as number) : current);
+  const dimensions = {
+    length: patch.length ?? card.dimensions?.length,
+    width: patch.width ?? card.dimensions?.width,
+    height: patch.height ?? card.dimensions?.height,
+    weightBrutto: card.dimensions?.weightBrutto,
+  };
+  if ([patch.length, patch.width, patch.height].some(v => v !== undefined) &&
+      (![dimensions.length, dimensions.width, dimensions.height].every(v => Number.isSafeInteger(v) && Number(v) > 0) || !Number.isFinite(dimensions.weightBrutto) || Number(dimensions.weightBrutto) <= 0)) {
+    return {ok:false,status:409,error:"Проверьте три габарита в целых сантиметрах и вес упаковки в WB. Изменения не отправлены."};
+  }
 
   const update = await fetch("https://content-api.wildberries.ru/content/v2/cards/update", {
     method: "POST",
@@ -67,14 +76,9 @@ export async function writeWbCard(token: string, patch: CardPatch): Promise<Card
         nmID: nmId,
         vendorCode: patch.vendorCode?.trim() || card.vendorCode,
         brand: card.brand ?? "",
-        title: (patch.title ?? card.title ?? "").slice(0, 60),
+        title: patch.title == null ? card.title ?? "" : patch.title.slice(0, 60),
         description,
-        dimensions: {
-          length: side(patch.length, card.dimensions?.length),
-          width: side(patch.width, card.dimensions?.width),
-          height: side(patch.height, card.dimensions?.height),
-          weightBrutto: card.dimensions?.weightBrutto,
-        },
+        dimensions,
         characteristics: mergeCharacteristics(card.characteristics ?? [], patch.characteristics),
         sizes: card.sizes,
         // Карточка перезаписывается целиком: без этих двух полей WB сбросил бы подтверждение маркировки и документы.

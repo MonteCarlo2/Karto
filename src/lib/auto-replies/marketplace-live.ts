@@ -109,19 +109,19 @@ export async function verifyMarketplaceConnection(
 
   connection: AutoRepliesConnectionSettings,
 
-  sellerNameHint?: string | null
-
+  sellerNameHint?: string | null,
+  shopId?: string
 ) {
 
   if (marketplaceId === "wildberries") {
 
-    return verifyWildberriesConnection(connection.apiKey, sellerNameHint);
+    return verifyWildberriesConnection(connection.apiKey, sellerNameHint, shopId);
 
   }
 
   if (marketplaceId === "ozon") {
 
-    return verifyOzonConnection(connection.clientId ?? "", connection.apiKey, sellerNameHint);
+    return verifyOzonConnection(connection.clientId ?? "", connection.apiKey, sellerNameHint, shopId);
 
   }
 
@@ -135,8 +135,7 @@ export async function verifyMarketplaceConnection(
 
       connection.businessId,
 
-      sellerNameHint
-
+      sellerNameHint, shopId
     );
 
   }

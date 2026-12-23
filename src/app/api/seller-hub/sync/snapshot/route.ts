@@ -1,3 +1,5 @@
+import type {SellerCatalogSnapshot} from "@/lib/seller-hub/types";
+import {jamReport} from "@/lib/seller-hub/jam";
 import { NextRequest, NextResponse } from "next/server";
 import { requireSellerHubUser } from "@/lib/seller-hub/access";
 import { serverSnapshotVersion } from "@/lib/seller-hub/sync/version";
@@ -45,7 +47,7 @@ export async function GET(request: NextRequest) {
   }
   const version = serverSnapshotVersion(loadedAt);
 
-  type Cached = { snapshot: unknown; sources: string[] };
+  type Cached = { snapshot: SellerCatalogSnapshot; sources: string[] };
   let composed = readSnapshotCache<Cached>(auth.user.id, marketplaceId, version);
   if (!composed) {
     const built = await composeSnapshot(new SyncStore(db), db, { userId: auth.user.id, marketplaceId });
@@ -55,7 +57,7 @@ export async function GET(request: NextRequest) {
   }
   return NextResponse.json({
     ok: true,
-    snapshot: composed.snapshot,
+    snapshot: {...composed.snapshot,jamReport:jamReport(composed.snapshot)},
     sources: composed.sources,
     loadedAt,
     lastActivityAt,

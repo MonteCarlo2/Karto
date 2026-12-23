@@ -1,3 +1,4 @@
+import { resolveMarketplaceKey } from "@/lib/auto-replies/resolve-key";
 import { NextRequest, NextResponse } from "next/server";
 
 import { parseApiKey, requireAutoRepliesUser } from "@/lib/auto-replies/api-auth";
@@ -66,9 +67,12 @@ export async function POST(request: NextRequest) {
 
 
 
+  const resolved = await resolveMarketplaceKey(auth.user.id, "yandex", body);
+  if (resolved.error) return NextResponse.json({ success: false, error: resolved.error }, { status: resolved.status });
+
   const parsed = parseYandexCredentials({
 
-    apiKey: parseApiKey(body.apiKey),
+    apiKey: parseApiKey(resolved.key),
 
     campaignId: body.campaignId,
 

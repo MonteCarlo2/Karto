@@ -14,7 +14,8 @@ export async function verifyYandexConnection(
   apiKey: string,
   campaignId: string,
   businessId: string | undefined,
-  sellerNameHint?: string | null
+  sellerNameHint?: string | null,
+  shopId?: string
 ) {
   const token = await getAccessToken();
   if (!token) throw new Error("Войдите в аккаунт KARTO");
@@ -25,7 +26,7 @@ export async function verifyYandexConnection(
       "Content-Type": "application/json",
       Authorization: `Bearer ${token}`,
     },
-    body: JSON.stringify({ apiKey, campaignId, businessId, sellerNameHint }),
+    body: JSON.stringify({ apiKey, campaignId, businessId, sellerNameHint, shopId }),
   });
 
   const data = (await res.json()) as {

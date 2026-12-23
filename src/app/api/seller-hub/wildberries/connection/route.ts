@@ -12,6 +12,7 @@ import {
   type WbTokenFlowResult,
 } from "@/lib/seller-hub/wb-token";
 import { supabaseSellerHubSecretDb } from "@/lib/seller-hub/wb-token-store";
+import { readWbTokenInfo, wbConnectionError } from "@/lib/seller-hub/wb-token-info";
 import { verifyWildberriesContentAccess } from "@/lib/services/wildberries/content-client";
 
 const READ_ERROR = "Не удалось прочитать подключение кабинета";
@@ -47,7 +48,9 @@ export async function GET(request: NextRequest) {
   const opened = await openSellerHubWbToken(auth.user.id, supabaseSellerHubSecretDb(createServerClient()));
   if (opened.ok) {
     const expiresAt = wbTokenExpiresAt(opened.token);
-    return NextResponse.json({ ok: true, connected: true, expiresAt });
+    // Сам токен в браузер не уходит: только тип, категории и режим доступа.
+    const info = readWbTokenInfo(opened.token);
+    return NextResponse.json({ ok: true, connected: true, expiresAt, info });
   }
   if (opened.reason === "missing") return NextResponse.json({ ok: true, connected: false });
   return NextResponse.json({ ok: false, error: READ_ERROR }, { status: 503 });
@@ -82,6 +85,8 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ ok: false, error: "Укажите API-токен Wildberries", keepLocal: true }, { status: 400 });
   }
 
+  const reason = wbConnectionError(apiKey);
+  if (reason) return NextResponse.json({ ok: false, error: reason, keepLocal: true }, { status: 400 });
   const verify = (token: string) => verifyWildberriesContentAccess(token);
   const result =
     action === "connect"

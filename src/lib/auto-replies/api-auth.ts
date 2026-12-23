@@ -11,7 +11,8 @@ export async function requireAutoRepliesUser(request: NextRequest) {
     return { error: "Не авторизован", status: 401 as const, user: null };
   }
 
-  const { user, failureHint } = await getUserFromBearerToken(token);
+  const sensitive = /\/(?:secrets\/(?:load|sync)|wildberries\/connection|(?:wildberries|ozon|yandex)\/verify)\/?$/.test(new URL(request.url).pathname);
+  const { user, failureHint } = await getUserFromBearerToken(token, sensitive);
   if (user) {
     return { error: null, status: 200 as const, user };
   }

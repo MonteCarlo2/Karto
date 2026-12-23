@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createServerClient } from "@/lib/supabase/server";
 import { createVideoProductTask } from "@/lib/services/wavespeed-video";
 import { computeProductVideoTokenCost } from "@/lib/video-token-pricing";
-import { consumeVideoTokens, addVideoTokens } from "@/lib/video-tokens";
+import { consumeVideoTokens } from "@/lib/video-tokens";
 import { recordVideoCharge } from "@/lib/services/video-charges";
 import { getCreditBalance } from "@/lib/credits";
 
@@ -108,7 +108,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const { ok: debited, error: debitErr } = await consumeVideoTokens(
+    const { ok: debited, error: debitErr, refund: giveBack, charge } = await consumeVideoTokens(
       supabase as never,
       user.id,
       tokenCost
@@ -141,12 +141,12 @@ export async function POST(request: NextRequest) {
         duration: duration as 5 | 10,
       });
     } catch (e) {
-      await addVideoTokens(supabase as never, user.id, tokenCost);
+      await giveBack?.();
       throw e;
     }
 
     console.log("✅ [generate-video-product] Задача создана:", taskId, "credits:", tokenCost);
-    await recordVideoCharge({ taskId, userId: user.id, amount: tokenCost, kind: "balance" });
+    await recordVideoCharge({ taskId, userId: user.id, amount: tokenCost, kind: "balance", fromTariff: charge?.fromTariff, tariffPeriod: charge?.period });
 
     const creditBalance = await getCreditBalance(supabase as never, user.id);
 

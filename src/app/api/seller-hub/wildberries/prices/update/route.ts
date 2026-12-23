@@ -15,6 +15,7 @@ import { fetchPricesByNmIds } from "@/lib/services/wildberries/content-client";
 import { updateWbPrices, waitForWbPriceUpload } from "@/lib/services/wildberries/prices-write-client";
 
 import { withSyncInvalidation } from "@/lib/seller-hub/sync/invalidate";
+import { withTariffAction } from "@/lib/seller-hub/tariffs/routes";
 export const maxDuration = 60;
 
 function payload(view: PriceWriteView) {
@@ -126,4 +127,4 @@ async function handlePost(request: NextRequest) {
 }
 
 /** После изменения в кабинете серверный снимок устарел: помечаем источники, воркер перечитает их в ближайшую минуту. */
-export const POST = withSyncInvalidation(handlePost, ["base"]);
+export const POST = withSyncInvalidation(withTariffAction("price", handlePost), ["base"]);

@@ -331,6 +331,8 @@ export function AiFindingCard({ item, ctx, compact = false, demoActions }: { ite
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [isOpen, confirming, closeId, closeDialog]);
+  const [removing, setRemoving] = useState<number | null>(null);
+  const [removeError, setRemoveError] = useState("");
   const { busy, setBusy, setItems, load, markStep, openIds, setOpenIds, startAtById, setStartAtById, autoById, setAutoById, titleByNm, cardByNm } = ctx;
   const [pending, setPending] = useState<SellerHubPlanProposal[]>([]);
   const [docsWarned, setDocsWarned] = useState(false);
@@ -690,6 +692,7 @@ export function AiFindingCard({ item, ctx, compact = false, demoActions }: { ite
                             const human = !p.action;
                             const done = prog?.status === "done";
                             const skipped = prog?.status === "skipped";
+                            if (p.excluded) return <li key={i} className="mb-4 flex items-center gap-4 text-sm" style={{color:hub.textSubtle}}><span className="w-8 text-center">{i+1}</span>Шаг убран из плана</li>;
                             const timing = whenIcon(p.day, p.when ?? "");
                             return (
                               <li key={i} className="relative grid grid-cols-[32px_minmax(0,1fr)] gap-x-4 pb-5 last:pb-0">
@@ -756,7 +759,7 @@ export function AiFindingCard({ item, ctx, compact = false, demoActions }: { ite
                                   ) : done || skipped ? (
                                     <p className="mt-2 text-[13px] leading-5" style={{ ...hubSans, color: hub.textSubtle }}>{done ? "Вы отметили: сделано" : "Пропущено"}</p>
                                   ) : null}
-                                  {p.action && f.ownerAccepted && state && !demoActions ? (
+                                  {removing !== i && p.action && f.ownerAccepted && state && !demoActions ? (
                                     <PlanStepRun
                                       findingId={f.id}
                                       index={i}
@@ -768,7 +771,24 @@ export function AiFindingCard({ item, ctx, compact = false, demoActions }: { ite
                                     />
                                   ) : null}
                                   <div className="mt-2 flex flex-wrap items-center gap-2 empty:hidden">
-                                    {p.flow && f.nmId ? (
+                                    {!done && !demoActions && list.filter(s => !s.excluded).length > 1 && (removing === i ? (
+                                      <div className="flex w-full flex-wrap items-center gap-2 rounded-xl bg-stone-50 p-3">
+                                        <p className="w-full text-sm">Убрать шаг №{i+1}? Агент больше не будет его выполнять.</p>
+                                        <HubButton size="sm" variant="secondary" disabled={busy === f.id} onClick={async () => {
+                                          setBusy(f.id);
+                                          try {
+                                            const result = await markSellerHubPlanStep(f.id,i,"exclude");
+                                            if (!result.ok) { setRemoveError(result.error || "Обновите план и повторите попытку."); return; }
+                                            await load();
+                                            setRemoving(null);
+                                          } catch { setRemoveError("Не удалось обновить план. Проверьте соединение."); }
+                                          finally { setBusy(null); }
+                                        }}>Убрать</HubButton>
+                                        <HubButton size="sm" variant="ghost" disabled={busy === f.id} onClick={() => setRemoving(null)}>Оставить</HubButton>
+                                        {removeError && <p role="alert" className="w-full text-sm text-red-800">{removeError}</p>}
+                                      </div>
+                                    ) : <HubButton size="sm" variant="ghost" disabled={busy === f.id} onClick={() => { setRemoving(i); setRemoveError(""); }}>− Убрать шаг</HubButton>)}
+                                    {removing !== i && p.flow && f.nmId ? (
                                       <a
                                         className="inline-flex h-9 items-center rounded-full border px-4 text-[13px] font-semibold outline-none transition-colors hover:bg-[var(--hub-surface-muted)] focus-visible:shadow-[0_0_0_2px_var(--hub-lime-ring)]"
                                         style={{ borderColor: hub.ink, color: hub.ink }}
@@ -781,7 +801,7 @@ export function AiFindingCard({ item, ctx, compact = false, demoActions }: { ite
                                         {p.flow === "visual" ? "Открыть в Потоке" : p.flow === "description" ? "Открыть SEO-описания" : "Открыть ответы на отзывы"}
                                       </a>
                                     ) : null}
-                                    {prog && human ? (
+                                    {removing !== i && prog && human ? (
                                       <>
                                         {prog.status !== "done" ? (
                                           <HubButton size="sm" variant="secondary" disabled={busy === f.id} onClick={() => void markStep(f.id, i, "done")}>

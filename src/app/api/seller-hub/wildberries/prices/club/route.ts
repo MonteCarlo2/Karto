@@ -6,6 +6,7 @@ import { WildberriesApiError } from "@/lib/services/wildberries/client";
 import { updateWbClubDiscount, waitForWbPriceUpload } from "@/lib/services/wildberries/prices-write-client";
 
 import { withSyncInvalidation } from "@/lib/seller-hub/sync/invalidate";
+import { withTariffAction } from "@/lib/seller-hub/tariffs/routes";
 export const maxDuration = 60;
 
 /** Скидка WB Клуба по одному или нескольким товарам. Запись в WB только по подтверждению владельца (кнопка «Выполнить» у предложения агента). */
@@ -51,4 +52,4 @@ async function handlePost(request: NextRequest) {
 }
 
 /** После изменения в кабинете серверный снимок устарел: помечаем источники, воркер перечитает их в ближайшую минуту. */
-export const POST = withSyncInvalidation(handlePost, ["base"]);
+export const POST = withSyncInvalidation(withTariffAction("club", handlePost), ["base"]);

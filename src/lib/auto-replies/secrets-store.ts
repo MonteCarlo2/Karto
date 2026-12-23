@@ -1,8 +1,9 @@
+import { isStoredRef } from "./stored-ref";
 const SECRETS_PREFIX = "karto-auto-replies-secrets-v1:";
 
 export type AutoReplySecretsRoot = {
   version: 1;
-  /** Ключ mpKey (shopId:marketplace) → API-токен. Только локально, никогда в Supabase. */
+  /** Ключ mpKey (shopId:marketplace) → ссылка на подключение. */
   tokens: Record<string, string>;
   updatedAt: string;
 };
@@ -21,9 +22,13 @@ export function readAutoReplySecrets(userId: string): AutoReplySecretsRoot {
     const raw = localStorage.getItem(secretsKey(userId));
     if (!raw) return emptySecrets();
     const data = JSON.parse(raw) as AutoReplySecretsRoot;
+    const tokens = Object.fromEntries(Object.entries(data.tokens ?? {}).filter(([, value]) => typeof value === "string" && isStoredRef(value)));
+    if (Object.keys(tokens).length !== Object.keys(data.tokens ?? {}).length) {
+      writeAutoReplySecrets(userId, { ...data, tokens });
+    }
     return {
       version: 1,
-      tokens: data.tokens && typeof data.tokens === "object" ? data.tokens : {},
+      tokens,
       updatedAt: typeof data.updatedAt === "string" ? data.updatedAt : new Date().toISOString(),
     };
   } catch {
@@ -38,7 +43,7 @@ export function writeAutoReplySecrets(userId: string, root: AutoReplySecretsRoot
       secretsKey(userId),
       JSON.stringify({
         version: 1,
-        tokens: root.tokens,
+        tokens: Object.fromEntries(Object.entries(root.tokens).filter(([, value]) => isStoredRef(value))),
         updatedAt: new Date().toISOString(),
       })
     );

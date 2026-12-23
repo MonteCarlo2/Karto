@@ -434,8 +434,10 @@ function TaskDialog({ event, busy, error, onCreate, onClose }: { event: SellerPr
 function NewsDetail({ detail }: { detail: string }) {
   const lines = detail.split("\n").map((l) => l.trim()).filter(Boolean);
   const rubric = lines.find((l) => l.startsWith("Рубрика WB:"))?.replace("Рубрика WB:", "").trim();
+  const reason = lines.find(l => l.startsWith("Почему это вам:"))?.slice("Почему это вам:".length).trim();
+  const advice = lines.find(l => l.startsWith("Что проверить:"))?.slice("Что проверить:".length).trim();
   const tone = lines.find((l) => l.startsWith("Скорее"));
-  const body = lines.filter((l) => !l.startsWith("Рубрика WB:") && !l.startsWith("Почему это вам:") && !l.startsWith("Скорее")).join(" ");
+  const body = lines.filter((l) => !l.startsWith("Рубрика WB:") && !l.startsWith("Почему это вам:") && !l.startsWith("Что проверить:") && !l.startsWith("Скорее")).join(" ");
   const sentences = body
     .replace(/\s+/g, " ")
     .split(/(?<=[.!?])\s+(?=[А-ЯЁA-Z«"])/u)
@@ -466,6 +468,8 @@ function NewsDetail({ detail }: { detail: string }) {
           </ul>
         </section>
       ) : null}
+      {reason && <p className="text-sm leading-relaxed"><strong>Почему это важно для вас</strong><br />{reason}</p>}
+      {advice && <p className="text-sm leading-relaxed"><strong>Что проверить</strong><br />{advice}</p>}
       {tone || rubric ? (
         <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px]" style={{ color: hub.textSubtle }}>
           {rubric ? <span className="rounded-full px-2.5 py-0.5 font-medium" style={{ backgroundColor: hub.surfaceMuted, color: hub.textMuted }}>{rubric}</span> : null}
@@ -552,7 +556,11 @@ export function HubEvents({
   onOpenPrices,
   onNavigate,
   onOpenTasks,
+  demo = false,
+  onDemoCreateTask,
 }: {
+  demo?: boolean;
+  onDemoCreateTask?: (event: SellerProductEvent, text?: { title: string; description: string }) => void;
   events: SellerProductEvent[];
   snapshot?: SellerCatalogSnapshot;
   loading: boolean;
@@ -611,7 +619,7 @@ export function HubEvents({
 
   // Новости WB: читаем, разбираем под профиль, новые уведомления подтягиваем в ленту. Страницы WB идут не чаще раза в минуту.
   useEffect(() => {
-    if (!connected || !snapshot || syncMode === "unknown") return;
+    if (demo || !connected || !snapshot || syncMode === "unknown") return;
     // При фоновом сборе новости читает сам сервер (с профилем из базы), вкладка ничего у WB не просит.
     if (syncMode === "background") {
       setNewsStatus({ state: "ok", text: "Новости портала WB сервер читает сам, каждые 20 минут" });
@@ -643,11 +651,11 @@ export function HubEvents({
     };
     // snapshot нужен только как признак «каталог загружен»: профиль берём из profileKey
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [connected, Boolean(snapshot), profileKey, syncMode]);
+  }, [connected, Boolean(snapshot), profileKey, syncMode, demo]);
 
   // Итоги дней (заказы и сумма) берём из истории в базе: только чтение, без запросов в WB.
   useEffect(() => {
-    if (!connected) return;
+    if (!connected || demo) return;
     let cancelled = false;
     void loadSellerHubAnalyticsHistory({ readOnly: true })
       .then((res) => {
@@ -658,7 +666,7 @@ export function HubEvents({
     return () => {
       cancelled = true;
     };
-  }, [connected]);
+  }, [connected, demo]);
 
   // Состояния («мало запаса», «есть неотвеченные») ведёт раздел «Задачи»: старые записи таких видов из истории не показываем.
   const live = useMemo(() => allEvents.filter((event) => !RETIRED_EVENT_KINDS.has(event.kind)), [allEvents]);
@@ -791,6 +799,7 @@ export function HubEvents({
 
 
   const createTask = (eventId: string, text?: { title: string; description: string }) => {
+    if (demo) { const event = allEvents.find(item => item.id === eventId); if (event) { onDemoCreateTask?.(event, text); setTaskState(prev => ({ ...prev, [eventId]: "created" })); } return; }
     setTaskState((prev) => ({ ...prev, [eventId]: "creating" }));
     void createSellerHubTaskFromEvent(eventId, "wildberries", text)
       .then((res) => {

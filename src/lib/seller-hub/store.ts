@@ -91,7 +91,7 @@ export function saveSellerHubCatalog(
   snapshot: SellerCatalogSnapshot
 ): SellerHubRoot {
   const root = readSellerHubRoot(userId);
-  root.catalogs[snapshot.marketplaceId] = snapshot;
+  root.catalogs[snapshot.marketplaceId] = snapshot.jamReport ? {...snapshot,jamReport:undefined} : snapshot;
   const conn = root.connections[snapshot.marketplaceId];
   if (conn) {
     root.connections[snapshot.marketplaceId] = {

@@ -17,7 +17,7 @@ const num = (v: number | null | undefined): v is number => typeof v === "number"
 const round1 = (v: number) => Math.round(v * 10) / 10;
 
 /** Профиль магазина по товарам: масштаб, медианы показателей, доля товаров без движения. */
-/** Подписка Джем по тому, отвечает ли воронка WB: данные есть («есть»), воронка закрыта подпиской («нет»), иначе «неизвестно». */
+/** Статус Джема по проверке подписки или подтверждённому доступу к поисковому отчёту. */
 export function jamSubscription(facts: Array<Record<string, number | null>>): string {
   if (facts.some((f) => f.jam_data === 1)) return "есть";
   if (facts.some((f) => f.jam_data === 0)) return "нет";

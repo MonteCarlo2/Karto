@@ -1,5 +1,7 @@
 "use client";
 
+import { demoSupplyOrders } from "@/lib/seller-hub/demo-snapshot";
+import { useSellerHubDemo } from "./demo-context";
 import { useEffect, useMemo, useState } from "react";
 import { loadSellerHubSupplyOrders, type SellerHubSupplyOrders } from "@/lib/seller-hub/client-api";
 import { snapshotTimeMs } from "@/lib/seller-hub/complete-days";
@@ -22,6 +24,7 @@ const SPEED_FRESH_MS = 30 * 60 * 1000;
  * и предложения «что сделать сейчас». Только чтение WB, нейросеть не используется.
  */
 export function useFulfillment(snapshot: SellerCatalogSnapshot | undefined, connected: boolean | undefined) {
+  const demo = useSellerHubDemo();
   const [remindHours, setRemindHours] = useUserSetting<number>("fulfillment.remindHours", DEFAULT_REMIND_HOURS);
   const [coverDays, setCoverDays] = useUserSetting<number>("fulfillment.coverDays", DEFAULT_COVER_DAYS);
   const [eveningHour, setEveningHour] = useUserSetting<number>("fulfillment.eveningHour", DEFAULT_EVENING_HOUR);
@@ -59,7 +62,7 @@ export function useFulfillment(snapshot: SellerCatalogSnapshot | undefined, conn
   const [reloadTick, setReloadTick] = useState(0);
 
   useEffect(() => {
-    if (!connected || !closedKey) return;
+    if (!connected || !closedKey || demo) return;
     let cancelled = false;
     const cached = SPEED_CACHE.get(closedKey);
     if (cached && Date.now() - cached.at < SPEED_FRESH_MS) {
@@ -80,22 +83,23 @@ export function useFulfillment(snapshot: SellerCatalogSnapshot | undefined, conn
     };
     // closed целиком определяется closedKey
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [connected, closedKey, reloadTick]);
+  }, [connected, closedKey, reloadTick, demo]);
 
-  const ready = loaded != null && loaded.key === closedKey;
+  const source = useMemo(() => demo ? { key: closedKey, rows: closed.map(row => ({ supplyId: row.id, orders: demoSupplyOrders(row.id) })), error: undefined } : loaded, [demo, closed, closedKey, loaded]);
+  const ready = source != null && source.key === closedKey;
   const shipSpeed = useMemo(() => {
     if (!ready || nowMs <= 0) return null;
     // Новая ручка WB отдаёт только номера заданий: даты создания берём из выгрузки заказов, если они там есть.
     const created = new Map((snapshot?.orders?.orders ?? []).map((o) => [o.externalId, o]));
     const byId = new Map(
-      loaded.rows.map((r) => [r.supplyId, r.orders.map((o) => (o.createdAt ? o : { ...o, createdAt: created.get(o.id)?.createdAt, nmId: o.nmId ?? created.get(o.id)?.nmId, article: o.article ?? created.get(o.id)?.article }))]),
+      source.rows.map((r) => [r.supplyId, r.orders.map((o) => (o.createdAt ? o : { ...o, createdAt: created.get(o.id)?.createdAt, nmId: o.nmId ?? created.get(o.id)?.nmId, article: o.article ?? created.get(o.id)?.article }))]),
     );
     const inputs: SupplyOrdersInput[] = closed.flatMap((s) => {
       const orders = byId.get(s.id);
       return orders && s.closedAt ? [{ supplyId: s.id, supplyName: s.name, closedAt: s.closedAt, orders }] : [];
     });
     return buildShipSpeed(inputs, nowMs);
-  }, [ready, loaded, closed, nowMs, snapshot?.orders]);
+  }, [ready, source, closed, nowMs, snapshot?.orders]);
 
   const costs = useMemo(() => {
     const titles = new Map((snapshot?.items ?? []).map((i) => [i.externalId, i.title || i.vendorCode || i.externalId]));
@@ -125,10 +129,10 @@ export function useFulfillment(snapshot: SellerCatalogSnapshot | undefined, conn
     nowMs,
     shipSpeed,
     speedLoading: Boolean(connected && closedKey && !ready),
-    speedError: ready ? loaded.error : undefined,
+    speedError: ready ? source.error : undefined,
     speedSuppliesTotal: closed.length,
     /** Сколько закрытых поставок удалось прочитать из запрошенных: если меньше, цифры скорости считаны по части поставок. */
-    speedCoverage: ready ? { read: loaded.rows.length, total: closed.length } : null,
+    speedCoverage: ready ? { read: source.rows.length, total: closed.length } : null,
     markSupplyClosed: (id: string) => setClosedIds((prev) => new Set(prev).add(id)),
     remindHours,
     setRemindHours,

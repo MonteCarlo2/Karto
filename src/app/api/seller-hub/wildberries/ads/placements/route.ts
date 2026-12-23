@@ -7,6 +7,7 @@ import { WildberriesApiError } from "@/lib/services/wildberries/client";
 import { setWbAdPlacements } from "@/lib/services/wildberries/ads-write-client";
 
 import { withSyncInvalidation } from "@/lib/seller-hub/sync/invalidate";
+import { withTariffAction } from "@/lib/seller-hub/tariffs/routes";
 export const maxDuration = 30;
 
 /** Зоны показов кампании: поиск и рекомендации. Запись в WB, только с подтверждением и только CPM с ручной ставкой. */
@@ -37,4 +38,4 @@ async function handlePost(request: NextRequest) {
 }
 
 /** После изменения в кабинете серверный снимок устарел: помечаем источники, воркер перечитает их в ближайшую минуту. */
-export const POST = withSyncInvalidation(handlePost, ["base"]);
+export const POST = withSyncInvalidation(withTariffAction("placements", handlePost), ["base"]);

@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { AUTO_REPLY_PACKAGES, getAutoReplyPeriodEndIso, isAutoReplyPeriodActive } from "@/lib/auto-replies-pricing";
+import { AUTO_REPLY_PACKAGES, autoReplyPackEndMs } from "@/lib/auto-replies-pricing";
 import { fetchYookassaPaymentMethodCard } from "@/lib/yookassa-payment-method";
 
 export interface AutoReplySubscriptionInfo {
@@ -22,10 +22,6 @@ export interface AutoReplySubscriptionInfo {
   monthlyPriceRub: number;
 }
 
-function isPeriodActive(periodStart: string | null | undefined): boolean {
-  return isAutoReplyPeriodActive(periodStart);
-}
-
 export async function fetchAutoReplySubscriptionInfo(
   supabase: SupabaseClient,
   userId: string
@@ -33,7 +29,7 @@ export async function fetchAutoReplySubscriptionInfo(
   const [{ data: sub }, { data: billing }] = await Promise.all([
     supabase
       .from("user_subscriptions")
-      .select("plan_volume, period_start, auto_reply_welcome_remaining, auto_reply_comp_until")
+      .select("plan_volume, period_start, expires_at, auto_reply_welcome_remaining, auto_reply_comp_until")
       .eq("user_id", userId)
       .eq("plan_type", "auto_replies")
       .maybeSingle(),
@@ -49,6 +45,7 @@ export async function fetchAutoReplySubscriptionInfo(
   const row = sub as {
     plan_volume?: number;
     period_start?: string;
+    expires_at?: string | null;
     auto_reply_welcome_remaining?: number;
     auto_reply_comp_until?: string | null;
   } | null;
@@ -84,7 +81,8 @@ export async function fetchAutoReplySubscriptionInfo(
   const periodStart = row?.period_start ?? billingRow?.period_start;
   const compUntilMs = row?.auto_reply_comp_until ? new Date(row.auto_reply_comp_until).getTime() : NaN;
   const compActive = Number.isFinite(compUntilMs) && compUntilMs > Date.now();
-  const active = isPeriodActive(periodStart) || compActive;
+  const endMs = autoReplyPackEndMs(periodStart, row?.expires_at);
+  const active = endMs > Date.now() || compActive;
   const rawVolume = Math.max(0, Number(row?.plan_volume ?? 0));
   const welcomeRemaining = Math.max(0, Number(row?.auto_reply_welcome_remaining ?? 0));
   const paidRemaining = active ? rawVolume : 0;
@@ -101,8 +99,8 @@ export async function fetchAutoReplySubscriptionInfo(
     periodStart,
     periodEnd: compActive && row?.auto_reply_comp_until
       ? row.auto_reply_comp_until
-      : periodStart
-        ? getAutoReplyPeriodEndIso(periodStart)
+      : endMs > 0
+        ? new Date(endMs).toISOString()
         : undefined,
     packExpired: Boolean(row && !active && rawVolume > 0),
     hasActivePack: active && rawVolume > 0,

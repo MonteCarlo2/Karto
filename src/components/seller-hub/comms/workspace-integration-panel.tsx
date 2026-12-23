@@ -11,6 +11,8 @@ import {
   maskApiKey,
   resolveConnectionStatus,
 } from "@/lib/auto-replies/marketplace-api-guide";
+import { isStoredRef, storedRef } from "@/lib/auto-replies/stored-ref";
+import { createBrowserClient } from "@/lib/supabase/client";
 import { verifyMarketplaceConnection } from "@/lib/auto-replies/marketplace-live";
 import { scheduleAutoRepliesSync } from "@/lib/auto-replies/auto-replies-sync";
 import { ozonReviewApiBlocked, ozonReviewApiReady } from "@/lib/auto-replies/ozon-subscription";
@@ -90,6 +92,7 @@ function IntegrationStatusBadge({
 }
 
 type WorkspaceIntegrationPanelProps = {
+  shopId: string;
   marketplaceId: AutoRepliesMarketplaceId;
   shopName?: string | null;
   usage: AutoRepliesUsageId;
@@ -104,6 +107,7 @@ type WorkspaceIntegrationPanelProps = {
 };
 
 export function WorkspaceIntegrationPanel({
+  shopId,
   marketplaceId,
   shopName,
   usage,
@@ -234,7 +238,9 @@ export function WorkspaceIntegrationPanel({
     setVerifying(true);
     setVerifyError(null);
     try {
-      const result = await verifyMarketplaceConnection(marketplaceId, conn, shopTitle);
+      const { data: { session } } = await createBrowserClient().auth.getSession();
+      if (!session) throw new Error("Войдите в аккаунт повторно.");
+      const result = await verifyMarketplaceConnection(marketplaceId, conn, shopTitle, shopId);
       if (marketplaceId === "wildberries") {
         const wb = result as {
           tokenTypeLabel?: string;
@@ -249,7 +255,7 @@ export function WorkspaceIntegrationPanel({
       }
       onPatchMp({
         connection: {
-          apiKey: key,
+          apiKey: storedRef(session.user.id, shopId, marketplaceId),
           clientId: marketplaceId === "ozon" ? clientId : conn.clientId,
           campaignId: marketplaceId === "yandex" ? campaignId : conn.campaignId,
           businessId:
@@ -467,9 +473,9 @@ export function WorkspaceIntegrationPanel({
                   <input
                     id="marketplace-api-key"
                     type={showKey ? "text" : "password"}
-                    value={conn.apiKey}
+                    value={isStoredRef(conn.apiKey) ? "" : conn.apiKey}
                     onChange={(e) => patchKey(e.target.value)}
-                    placeholder={guide.apiKeyPlaceholder}
+                    placeholder={isStoredRef(conn.apiKey) ? "Ключ сохранён. Вставьте новый для замены" : guide.apiKeyPlaceholder}
                     autoComplete="off"
                     spellCheck={false}
                     className="w-full rounded-[0.95rem] border py-3.5 pl-4 pr-12 text-[14px] outline-none transition focus:ring-2 focus:ring-[rgba(46,90,67,0.16)] sm:text-[15px]"
@@ -483,6 +489,7 @@ export function WorkspaceIntegrationPanel({
                   />
                   <button
                     type="button"
+                    disabled={isStoredRef(conn.apiKey)}
                     aria-label={showKey ? "Скрыть ключ" : "Показать ключ"}
                     onClick={() => setShowKey((v) => !v)}
                     className="absolute right-2 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-lg transition hover:bg-black/[0.04]"
@@ -497,7 +504,7 @@ export function WorkspaceIntegrationPanel({
 
                 {conn.apiKey.trim() && !showKey ? (
                   <p className="mt-2 text-[12px] tabular-nums" style={{ ...wsSans, color: panel.textSubtle }}>
-                    Сохранено: {maskApiKey(conn.apiKey)}
+                    Сохранено: {isStoredRef(conn.apiKey) ? "••••••••" : maskApiKey(conn.apiKey)}
                   </p>
                 ) : null}
 
@@ -524,9 +531,7 @@ export function WorkspaceIntegrationPanel({
                   <>
                     {marketplaceId === "wildberries" ? (
                       <p className="mt-3 text-[11px] leading-[1.55]" style={{ ...wsSans, color: panel.textSubtle }}>
-                        Для автоответов нужен <strong>персональный</strong> токен с категорией «Вопросы и
-                        отзывы» (чтение и запись). Базовый — только 5 запросов в час и не подходит для
-                        автоматизации. Каждый продавец создаёт свой токен в ЛК WB и вставляет его сюда.
+                        Создайте отдельный токен с правами чтения и записи для категории «Вопросы и отзывы». Персональный токен передавать нельзя.
                       </p>
                     ) : marketplaceId === "yandex" ? (
                       <p className="mt-3 text-[11px] leading-[1.55]" style={{ ...wsSans, color: panel.textSubtle }}>

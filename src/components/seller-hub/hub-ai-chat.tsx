@@ -1,5 +1,6 @@
 "use client";
 
+
 import type { SellerProductEvent } from "@/lib/seller-hub/event-engine/types";
 import { stripLinks } from "@/lib/seller-hub/agent/chat";
 import { QuickAnswers } from "./hub-quick-answers";
@@ -7,6 +8,7 @@ import { composeAnswers } from "@/lib/seller-hub/agent/quick-answers";
 import type { TaskFocus } from "./task-focus";
 import { forwardRef, useCallback, useEffect, useId, useImperativeHandle, useRef, useState } from "react";
 import { AlertCircle, ArrowUp, ArrowUpRight, Check, CircleDollarSign, Copy, Megaphone, MessageSquare, PackageOpen, Tag, TrendingDown, type LucideIcon } from "lucide-react";
+import { useDemoChats } from "./demo-context";
 import { motion } from "framer-motion";
 import { HubVoiceButton } from "./hub-voice-button";
 import { chartColors } from "./hub-analytics-ui";
@@ -337,12 +339,14 @@ const money = (v: number | null | undefined) => (v == null ? null : `${Math.roun
 
 export type HubAiChatHandle = { fill: (text: string) => void; startNew: () => void; open: (id: string) => void; /** Начать новый диалог и сразу отправить это сообщение. */ sendNew: (text: string) => void };
 
-export const HubAiChat = forwardRef<HubAiChatHandle, { titleByNm?: Map<string, string>; cardByNm?: Map<string, { title: string; vendorCode: string; description: string }>; onAsk?: (prompt?: string) => void; onChatChange?: (id: string | null) => void; onOpenTasks?: (focus?: TaskFocus) => void; onOpenKb?: (id: string) => void; onOpenSection?: (id: string) => void; itemByNm?: Map<string, SellerCatalogItem>; sandbox?: boolean; snapshot?: SellerCatalogSnapshot; events?: SellerProductEvent[] }>(function HubAiChat({ titleByNm, cardByNm, onChatChange, onOpenTasks, onOpenKb, onOpenSection, itemByNm, snapshot, sandbox, events }, ref) {
+export const HubAiChat = forwardRef<HubAiChatHandle, { titleByNm?: Map<string, string>; cardByNm?: Map<string, { title: string; vendorCode: string; description: string }>; onAsk?: (prompt?: string) => void; onChatChange?: (id: string | null) => void; onOpenTasks?: (focus?: TaskFocus) => void; onOpenKb?: (id: string) => void; onOpenSection?: (id: string) => void; itemByNm?: Map<string, SellerCatalogItem>; sandbox?: boolean; snapshot?: SellerCatalogSnapshot; events?: SellerProductEvent[]; demo?: boolean }>(function HubAiChat({ titleByNm, cardByNm, onChatChange, onOpenTasks, onOpenKb, onOpenSection, itemByNm, snapshot, sandbox, events, demo = false }, ref) {
+  const demoChats = useDemoChats();
   const [chat, setChat] = useState<AiChat | null>(null);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [startedAt, setStartedAt] = useState(0);
   const [error, setError] = useState<string | null>(null);
+  const [demoRateLimited, setDemoRateLimited] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
   /** Индекс ответа, который только что пришёл: он печатается по словам. */
   const [fresh, setFresh] = useState(-1);
@@ -391,6 +395,7 @@ export const HubAiChat = forwardRef<HubAiChatHandle, { titleByNm?: Map<string, s
 
   useEffect(() => {
     // Прошлый диалог подхватываем, пока он не закрыт. Список старых диалогов нужен только для будущей истории.
+    if (demo) return;
     let alive = true;
     const id = readStoredId();
     if (id) {
@@ -403,7 +408,7 @@ export const HubAiChat = forwardRef<HubAiChatHandle, { titleByNm?: Map<string, s
       return () => {
       alive = false;
     };
-  }, []);
+  }, [demo]);
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ block: "nearest" });
@@ -466,6 +471,37 @@ export const HubAiChat = forwardRef<HubAiChatHandle, { titleByNm?: Map<string, s
   async function send(message: string) {
     const typed = message.trim();
     if (!typed || busy) return;
+    if (demo) {
+      const at = new Date().toISOString();
+      const id = chat?.id ?? "demo-" + at;
+      const previous = chat?.messages ?? [];
+      const messages: AiChat["messages"] = [...previous, { role: "user", text: typed, at }];
+      setBusy(true); setError(null); setDemoRateLimited(false); setText(""); setStartedAt(Date.now());
+      setChat({ id, title: chat?.title ?? typed.slice(0, 80), state: "asking", rounds: 0, messages, updatedAt: at });
+      try {
+        const history = messages.slice(-9).map(({ role, text }) => ({ role, text: role === "assistant" ? text.slice(0, 1200) : text }));
+        const response = await fetch("/api/demo/agent-chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ messages: history, jam: snapshot?.jam?.active ? "active" : "off" }) });
+        const result = await response.json().catch(() => null) as { text?: string; error?: string } | null;
+        if (!response.ok || typeof result?.text !== "string" || !result.text.trim()) {
+          setDemoRateLimited(response.status === 429);
+          const serverMessage = [400, 403, 429, 503].includes(response.status) && typeof result?.error === "string" ? result.error : null;
+          setError(serverMessage || "Демо-чат временно недоступен. Попробуйте чуть позже.");
+          setText(typed);
+          setChat(previous.length ? { id, title: chat?.title ?? "Демо", state: "asking", rounds: 0, messages: previous, updatedAt: at } : null);
+          return;
+        }
+        const next: AiChat["messages"] = [...messages, { role: "assistant", text: result.text, at: new Date().toISOString() }];
+        setFresh(next.length - 1);
+        const completed: AiChat = { id, title: chat?.title ?? typed.slice(0, 80), state: "asking", rounds: 0, messages: next, updatedAt: at };
+        demoChats?.save(completed);
+        setChat(completed);
+      } catch {
+        setError("Не удалось связаться с демо-чатом. Попробуйте чуть позже.");
+        setText(typed);
+        setChat(previous.length ? { id, title: chat?.title ?? "Демо", state: "asking", rounds: 0, messages: previous, updatedAt: at } : null);
+      } finally { setBusy(false); }
+      return;
+    }
     const msg = typed;
     if (!chat && pending) setPending(null);
     // Что именно делает агент, заранее неизвестно: он сам решает (интернет, база знаний, цифры кабинета). Начинаем с «думаю», дальше анимации ведёт сервер по реальным этапам.
@@ -534,6 +570,12 @@ export const HubAiChat = forwardRef<HubAiChatHandle, { titleByNm?: Map<string, s
   }
 
   async function openChat(id: string) {
+    if (demo) {
+      if (busy) return;
+      setFresh(-1); setText(""); setError(null);
+      setChat(demoChats?.rows.find(row => row.id === id) ?? null);
+      return;
+    }
     setError(null);
     const res = await loadSellerHubAiChat(id);
     if (!res.ok || !res.chat) {
@@ -550,7 +592,8 @@ export const HubAiChat = forwardRef<HubAiChatHandle, { titleByNm?: Map<string, s
 
   /** Новая задача: прежний диалог не закрывается, он остаётся в истории слева. */
   async function startNew() {
-    writeStoredId(null);
+    if (demo && busy) return;
+    if (!demo) writeStoredId(null);
     setChat(null);
     setFresh(-1);
     setPending(null);
@@ -706,13 +749,14 @@ export const HubAiChat = forwardRef<HubAiChatHandle, { titleByNm?: Map<string, s
                   }
                 }}
                 rows={started ? 1 : 3}
+                maxLength={demo ? 1200 : undefined}
                 aria-label="Сообщение агенту"
                 placeholder={busy ? "Агент работает над ответом…" : answering ? "Ответьте на вопросы или допишите условия" : planned ? "Поправьте план словами, например: без снижения цены" : started ? "Напишите сообщение агенту" : hint}
                 className={`block ${started ? "min-h-[80px]" : "min-h-[120px]"} w-full resize-none bg-transparent py-4 pl-5.5 pr-28 text-[17px] leading-[1.55] outline-none placeholder:text-[#7C857A]`}
                 style={{ ...hubSans, color: hub.text }}
                 disabled={busy}
               />
-              <HubVoiceButton value={text} onChange={setText} disabled={busy} maxLength={2000} className="absolute bottom-2.5 right-14" />
+              {!demo && <HubVoiceButton value={text} onChange={setText} disabled={busy} maxLength={2000} className="absolute bottom-2.5 right-14" />}
               <button
                 type="button"
                 disabled={(!text.trim() && !hasPicks) || busy}
@@ -732,7 +776,7 @@ export const HubAiChat = forwardRef<HubAiChatHandle, { titleByNm?: Map<string, s
               <p className="min-w-0 flex-1 text-[14px] leading-5 [overflow-wrap:anywhere]" style={{ ...hubSans, color: hub.text }}>
                 {/[A-Za-z]{4,}/.test(error) ? "Не получилось отправить. Ваш текст сохранён." : `${error.replace(/[.\s]+$/, "")}. Ваш текст сохранён.`}
               </p>
-              {text.trim() ? (
+              {text.trim() && !(demo && demoRateLimited) ? (
                 <button type="button" onClick={() => void send(text)} className="h-8 shrink-0 rounded-full border px-3.5 text-[13px] font-medium outline-none transition-colors hover:bg-white focus-visible:shadow-[0_0_0_2px_var(--hub-lime-ring)]" style={{ ...hubSans, borderColor: "rgba(1, 20, 8, 0.18)", color: hub.text }}>
                   Повторить
                 </button>
@@ -762,14 +806,14 @@ export const HubAiChat = forwardRef<HubAiChatHandle, { titleByNm?: Map<string, s
           ) : null}
           {started ? (
             <p className="pb-2 pt-2.5 text-center text-[12.5px]" style={{ ...hubSans, color: hub.textSubtle }}>
-              Агент ничего не меняет в кабинете без вашего подтверждения.
+              {demo ? "В демо доступно 3 сообщения за 24 часа. Агент отвечает по данным учебного магазина." : "Агент ничего не меняет в кабинете без вашего подтверждения."}
             </p>
           ) : null}
         </motion.div>
       </div>
       {!started ? (
         <p className="pb-3 pt-2.5 text-center text-[12.5px]" style={{ ...hubSans, color: hub.textSubtle }}>
-          Агент ничего не меняет в кабинете без вашего подтверждения.
+          {demo ? "В демо доступно 3 сообщения за 24 часа. Агент отвечает по данным учебного магазина." : "Агент ничего не меняет в кабинете без вашего подтверждения."}
         </p>
       ) : null}
     </section>

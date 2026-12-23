@@ -7,6 +7,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { Mail, Lock, Eye, EyeOff, ArrowLeft, User, Check, X } from "lucide-react";
 import { createBrowserClient } from "@/lib/supabase/client";
 import Image from "next/image";
+import loginStyles from "./login.module.css";
 import { useNotification } from "@/components/ui/notification";
 import { validateDisplayName, validatePasswordForAuth } from "@/lib/auth/password-policy";
 import {
@@ -47,8 +48,8 @@ function LoginContent() {
   // Регистрация и вход через Яндекс остаются прежними: им нужна главная для вводного тура.
   const loginDestination = redirectAfterAuth === "/" ? "/studio/seller-hub" : redirectAfterAuth;
   const { showNotification, NotificationComponent } = useNotification();
-  const [vantaEffect, setVantaEffect] = useState<any>(null);
   const vantaRef = useRef<HTMLDivElement>(null);
+  const [birdsReady, setBirdsReady] = useState(false);
   const [isLogin, setIsLogin] = useState(searchParams.get("mode") !== "register");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -126,113 +127,31 @@ function LoginContent() {
   // Ошибка из URL (например после редиректа с /api/auth/yandex/callback)
   useEffect(() => {
     const err = searchParams.get("error");
-    if (err) setError(decodeURIComponent(err));
+    if (err) setError("Не удалось войти. Попробуйте ещё раз.");
   }, [searchParams]);
 
-  // Скрываем navbar и footer на странице входа
+  // Птицы загружаются из установленных пакетов и освобождают WebGL при уходе со страницы.
   useEffect(() => {
-    const navbar = document.querySelector("header");
-    const footer = document.querySelector("footer");
-    if (navbar) navbar.style.display = "none";
-    if (footer) footer.style.display = "none";
-    return () => {
-      if (navbar) navbar.style.display = "";
-      if (footer) footer.style.display = "";
-    };
+    const element = vantaRef.current;
+    const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    if (!element || motion.matches) return;
+    let active = true;
+    let effect: { destroy: () => void } | undefined;
+    void Promise.all([import("three-vanta"), import("vanta/dist/vanta.birds.min")]).then(([THREE, birds]) => {
+      if (!active) return;
+      try {
+        effect = birds.default({
+          el: element, THREE, mouseControls: true, touchControls: false, gyroControls: false,
+          minHeight: 200, minWidth: 200, scale: 1, scaleMobile: 0.75,
+          backgroundColor: 0xf5f3ef, color1: 0x1f4e3d, color2: 0x2e5a43,
+          birdSize: 1.82, speedLimit: 3, quantity: Math.log2(11), wingSpan: 45.5,
+          separation: 35, alignment: 20, cohesion: 20,
+        });
+        if (active) setBirdsReady(true);
+      } catch (error) { console.warn("Не удалось загрузить фон входа", error); }
+    }).catch((error) => console.warn("Не удалось загрузить фон входа", error));
+    return () => { active = false; effect?.destroy(); };
   }, []);
-
-  // Инициализация Vanta.js эффекта птиц через CDN
-  useEffect(() => {
-    if (!vantaEffect && vantaRef.current && typeof window !== "undefined") {
-      let mounted = true;
-      
-      // Проверяем, не загружены ли скрипты уже
-      const threeLoaded = !!(window as any).THREE;
-      const vantaLoaded = !!(window as any).VANTA?.BIRDS;
-      
-      const initVanta = () => {
-        if (!mounted || !vantaRef.current) return;
-        
-        try {
-          const VANTA = (window as any).VANTA;
-          if (VANTA && VANTA.BIRDS) {
-            const effect = VANTA.BIRDS({
-              el: vantaRef.current,
-              mouseControls: true,
-              touchControls: true,
-              gyroControls: false,
-              minHeight: 200.0,
-              minWidth: 200.0,
-              scale: 1.0,
-              scaleMobile: 1.0,
-              backgroundColor: 0xf5f3ef, // Бежевый цвет как на главном экране
-              color1: 0x1F4E3D, // Фирменный зелёный
-              color2: 0x2E5A43, // Фирменный зелёный (оттенок)
-              birdSize: 1.4, // Увеличен размер птичек
-              speedLimit: 3.0,
-              quantity: 3.8, // Немного больше птичек
-              wingSpan: 35.0, // Увеличен размах крыльев
-              separation: 35.0, // Увеличено расстояние между птичками
-              alignment: 20.0,
-              cohesion: 20.0,
-            });
-            if (mounted) {
-              setVantaEffect(effect);
-            }
-          }
-        } catch (error) {
-          console.warn("Ошибка инициализации Vanta.js:", error);
-        }
-      };
-      
-      if (threeLoaded && vantaLoaded) {
-        // Скрипты уже загружены
-        initVanta();
-      } else {
-        // Загружаем скрипты
-        const script1 = document.createElement("script");
-        script1.src = "https://cdnjs.cloudflare.com/ajax/libs/three.js/r134/three.min.js";
-        script1.async = true;
-
-        const script2 = document.createElement("script");
-        script2.src = "https://cdn.jsdelivr.net/npm/vanta@latest/dist/vanta.birds.min.js";
-        script2.async = true;
-
-        const runAfterScript1Loaded = () => {
-          script2.onload = () => {
-            if (mounted) initVanta();
-          };
-          if (!document.head.querySelector(`script[src="${script2.src}"]`)) {
-            document.head.appendChild(script2);
-          } else {
-            initVanta();
-          }
-        };
-
-        script1.onload = () => runAfterScript1Loaded();
-
-        if (!document.head.querySelector(`script[src="${script1.src}"]`)) {
-          document.head.appendChild(script1);
-        } else {
-          runAfterScript1Loaded();
-        }
-      }
-      
-      return () => {
-        mounted = false;
-        if (vantaEffect) {
-          try {
-            if (typeof vantaEffect.destroy === "function") {
-              vantaEffect.destroy();
-            }
-          } catch (e) {
-            console.warn("Ошибка при уничтожении Vanta эффекта:", e);
-          }
-        }
-      };
-    }
-  }, [vantaEffect]);
-
   // Проверка авторизации
   useEffect(() => {
     try {
@@ -267,7 +186,7 @@ function LoginContent() {
 
       if (!supabaseUrl || !supabaseAnonKey) {
         setError(
-          "Supabase не настроен. Добавьте NEXT_PUBLIC_SUPABASE_URL и NEXT_PUBLIC_SUPABASE_ANON_KEY в .env.local"
+          "Вход временно недоступен. Попробуйте ещё раз позже."
         );
         return;
       }
@@ -311,7 +230,7 @@ function LoginContent() {
 
         if (signInErr) {
           if (/failed to fetch|networkerror|load failed|network request failed/i.test(signInErr.message || "")) {
-            setError("Не получилось подключиться к серверу. Проверьте интернет или отключите VPN и расширения и нажмите «Войти» ещё раз.");
+            setError("Не удалось связаться с сервисом входа. Проверьте соединение и попробуйте войти ещё раз.");
             return;
           }
           const code = (signInErr as { code?: string }).code;
@@ -332,7 +251,7 @@ function LoginContent() {
             setError("Неверный email или пароль");
             return;
           }
-          setError(signInErr.message || "Не удалось войти");
+          setError("Не удалось войти. Проверьте данные и попробуйте ещё раз.");
           return;
         }
 
@@ -374,7 +293,7 @@ function LoginContent() {
       const regData = await regRes.json().catch(() => ({}));
       if (!regRes.ok) {
         const apiMsg =
-          typeof regData.error === "string" ? regData.error : "Не удалось зарегистрироваться";
+          regRes.status < 500 && typeof regData.error === "string" ? regData.error : "Не удалось зарегистрироваться. Попробуйте ещё раз позже.";
         setError(apiMsg);
         if (regRes.status >= 500) {
           showNotification(apiMsg, "error");
@@ -414,7 +333,7 @@ function LoginContent() {
       if (msg.includes("Failed to fetch") || msg.includes("network") || msg.includes("ERR_NAME_NOT_RESOLVED")) {
         setError("Ошибка подключения к серверу. Проверьте интернет и попробуйте снова.");
       } else {
-        setError(msg || "Произошла ошибка");
+        setError("Не удалось выполнить запрос. Попробуйте ещё раз.");
       }
     } finally {
       setIsLoading(false);
@@ -451,7 +370,7 @@ function LoginContent() {
         password: pendingPassword,
       });
       if (signErr) {
-        setVerifyModalError(signErr.message || "Не удалось войти");
+        setVerifyModalError("Не удалось войти. Проверьте данные и попробуйте ещё раз.");
         return;
       }
       setShowVerifyModal(false);
@@ -477,10 +396,8 @@ function LoginContent() {
         (err instanceof Error && err.name === "AbortError");
       setVerifyModalError(
         isAbort
-          ? "Таймаут запроса. Попробуйте ещё раз."
-          : err instanceof Error
-            ? err.message
-            : "Ошибка входа"
+          ? "Сервис входа не ответил вовремя. Попробуйте ещё раз."
+          : "Не удалось подтвердить код из-за временного сбоя. Попробуйте ещё раз."
       );
     } finally {
       setVerifyBusy(false);
@@ -502,7 +419,7 @@ function LoginContent() {
           setVerifyModalError(data.error);
         } else {
           setVerifyModalError(
-            typeof data.error === "string" ? data.error : "Не удалось отправить код"
+            res.status < 500 && typeof data.error === "string" ? data.error : "Не удалось отправить код. Попробуйте чуть позже."
           );
         }
         return;
@@ -514,7 +431,7 @@ function LoginContent() {
       const isAbort =
         (err instanceof DOMException && err.name === "AbortError") ||
         (err instanceof Error && err.name === "AbortError");
-      setVerifyModalError(isAbort ? "Таймаут запроса. Попробуйте ещё раз." : err instanceof Error ? err.message : "Ошибка отправки");
+      setVerifyModalError(isAbort ? "Сервер не ответил вовремя. Попробуйте ещё раз." : "Не удалось отправить код. Попробуйте ещё раз.");
     } finally {
       setResendBusy(false);
     }
@@ -677,10 +594,12 @@ function LoginContent() {
       
       {/* Фон с эффектом птиц */}
       <div ref={vantaRef} className="absolute inset-0 w-full h-full" suppressHydrationWarning />
+      {!birdsReady && <div className={loginStyles.fallbackFlock} aria-hidden="true">{Array.from({ length: 12 }, (_, index) => <i key={index} />)}</div>}
+      <div className={loginStyles.ambient} aria-hidden="true" />
       
       {/* Стеклянная кнопка "Назад" в левом верхнем углу */}
       <Link
-        href="/"
+        href="/new"
         className="fixed top-6 left-6 z-50 w-12 h-12 rounded-full flex items-center justify-center transition-all hover:scale-110"
         style={{
           background: "rgba(255, 255, 255, 0.7)",
@@ -694,7 +613,7 @@ function LoginContent() {
       </Link>
 
       {/* Контент - две колонки как в AIORA */}
-      <div className="relative z-10 min-h-screen grid grid-cols-1 lg:grid-cols-2 gap-8 px-6 lg:px-12 xl:px-16" suppressHydrationWarning>
+      <div className="relative z-10 min-h-screen grid grid-cols-1 lg:grid-cols-2 gap-8 px-6 pt-24 pb-12 lg:py-0 lg:px-12 xl:px-16" suppressHydrationWarning>
         {/* Левая часть - приветственный текст */}
         <motion.div
           initial={{ opacity: 0, x: -50 }}
@@ -706,7 +625,7 @@ function LoginContent() {
           <div className="space-y-4" suppressHydrationWarning>
             {/* Каллиграфический текст "Добро пожаловать в" */}
             <h1 
-              className="text-7xl lg:text-8xl xl:text-9xl font-normal text-gray-900 leading-none tracking-tight"
+              className={loginStyles.welcome}
               style={{ 
                 fontFamily: 'var(--font-great-vibes), var(--font-dancing-script), cursive',
                 fontWeight: 400
@@ -716,7 +635,7 @@ function LoginContent() {
               <br />
               пожаловать
               <br />
-              в <span className="text-[#1F4E3D] font-bold ml-8 lg:ml-12 xl:ml-16" style={{ fontFamily: 'var(--font-geist-sans), system-ui, sans-serif' }}>KARTO</span>
+              в <span className={loginStyles.wordmark}>KARTO</span>
             </h1>
             
             {/* Подзаголовок - более серый, serif шрифт в две строчки */}
@@ -727,8 +646,8 @@ function LoginContent() {
               }}
               suppressHydrationWarning
             >
-              <span style={{ whiteSpace: 'nowrap' }}>Создавайте карточки товаров в одном потоке</span>
-              <span style={{ whiteSpace: 'nowrap' }}>и экспериментируйте в Мастерской</span>
+              <span>Ваш магазин, агент и инструменты</span>
+              <span>для работы и роста — в одном месте.</span>
             </div>
           </div>
         </motion.div>
@@ -739,14 +658,7 @@ function LoginContent() {
             initial={{ opacity: 0, x: 50 }}
             animate={{ opacity: 1, x: 0 }}
             transition={{ duration: 0.6 }}
-            className="w-full max-w-md rounded-[32px] p-8"
-            style={{
-              background: "linear-gradient(135deg, rgba(255, 255, 255, 0.15) 0%, rgba(255, 255, 255, 0.1) 100%)",
-              backdropFilter: "blur(40px)",
-              WebkitBackdropFilter: "blur(40px)",
-              border: "1px solid rgba(255, 255, 255, 0.3)",
-              boxShadow: "0 8px 32px 0 rgba(31, 38, 135, 0.15), inset 0 1px 0 rgba(255, 255, 255, 0.2)",
-            }}
+            className={`w-full max-w-md rounded-[32px] p-8 ${loginStyles.glass}`}
             suppressHydrationWarning
           >
           {/* Логотип - только вверху (увеличен в 1.7 раза) */}
@@ -771,7 +683,7 @@ function LoginContent() {
           <div 
             className="flex gap-0.5 mb-8 rounded-lg p-0.5 relative overflow-hidden" 
             style={{
-              background: "linear-gradient(135deg, rgba(240, 248, 255, 0.8) 0%, rgba(230, 240, 255, 0.7) 100%)",
+              background: "rgba(220, 235, 221, 0.48)",
             }}
             suppressHydrationWarning
           >
@@ -828,15 +740,16 @@ function LoginContent() {
             {!isLogin && (
               <div suppressHydrationWarning>
                 <div className="relative" suppressHydrationWarning>
-                  <User className="absolute left-4 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-400" />
+                  <User className="pointer-events-none absolute z-10 left-4 top-1/2 transform -translate-y-1/2 w-5 h-5 text-[#557266]" />
                   <input
                     type="text"
                     value={name}
                     onChange={(e) => setName(e.target.value)}
                     required={!isLogin}
                     maxLength={16}
-                    className="w-full pl-12 pr-4 py-3 h-12 text-sm border border-gray-200 rounded-2xl focus:ring-2 focus:ring-[#1F4E3D]/30 focus:border-[#1F4E3D] outline-none transition-all bg-white/60 backdrop-blur-sm"
+                    className="w-full pl-12 pr-4 py-3 h-12 text-sm border border-gray-200 rounded-2xl focus:ring-2 focus:ring-[#1F4E3D]/30 focus:border-[#1F4E3D] outline-none transition-all bg-white/55 backdrop-blur-sm"
                     style={{ fontFamily: 'ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace' }}
+                    aria-label="Имя" autoComplete="name"
                     placeholder="Имя"
                   />
                 </div>
@@ -846,7 +759,7 @@ function LoginContent() {
             {/* Email */}
             <div suppressHydrationWarning>
               <div className="relative" suppressHydrationWarning>
-                <Mail className="absolute left-4 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-400" />
+                <Mail className="pointer-events-none absolute z-10 left-4 top-1/2 transform -translate-y-1/2 w-5 h-5 text-[#557266]" />
                 <input
                   type="email"
                   value={email}
@@ -856,6 +769,7 @@ function LoginContent() {
                     email && !isValidEmail(email) ? "border-red-300" : "border-gray-200"
                   }`}
                   style={{ fontFamily: 'ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace' }}
+                  aria-label="Электронная почта" autoComplete="email"
                   placeholder="Email"
                 />
               </div>
@@ -867,29 +781,17 @@ function LoginContent() {
             {/* Password */}
             <div suppressHydrationWarning>
               <div className="relative" suppressHydrationWarning>
-                <Lock className="absolute left-4 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-400" />
+                <Lock className="pointer-events-none absolute z-10 left-4 top-1/2 transform -translate-y-1/2 w-5 h-5 text-[#557266]" />
                 <input
                   type={showPassword ? "text" : "password"}
                   value={password}
-                  onChange={(e) => {
-                    const value = e.target.value;
-                    // Ограничение: только английские буквы, цифры и спецсимволы, без пробелов, максимум 128 символов
-                    if (value.length <= 128 && /^[a-zA-Z0-9!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?]*$/.test(value) && !/\s/.test(value)) {
-                      setPassword(value);
-                    } else if (value.length > 128) {
-                      // Если превышен лимит, просто не обновляем
-                      return;
-                    } else {
-                      // Если есть недопустимые символы или пробелы, фильтруем их
-                      const filtered = value.replace(/[^a-zA-Z0-9!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?]/g, '').slice(0, 128);
-                      setPassword(filtered);
-                    }
-                  }}
+                  onChange={(e) => setPassword(e.target.value)}
                   required
                   minLength={isLogin ? 6 : 8}
                   maxLength={128}
                   className="w-full pl-12 pr-20 py-3 h-12 text-sm border border-gray-200 rounded-2xl focus:ring-2 focus:ring-[#1F4E3D]/30 focus:border-[#1F4E3D] outline-none transition-all bg-white/60 backdrop-blur-sm"
                   style={{ fontFamily: 'ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace' }}
+                  aria-label="Пароль" autoComplete={isLogin ? "current-password" : "new-password"}
                   placeholder="Пароль"
                 />
                 <div className="absolute right-3 top-1/2 transform -translate-y-1/2 flex items-center gap-2">
@@ -904,6 +806,8 @@ function LoginContent() {
                   )}
                   <button
                     type="button"
+                    aria-label={showPassword ? "Скрыть пароль" : "Показать пароль"}
+                    aria-pressed={showPassword}
                     onClick={() => setShowPassword(!showPassword)}
                     className="text-gray-400 hover:text-gray-600"
                   >
@@ -981,24 +885,11 @@ function LoginContent() {
             {!isLogin && (
               <div suppressHydrationWarning>
                 <div className="relative" suppressHydrationWarning>
-                  <Lock className="absolute left-4 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-400" />
+                  <Lock className="pointer-events-none absolute z-10 left-4 top-1/2 transform -translate-y-1/2 w-5 h-5 text-[#557266]" />
                   <input
                     type={showConfirmPassword ? "text" : "password"}
                     value={confirmPassword}
-                    onChange={(e) => {
-                      const value = e.target.value;
-                      // Ограничение: только английские буквы, цифры и спецсимволы, без пробелов, максимум 128 символов
-                      if (value.length <= 128 && /^[a-zA-Z0-9!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?]*$/.test(value) && !/\s/.test(value)) {
-                        setConfirmPassword(value);
-                      } else if (value.length > 128) {
-                        // Если превышен лимит, просто не обновляем
-                        return;
-                      } else {
-                        // Если есть недопустимые символы или пробелы, фильтруем их
-                        const filtered = value.replace(/[^a-zA-Z0-9!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?]/g, '').slice(0, 128);
-                        setConfirmPassword(filtered);
-                      }
-                    }}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
                     required={!isLogin}
                     minLength={8}
                     maxLength={128}
@@ -1010,11 +901,14 @@ function LoginContent() {
                         : "border-gray-200"
                     }`}
                     style={{ fontFamily: 'ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace' }}
+                    aria-label="Подтвердить пароль" autoComplete="new-password"
                     placeholder="Подтвердить пароль"
                   />
                   <div className="absolute right-3 top-1/2 transform -translate-y-1/2">
                     <button
                       type="button"
+                      aria-label={showConfirmPassword ? "Скрыть подтверждение пароля" : "Показать подтверждение пароля"}
+                      aria-pressed={showConfirmPassword}
                       onClick={() => setShowConfirmPassword(!showConfirmPassword)}
                       className="text-gray-400 hover:text-gray-600"
                     >
@@ -1225,7 +1119,7 @@ function LoginContent() {
             <form onSubmit={handleForgotPassword} className="space-y-4">
               <div>
                 <div className="relative">
-                  <Mail className="absolute left-4 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-400" />
+                  <Mail className="pointer-events-none absolute z-10 left-4 top-1/2 transform -translate-y-1/2 w-5 h-5 text-[#557266]" />
                   <input
                     type="email"
                     value={forgotPasswordEmail}

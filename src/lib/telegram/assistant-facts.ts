@@ -1,3 +1,4 @@
+import { stockAnswer, stockQuestion } from "./stock-question";
 import { bold, clip, escapeHtml, fmtInt, fmtPct, fmtRub, header, italic, link, packMessages, quote, stat } from "./format";
 import { ago, eventBlocks } from "./assistant-text";
 import { mdToTelegramHtml } from "./assistant-render";
@@ -13,7 +14,7 @@ import type { SellerCatalogSnapshot } from "@/lib/seller-hub/types";
  * Считаются из данных кабинета без нейросети: быстро, и число всегда настоящее. Работают и тогда, когда агент недоступен.
  */
 
-export type FactIntent = "fbs_new" | "today" | "yesterday" | "promos" | "funnel" | "top" | "ads" | "stock" | "product" | "plans" | "news_today" | "news_yesterday" | "news_week" | "wb_yesterday" | "wb_today" | "wb_week";
+export type FactIntent = "stock_item" | "fbs_new" | "today" | "yesterday" | "promos" | "funnel" | "top" | "ads" | "stock" | "product" | "plans" | "news_today" | "news_yesterday" | "news_week" | "wb_yesterday" | "wb_today" | "wb_week";
 
 const MSK = 3 * 3_600_000;
 const mskDay = (ms: number) => new Date(ms + MSK).toISOString().slice(0, 10);
@@ -22,6 +23,7 @@ const mskDay = (ms: number) => new Date(ms + MSK).toISOString().slice(0, 10);
 export function detectFactIntent(raw: string): FactIntent | null {
   const t = raw.toLowerCase().replace(/ё/g, "е").replace(/[^\p{L}\p{N} ]+/gu, " ").replace(/\s+/g, " ").trim();
   const words = t.split(" ").filter(Boolean).length;
+  if (stockQuestion(raw)) return "stock_item";
   if (!t || words > 9) return null;
   // Объяснения и советы («что такое ДРР», «как снизить ДРР», «почему падают заказы») отвечает агент, а не готовая выдача цифр.
   if (/^(что такое|что значит|что означает|как (снизить|уменьшить|улучшить|повысить|увеличить|работает|считается|считать|рассчитать|понять|правильно)|почему|зачем|объясни|можно ли|нужно ли|стоит ли)(?![а-я])/.test(t)) return null;
@@ -33,7 +35,7 @@ export function detectFactIntent(raw: string): FactIntent | null {
   }
   // «Покажи новые FBS-заказы», «сколько заказов ждут сборки»: только то, что нужно сделать сейчас.
   if (!/^(как|что нажать|где|куда)(?![а-я])/.test(t) && (/(нов[а-я]*|необработан[а-я]*|несобран[а-я]*|ждущ[а-я]*|ждут|к сборке|на сборку).{0,25}(заказ|фбс|fbs)|(заказ[а-я]*|фбс|fbs).{0,25}(нов[а-я]*|необработан[а-я]*|ждут|к сборке|на сборку|сборк[а-я]*)/.test(t))) return "fbs_new";
-  if (/(?<![а-я])план/.test(t) && !/(составь|создай|сделай|придумай|построй|нужен|хочу)/.test(t)) return "plans";
+  if (/(?<![а-я])план(?:ы|а|ов|у|ом)?(?![а-я])/.test(t) && !/(состав|созда|сделай|придумай|построй|нужен|хочу|подготов|предложи|распиши|разработ)/.test(t)) return "plans";
   if (/(заказ|продаж|выручк|оборот|сводк).*(вчера)|(вчера).*(заказ|продаж|выручк|оборот)/.test(t)) return "yesterday";
   if (/(заказ|продаж|выручк|оборот).*(сегодня|сейчас)|(сегодня|сейчас).*(заказ|продаж|выручк|оборот)|(сводк|итог)\w*.{0,25}(сегодня|дня)|сегодняшн/.test(t)) return "today";
   if (/(акци|распродаж)/.test(t)) return "promos";
@@ -154,6 +156,7 @@ export function factText(intent: FactIntent, text: string, ctx: RenderCtx): stri
   const s = ctx.snapshot;
   if (!s) return [`${header("📊", "Данные кабинета ещё не загружены")}\n\nПодключите кабинет Wildberries на сайте, и я смогу отвечать на такие вопросы.`];
   const today = mskDay(ctx.nowMs);
+  if (intent === "stock_item") return [stockAnswer(s, text).html];
   if (intent === "fbs_new") return fbsNewText(s, ctx.nowMs, ctx.url);
   switch (intent) {
     default:

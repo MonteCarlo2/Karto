@@ -1,424 +1,443 @@
 "use client";
 
 import Image from "next/image";
-import { useMemo, useRef, useState, type ReactNode } from "react";
-import { ArrowRight, Check, ClipboardPaste, ExternalLink, Eye, EyeOff, X } from "lucide-react";
+import { ArrowRight, Check, ClipboardPaste, Eye, EyeOff, Loader2, Lock, TriangleAlert, X } from "lucide-react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { sellerHubApiGuide } from "@/lib/seller-hub/api-guide";
+import { loadSellerHubWbConnectionStatus } from "@/lib/seller-hub/client-api";
+import { connectError } from "@/lib/seller-hub/connect-errors";
 import { sellerHubMarketplaceMeta } from "@/lib/seller-hub/nav";
-import type { SellerHubScope } from "@/lib/seller-hub/types";
-import { jwtExpiresAt, tokenDaysLeft, tokenDaysText, tokenExpiryLevel } from "@/lib/seller-hub/token-expiry";
-import { formatInt, hub, HubBadge, HubButton, hubSans } from "./hub-ui";
-import { Group, Row, type AccountProps } from "./hub-account";
+import { tokenDaysLeft, tokenDaysText, tokenExpiryLevel } from "@/lib/seller-hub/token-expiry";
+import { readWbTokenInfo, WB_CATEGORIES, WB_TOKEN_TYPE_NAME, type WbTokenInfo } from "@/lib/seller-hub/wb-token-info";
+import { autoRepliesAuthorizedFetch } from "@/lib/auto-replies/auto-replies-fetch";
+import type { UsageReport } from "@/lib/seller-hub/tariffs/usage";
+import { formatInt, hubSans } from "./hub-ui";
+import type { AccountProps } from "./hub-account";
+import { ConnectGuide } from "./hub-account-connect-guide";
+import { ConnectLoading } from "./hub-account-connect-loading";
+import { BUTTON, ConnectManage, type ManageResult } from "./hub-account-connect-manage";
+import { ConnectStatus, fmtDay } from "./hub-account-connect-status";
+import { Help } from "./hub-account-usage-bits";
+import { FRAMED, FRAMED_STYLE, plural } from "./hub-account-usage-hero";
+import { PREVIEW_ON } from "./hub-account-usage-preview";
+import { RING, SKIN } from "./hub-account-usage-skin";
+import { useSellerHubDemo } from "./demo-context";
 
-const SCOPE_KEY_BY_LABEL: Record<string, SellerHubScope> = {
-  Контент: "content",
-  "Цены и скидки": "prices",
-  Статистика: "stocks",
-  Маркетплейс: "marketplace",
-  Аналитика: "analytics",
-  Поставки: "supplies",
-  Продвижение: "promotion",
-  "Календарь акций": "promotion",
-  Product: "content",
-  Prices: "prices",
-  Stocks: "stocks",
-  Analytics: "analytics",
-  "Просмотр товаров и карточек": "content",
-  "Настройка магазинов": "content",
-  "Просмотр информации о заказах": "analytics",
-};
+/**
+ * Раздел «Подключения»: кабинет и плитки сверху, поле токена (светится, только когда пора что-то сделать) и инструкция рядом,
+ * ниже управление и в самом конце другие площадки.
+ */
 
-const LEVEL_COLOR = { ok: "#14874E", soon: "#B7791F", urgent: "#D33A3C", expired: "#D33A3C" } as const;
-// Без «г.» на конце: дата стоит в конце фраз, иначе получается «2027 г..».
-const fmtDay = (iso: string) => new Date(iso).toLocaleDateString("ru-RU", { day: "numeric", month: "long", year: "numeric" }).replace(/\s*г\.$/, "");
+/** Показ экрана на компьютере разработки: настоящие данные и токен не трогает. */
+const DEMO: WbTokenInfo = { type: "base", categories: WB_CATEGORIES.slice(0, 7).map((c) => c.id), readOnly: false, expiresAt: null };
+type Preview = "mine" | "off" | "ok" | "soon" | "load" | "error";
+const PREVIEWS: Array<[Preview, string]> = [["mine", "Как сейчас"], ["off", "Не подключён"], ["ok", "Всё хорошо"], ["soon", "Пора менять"], ["load", "Загрузка"], ["error", "Ошибка"]];
 
-/** Раздел «Подключения»: срок токена, крупное поле токена с инструкцией рядом, ход загрузки каталога, доступы и отключение. */
-export function HubAccountConnect({ connection, wbTokenDraft, onWbTokenDraftChange, onPatch, onVerify, onDisconnect, verifying, syncing, error, notice, phase, onOpenCatalog }: AccountProps) {
+export function HubAccountConnect({ connection, wbTokenDraft, onWbTokenDraftChange, onPatch, onVerify, onSync, onDisconnect, verifying, syncing, error, notice, phase, onOpenCatalog }: AccountProps) {
+  const demoMode = useSellerHubDemo();
   const [showKey, setShowKey] = useState(true);
-  const [confirmOff, setConfirmOff] = useState(false);
   const [pasteMsg, setPasteMsg] = useState<string | null>(null);
+  const [saved, setSaved] = useState<WbTokenInfo | null | undefined>(undefined);
+  const [preview, setPreview] = useState<Preview>(demoMode ? "ok" : "mine");
+  /** Что нажали последним: по этому решаем, где показать ход и ошибку. */
+  const [last, setLast] = useState<"token" | "sync" | "check" | "off">("token");
+  const [openedAt] = useState(() => Date.now());
   const fieldRef = useRef<HTMLTextAreaElement | null>(null);
 
   const marketplaceId = connection.marketplaceId;
   const meta = sellerHubMarketplaceMeta(marketplaceId);
   const guide = sellerHubApiGuide(marketplaceId);
-  const isConnected = connection.status === "active" && Boolean(connection.verifiedAt);
   const isWb = marketplaceId === "wildberries";
+  const reallyConnected = connection.status === "active" && Boolean(connection.verifiedAt);
+  const demo = demoMode || (PREVIEW_ON && preview !== "mine");
+  const isConnected = demo ? preview === "ok" || preview === "soon" : reallyConnected;
   const draft = isWb ? wbTokenDraft : connection.apiKey;
   const draftKey = draft.trim();
-  const busy = verifying || syncing || phase === "checking" || phase === "loading";
+  const busy = !demo && (verifying || syncing || phase === "checking" || phase === "loading");
 
-  const draftExp = useMemo(() => (draftKey ? jwtExpiresAt(draftKey) : null), [draftKey]);
-  const looksLikeToken = draftKey.split(".").length === 3 && draftKey.length > 80;
-  const nowMs = useMemo(() => Date.now(), []);
-  const days = tokenDaysLeft(connection.tokenExpiresAt, nowMs);
-  const level = tokenExpiryLevel(days);
+  // Тип и права подключённого токена отдаёт сервер (сам токен в браузер не приходит). При сбое тихо повторяем.
+  const [attempt, setAttempt] = useState(0);
+  const settled = phase === "done" || phase === "verified";
+  useEffect(() => {
+    if (demoMode || !isWb || !reallyConnected) return;
+    let off = false;
+    let timer: number | undefined;
+    const retry = () => {
+      if (!off && attempt < 5) timer = window.setTimeout(() => setAttempt((n) => n + 1), 8000);
+    };
+    loadSellerHubWbConnectionStatus()
+      .then((st) => {
+        if (off) return;
+        if (st.ok) setSaved(st.info ?? null);
+        else retry();
+      })
+      .catch(retry);
+    return () => {
+      off = true;
+      window.clearTimeout(timer);
+    };
+  }, [isWb, reallyConnected, settled, attempt, demoMode]);
 
-  const states = guide.scopes.map((s) => ({ ...s, state: SCOPE_KEY_BY_LABEL[s.label] ? connection.scopes?.[SCOPE_KEY_BY_LABEL[s.label]!] : undefined }));
-  const granted = states.filter((s) => s.state === true).length;
-  const known = states.some((s) => s.state !== undefined);
+  // Сколько товаров в кабинете и сколько входит в тариф: те же числа, по которым считается норма.
+  const [room, setRoom] = useState<UsageReport["products"] | null>(null);
+  useEffect(() => {
+    if (demoMode || !reallyConnected) return;
+    let off = false;
+    autoRepliesAuthorizedFetch("/api/seller-hub/usage", { method: "GET", timeoutMs: 20_000 })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((body: { report?: UsageReport } | null) => {
+        if (!off && body?.report) setRoom(body.report.products);
+      })
+      .catch(() => undefined);
+    return () => {
+      off = true;
+    };
+  }, [reallyConnected, settled, demoMode]);
+
+  const info = demo ? (!isConnected ? null : preview === "soon" ? { ...DEMO, type: "personal" as const } : { ...DEMO, categories: WB_CATEGORIES.map((c) => c.id) }) : isWb && reallyConnected ? saved : null;
+  const expiresAt = demo ? (isConnected ? new Date(openedAt + (preview === "soon" ? 6 : 142) * 86_400_000).toISOString() : undefined) : (connection.tokenExpiresAt ?? info?.expiresAt ?? undefined);
+  const days = tokenDaysLeft(expiresAt, openedAt);
+  const products = demo ? { used: demoMode ? 4 : preview === "soon" ? 112 : 48, limit: 100 } : { used: room?.used ?? connection.catalogCount ?? null, limit: room && (room.used ?? connection.catalogCount) != null ? room.limit : null };
+  const shownError = demo ? (preview === "error" ? "Токен не принят Wildberries." : null) : error;
+  const shownPhase = demo ? (preview === "error" ? "error" : "idle") : phase;
+  const toManage = !demo && isConnected && (last === "sync" || last === "check");
+  // Свет вокруг поля — приглашение что-то сделать: подключить кабинет или заменить токен, у которого кончается срок.
+  const glow = !isConnected || tokenExpiryLevel(days) !== "ok";
+  /** Идёт подключение: вместо поля показываем ход загрузки. */
+  const loadingStage = demo ? (preview === "load" ? "loading" : null) : last === "token" && (phase === "checking" || phase === "loading") ? phase : null;
+  const ready = Boolean(draftKey) && !demo;
 
   const setDraft = (value: string) => {
+    setPasteMsg(null);
     if (isWb) {
       onWbTokenDraftChange(value);
-      if (!isConnected) onPatch({ status: "idle", verifiedAt: undefined, lastError: undefined });
+      // Сбрасываем только прошлую ошибку: состояние «подключён» приходит с сервера, набор текста его не отменяет.
+      if (connection.status === "error") onPatch({ status: "idle", lastError: undefined });
       return;
     }
     onPatch({ apiKey: value, status: "idle", verifiedAt: undefined, lastError: undefined });
   };
 
+  const focusField = useCallback(() => {
+    fieldRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+    fieldRef.current?.focus({ preventScroll: true });
+  }, []);
+
   const paste = async () => {
-    setPasteMsg(null);
     try {
       const text = (await navigator.clipboard.readText()).trim();
       if (!text) {
-        setPasteMsg("В буфере обмена пусто. Скопируйте токен в кабинете Wildberries.");
+        setPasteMsg("В буфере пусто. Сначала скопируйте токен в кабинете Wildberries.");
         return;
       }
       setDraft(text);
-      fieldRef.current?.focus();
     } catch {
-      setPasteMsg("Браузер не дал прочитать буфер. Вставьте токен в поле сочетанием Ctrl+V.");
       fieldRef.current?.focus();
+      setPasteMsg("Браузер не дал прочитать буфер. Нажмите Ctrl+V в поле.");
     }
   };
 
-  const submit = () => onVerify(isConnected ? "replace" : "connect");
+  const submit = () => {
+    if (!draftKey || busy || demo) return;
+    setLast("token");
+    onVerify(isConnected ? "replace" : "connect");
+  };
+
+  const manage: ManageResult = toManage ? { kind: last as "sync" | "check", busy, error, notice, done: phase === "done" || phase === "verified" } : null;
 
   return (
-    <>
-      {isConnected ? <Expiry days={days} level={level} expiresAt={connection.tokenExpiresAt} onReplace={() => fieldRef.current?.focus()} /> : null}
-
-      <section className="min-w-0">
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-3 px-1">
-          <div className="flex min-w-0 items-center gap-3.5">
-            <span className="relative h-12 w-12 shrink-0 overflow-hidden rounded-[14px] ring-1 ring-black/[0.08]">
-              <Image src={meta.logo} alt="" fill className="object-cover" sizes="48px" unoptimized />
-            </span>
-            <div className="min-w-0">
-              <h2 className="truncate text-[22px] font-semibold leading-7 tracking-[-0.02em]" style={{ ...hubSans, color: hub.text }}>
-                {connection.sellerName?.trim() || meta.name}
-              </h2>
-              <p className="text-[14px]" style={{ ...hubSans, color: hub.textMuted }}>
-                {isConnected ? `Подключён${connection.catalogCount != null ? `, в каталоге ${formatInt(connection.catalogCount)} SKU` : ""}` : "Вставьте токен, и мы подключим кабинет и сразу загрузим каталог"}
-              </p>
-            </div>
-          </div>
-          {isConnected ? <HubBadge tone="ok">Подключён</HubBadge> : connection.status === "error" ? <HubBadge tone="danger">Ошибка</HubBadge> : <HubBadge tone="muted">Не подключён</HubBadge>}
+    <div className="space-y-4" style={hubSans}>
+      {PREVIEW_ON ? (
+        <div className="flex flex-wrap items-center justify-end gap-1" aria-label="Показ состояний, виден только на этом компьютере">
+          {PREVIEWS.map(([id, label]) => (
+            <button key={id} type="button" onClick={() => setPreview(id)} aria-pressed={preview === id} className={`h-7 rounded-full px-2.5 text-[12px] font-medium ${RING}`} style={{ color: preview === id ? SKIN.ink : SKIN.faint, backgroundColor: preview === id ? SKIN.panel : "transparent" }}>
+              {label}
+            </button>
+          ))}
         </div>
+      ) : null}
 
-        <div className="grid gap-4 xl:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
-          {/* Токен */}
-          <div className="min-w-0 rounded-[22px] border bg-white/60 p-5 sm:p-6" style={{ borderColor: "rgba(1,20,8,0.16)" }}>
-            <div className="flex items-center justify-between gap-3">
-              <label htmlFor="wb-token" className="text-[17px] font-semibold" style={{ ...hubSans, color: hub.text }}>
-                {isConnected ? "Заменить токен" : "API-токен"}
-              </label>
-              <span className="text-[12.5px] tabular-nums" style={{ ...hubSans, color: hub.textSubtle }}>
-                {draftKey ? `${formatInt(draftKey.length)} символов` : ""}
-              </span>
-            </div>
-            <p className="mt-1 text-[14px] leading-[1.5]" style={{ ...hubSans, color: hub.textMuted }}>
-              {isConnected ? "Токен хранится на сервере в зашифрованном виде, повторно вводить его не нужно. Поле нужно, только когда вы создали новый." : "Токен хранится на сервере в зашифрованном виде и в браузере не остаётся. Вводить его придётся только при замене."}
-            </p>
+      <ConnectStatus
+        key={preview}
+        logo={meta.logo}
+        marketName={meta.name}
+        sellerName={demo ? null : (connection.sellerName?.trim() ?? null)}
+        connected={isConnected}
+        failed={demo ? preview === "error" : connection.status === "error"}
+        syncedAt={demo ? null : (connection.lastSyncAt ?? null)}
+        info={info}
+        isWb={isWb}
+        days={days}
+        expiresAt={expiresAt}
+        products={products}
+        onReplace={demoMode ? () => undefined : focusField}
+      />
 
-            <div className="relative mt-4">
+      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,520px)] xl:items-start">
+        <div className="min-w-0 space-y-4">
+        {/* Поле токена: главное место раздела */}
+        {demoMode ? <section aria-label="Токен" className={`${FRAMED} min-w-0 p-5 sm:p-6`} style={FRAMED_STYLE}><h2 className="text-[20px] font-bold">Демонстрационное подключение</h2><p className="mt-3 text-[14px]" style={{ color: SKIN.muted }}>Токен не используется. Для собственного магазина подключите Wildberries в рабочем кабинете.</p></section> : <section aria-label="Токен" className={`${FRAMED} min-w-0 p-5 sm:p-6`} style={FRAMED_STYLE}>
+          <div className="flex items-center gap-2.5">
+            <label htmlFor="wb-token" className="text-[22px] font-bold leading-7 tracking-[-0.025em] [text-wrap:balance]" style={{ color: SKIN.ink }}>
+              {isConnected ? "Заменить токен" : `Вставьте токен ${meta.name}`}
+            </label>
+            <Help about="Токен" lines={[isConnected ? "Нужно, только когда вы создали новый." : "Ключ, по которому KARTO видит ваш кабинет.", isConnected && "Прежний работает, пока не принят новый.", "Хранится на сервере зашифрованным, в браузере не остаётся."]} />
+          </div>
+
+          {loadingStage ? (
+            <ConnectLoading stage={loadingStage} lastCount={demo ? 150 : connection.catalogCount} />
+          ) : (
+            <>
+          <div className={glow ? "hub-glow mt-4" : "mt-4"} data-quiet={Boolean(draft)}>
+            <div className={`overflow-hidden rounded-[16px] bg-white ${glow ? "" : "border border-[#D3DAD5] transition-[border-color,box-shadow] duration-200 focus-within:border-[#7A2BC4] focus-within:shadow-[0_0_0_3px_rgba(122,43,196,0.13)]"}`}>
               <textarea
                 id="wb-token"
                 ref={fieldRef}
                 value={draft}
                 onChange={(e) => setDraft(e.target.value)}
-                rows={6}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    submit();
+                  }
+                }}
+                rows={4}
                 spellCheck={false}
                 autoComplete="off"
                 autoCapitalize="off"
-                placeholder="Вставьте токен целиком: eyJhbGciOi…"
+                placeholder={guide.apiKeyPlaceholder}
                 disabled={busy}
-                className="block w-full resize-none rounded-[16px] border bg-white px-4 py-3.5 font-mono text-[13px] leading-[1.6] outline-none transition-[box-shadow,border-color] placeholder:text-[#9AA39C] focus:border-[#011408] focus:shadow-[0_0_0_3px_rgba(185,255,75,0.55)] disabled:opacity-60"
-                style={{ borderColor: "rgba(1,20,8,0.25)", color: hub.text, wordBreak: "break-all", WebkitTextSecurity: showKey ? "none" : "disc" } as React.CSSProperties}
+                className="block min-h-[124px] w-full resize-none border-0 bg-transparent px-4 py-4 font-mono text-[13.5px] leading-[1.7] outline-none placeholder:font-sans placeholder:text-[15px] placeholder:text-[#8B958E] disabled:opacity-60"
+                style={{ color: SKIN.ink, wordBreak: "break-all", WebkitTextSecurity: showKey ? "none" : "disc" } as React.CSSProperties}
               />
+              <div className="flex flex-wrap items-center gap-1.5 px-2.5 pb-2.5">
+                <Tool onClick={() => void paste()} disabled={busy} icon={<ClipboardPaste />}>
+                  Вставить
+                </Tool>
+                {draft ? (
+                  <>
+                    <Tool onClick={() => setShowKey((v) => !v)} icon={showKey ? <EyeOff /> : <Eye />}>
+                      {showKey ? "Скрыть" : "Показать"}
+                    </Tool>
+                    <Tool onClick={() => { setDraft(""); fieldRef.current?.focus(); }} disabled={busy} icon={<X />}>
+                      Очистить
+                    </Tool>
+                    <span className="ml-auto pr-1.5 text-[12px] tabular-nums" style={{ color: SKIN.faint }}>
+                      {formatInt(draftKey.length)} {plural(draftKey.length, "символ", "символа", "символов")}
+                    </span>
+                  </>
+                ) : null}
+              </div>
             </div>
-
-            <div className="mt-3 flex flex-wrap items-center gap-2">
-              <QuickButton onClick={() => void paste()} disabled={busy} icon={<ClipboardPaste className="h-4 w-4" aria-hidden />}>
-                Вставить из буфера
-              </QuickButton>
-              <QuickButton onClick={() => setShowKey((v) => !v)} icon={showKey ? <EyeOff className="h-4 w-4" aria-hidden /> : <Eye className="h-4 w-4" aria-hidden />}>
-                {showKey ? "Скрыть" : "Показать"}
-              </QuickButton>
-              <QuickButton onClick={() => { setDraft(""); setPasteMsg(null); fieldRef.current?.focus(); }} disabled={busy || !draft} icon={<X className="h-4 w-4" aria-hidden />}>
-                Очистить
-              </QuickButton>
-              <a href={guide.cabinetUrl} target="_blank" rel="noopener noreferrer" className="ml-auto inline-flex h-10 items-center gap-1.5 rounded-full px-3.5 text-[14px] font-semibold transition-colors hover:bg-black/[0.05]" style={{ ...hubSans, color: hub.text }}>
-                Открыть кабинет WB
-                <ExternalLink className="h-3.5 w-3.5" aria-hidden />
-              </a>
-            </div>
-
-            <TokenHint draftKey={draftKey} looksLike={looksLikeToken} exp={draftExp} nowMs={nowMs} pasteMsg={pasteMsg} />
-
-            <div className="mt-5 flex flex-wrap items-center gap-3">
-              <HubButton onClick={submit} disabled={!draftKey || busy} loading={verifying}>
-                {isConnected ? "Заменить токен" : "Подключить и загрузить каталог"}
-                <ArrowRight className="h-4 w-4" aria-hidden />
-              </HubButton>
-              {isConnected ? (
-                <HubButton variant="secondary" onClick={() => onVerify("recheck")} disabled={busy}>
-                  Проверить доступы
-                </HubButton>
-              ) : null}
-            </div>
-
-            <Progress phase={phase} count={connection.catalogCount} error={error} notice={notice} onOpenCatalog={onOpenCatalog} />
           </div>
 
-          {/* Инструкция рядом */}
-          <aside className="min-w-0 rounded-[22px] border p-5 sm:p-6" style={{ borderColor: "rgba(1,20,8,0.16)", background: "linear-gradient(180deg, rgba(185,255,75,0.14) 0%, transparent 45%)" }}>
-            <h3 className="text-[17px] font-semibold" style={{ ...hubSans, color: hub.text }}>
-              Как получить токен
-            </h3>
-            <p className="mt-1 text-[14px]" style={{ ...hubSans, color: hub.textMuted }}>
-              {guide.steps.length} шагов в кабинете Wildberries, около минуты
-            </p>
-            <ol className="mt-4">
-              {guide.steps.map((step, i) => (
-                <li key={step.title} className="relative flex gap-3.5 pb-4 last:pb-0">
-                  {i < guide.steps.length - 1 ? <span className="absolute bottom-0 left-[13px] top-8 w-px" style={{ backgroundColor: "rgba(1,20,8,0.18)" }} aria-hidden /> : null}
-                  <span className="relative z-10 flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[13px] font-bold tabular-nums" style={{ ...hubSans, backgroundColor: hub.ink, color: "#fff" }}>
-                    {i + 1}
-                  </span>
-                  <span className="min-w-0 pt-0.5">
-                    <span className="block text-[15px] font-semibold leading-tight" style={{ ...hubSans, color: hub.text }}>
-                      {step.title}
-                    </span>
-                    <span className="mt-1 block text-[13.5px] leading-[1.55]" style={{ ...hubSans, color: hub.textMuted }}>
-                      {step.description}
-                    </span>
-                  </span>
-                </li>
-              ))}
-            </ol>
-            <div className="mt-5 flex flex-wrap gap-x-5 gap-y-1.5 border-t pt-4" style={{ borderColor: "rgba(1,20,8,0.12)" }}>
-              {guide.officialDocs.map((doc) => (
-                <a key={doc.url} href={doc.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 text-[13.5px] font-semibold hover:underline" style={{ ...hubSans, color: hub.text }}>
-                  {doc.label}
-                  <ExternalLink className="h-3 w-3" aria-hidden />
-                </a>
-              ))}
-            </div>
-          </aside>
-        </div>
-      </section>
+          <Checks draftKey={draftKey} isWb={isWb} nowMs={openedAt} pasteMsg={pasteMsg} />
 
-      <section className="min-w-0">
-        <div className="mb-3 px-1">
-          <h2 className="text-[20px] font-semibold leading-7 tracking-[-0.02em]" style={{ ...hubSans, color: hub.text }}>
-            Доступы токена
-          </h2>
-          <p className="mt-0.5 max-w-[68ch] text-[14px] leading-[1.5]" style={{ ...hubSans, color: hub.textMuted }}>
-            {known ? `Открыто ${granted} из ${states.length} категорий. Недостающую добавьте в токене в кабинете Wildberries и замените токен.` : isConnected ? "Токен принят. Категории проверяются при каждой загрузке данных." : "Появятся после подключения токена."}
+          <button type="button" onClick={submit} disabled={!ready || busy} className={`mt-4 inline-flex h-[50px] w-full items-center justify-center gap-2.5 rounded-[14px] text-[15px] font-semibold transition-[filter,transform,box-shadow] duration-150 hover:brightness-110 active:scale-[0.98] disabled:pointer-events-none ${RING}`} style={ready ? { color: "#fff", background: "linear-gradient(180deg, #8B3BD6, #6A1FB5)", boxShadow: "0 14px 24px -14px #6A1FB5" } : { color: SKIN.faint, backgroundColor: SKIN.panel }}>
+            {verifying ? <Loader2 className="h-5 w-5 animate-spin motion-reduce:animate-none" aria-hidden /> : null}
+            {verifying ? "Проверяем" : isConnected ? "Заменить токен" : "Подключить и загрузить товары"}
+            {verifying ? null : <ArrowRight className="h-[18px] w-[18px]" strokeWidth={2.2} aria-hidden />}
+          </button>
+          <p className="mt-2.5 flex items-center justify-center gap-1.5 text-[12px]" style={{ color: SKIN.faint }}>
+            <Lock className="h-3.5 w-3.5 shrink-0" aria-hidden />
+            Токен шифруется и хранится на сервере
           </p>
+            </>
+          )}
+
+          {toManage || loadingStage ? null : (
+            <Progress
+              phase={shownPhase}
+              count={connection.catalogCount}
+              error={shownError}
+              notice={demo ? null : notice}
+              accepted={!demo && isConnected && last === "token" && !draftKey}
+              onOpenCatalog={onOpenCatalog}
+              onRetry={demo ? undefined : draftKey ? submit : isConnected ? () => { setLast("token"); onSync(); } : undefined}
+            />
+          )}
+        </section>}
+
+      {isConnected || (!demo && connection.verifiedAt) ? (
+        <ConnectManage
+          marketName={meta.name}
+          cabinetUrl={guide.cabinetUrl}
+          result={manage}
+          busy={busy}
+          connected={isConnected && !demo}
+          canDisconnect={!demo}
+          disconnectError={last === "off" && !demo ? error : null}
+          onSync={() => {
+            setLast("sync");
+            onSync();
+          }}
+          onCheck={() => {
+            setLast("check");
+            onVerify("recheck");
+          }}
+          onDisconnect={() => {
+            setLast("off");
+            setSaved(undefined);
+            onDisconnect();
+          }}
+        />
+      ) : null}
         </div>
-        <ul className="grid gap-3 sm:grid-cols-2 2xl:grid-cols-3">
-          {states.map((s) => {
-            const ok = s.state === true;
-            const bad = s.state === false;
+
+        <ConnectGuide guide={guide} isWb={isWb} onDone={focusField} />
+      </div>
+
+      {/* Другие площадки: в самом конце раздела */}
+      <section aria-label="Другие площадки" className={`${FRAMED} min-w-0 p-5`} style={FRAMED_STYLE}>
+        <h2 className="text-[17px] font-semibold tracking-[-0.015em]" style={{ color: SKIN.ink }}>
+          Другие площадки
+        </h2>
+        <ul className="mt-3 grid gap-px overflow-hidden rounded-[16px] sm:grid-cols-2" style={{ backgroundColor: SKIN.line, boxShadow: `0 0 0 1px ${SKIN.line}` }}>
+          {(["ozon", "yandex"] as const).map((id) => {
+            const m = sellerHubMarketplaceMeta(id);
             return (
-              <li key={s.label} className="relative overflow-hidden rounded-[18px] border bg-white/60 p-4 pl-5" style={{ borderColor: "rgba(1,20,8,0.16)" }}>
-                <span className="absolute inset-y-0 left-0 w-[4px]" style={{ backgroundColor: ok ? "#14874E" : bad ? "#D33A3C" : "rgba(1,20,8,0.14)" }} aria-hidden />
-                <div className="flex items-start justify-between gap-3">
-                  <p className="text-[15.5px] font-semibold leading-tight" style={{ ...hubSans, color: hub.text }}>
-                    {s.label}
-                  </p>
-                  <span className="inline-flex shrink-0 items-center gap-1 text-[12.5px] font-semibold" style={{ ...hubSans, color: ok ? "#14874E" : bad ? "#D33A3C" : hub.textSubtle }}>
-                    {ok ? <Check className="h-3.5 w-3.5" strokeWidth={3} aria-hidden /> : null}
-                    {ok ? "Доступно" : bad ? "Нет доступа" : isConnected ? "Принят" : "Не проверено"}
+              <li key={id} className="flex min-w-0 items-center gap-3.5 bg-white px-4 py-3.5 sm:px-5">
+                <span className="relative h-11 w-11 shrink-0 overflow-hidden rounded-[13px]" style={{ outline: "1px solid rgba(0,0,0,0.1)", outlineOffset: -1 }}>
+                  <Image src={m.logo} alt="" fill className="object-cover" sizes="44px" unoptimized />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[15px] font-semibold leading-5" style={{ color: SKIN.ink }}>
+                    {m.name}
                   </span>
-                </div>
-                <p className="mt-1.5 text-[13.5px] leading-[1.5]" style={{ ...hubSans, color: hub.textMuted }}>
-                  {s.purpose}
-                </p>
-                {s.required ? (
-                  <p className="mt-2 text-[11.5px] font-bold uppercase tracking-[0.07em]" style={{ ...hubSans, color: "#9A5B05" }}>
-                    Обязательно
-                  </p>
-                ) : null}
+                  <span className="block text-[12.5px] leading-[18px]" style={{ color: SKIN.muted }}>
+                    Подключение появится позже
+                  </span>
+                </span>
+                <span className="shrink-0 rounded-full px-3 py-1 text-[12.5px] font-medium" style={{ color: SKIN.muted, backgroundColor: SKIN.panel }}>
+                  Скоро
+                </span>
               </li>
             );
           })}
         </ul>
       </section>
-
-      <Group title="Управление" hint="Эти действия не меняют ничего в кабинете Wildberries.">
-        <Row title="Отключить Wildberries" hint="Серверный токен будет удалён. Каталог в платформе сохранится, повторное подключение займёт минуту.">
-          {isConnected || connection.verifiedAt ? (
-            confirmOff ? (
-              <span className="flex items-center gap-2">
-                <HubButton variant="danger" size="sm" onClick={() => { setConfirmOff(false); onDisconnect(); }}>
-                  Да, отключить
-                </HubButton>
-                <HubButton variant="ghost" size="sm" onClick={() => setConfirmOff(false)}>
-                  Отмена
-                </HubButton>
-              </span>
-            ) : (
-              <HubButton variant="secondary" size="sm" onClick={() => setConfirmOff(true)}>
-                Отключить
-              </HubButton>
-            )
-          ) : (
-            <span className="text-[13.5px]" style={{ ...hubSans, color: hub.textSubtle }}>
-              Не подключён
-            </span>
-          )}
-        </Row>
-      </Group>
-
-      <Group title="Другие площадки" hint="Подключим следующими: данные и агенты будут работать так же, как с Wildberries.">
-        {(["ozon", "yandex"] as const).map((id) => {
-          const m = sellerHubMarketplaceMeta(id);
-          return (
-            <Row key={id} title={m.name} hint="Подключение появится позже">
-              <div className="flex items-center gap-3">
-                <HubBadge tone="muted">Скоро</HubBadge>
-                <span className="relative h-10 w-10 overflow-hidden rounded-[11px] opacity-70 ring-1 ring-black/[0.08]">
-                  <Image src={m.logo} alt="" fill className="object-cover" sizes="40px" unoptimized />
-                </span>
-              </div>
-            </Row>
-          );
-        })}
-      </Group>
-    </>
+    </div>
   );
 }
 
-function QuickButton({ children, icon, onClick, disabled }: { children: ReactNode; icon: ReactNode; onClick: () => void; disabled?: boolean }) {
+function Tool({ children, icon, onClick, disabled }: { children: ReactNode; icon: ReactNode; onClick: () => void; disabled?: boolean }) {
   return (
-    <button type="button" onClick={onClick} disabled={disabled} className="inline-flex h-10 items-center gap-2 rounded-full border bg-white px-4 text-[14px] font-semibold outline-none transition-[background-color,box-shadow] hover:bg-[rgba(1,20,8,0.04)] focus-visible:shadow-[0_0_0_2px_var(--hub-lime-ring)] disabled:cursor-not-allowed disabled:opacity-45" style={{ ...hubSans, borderColor: "rgba(1,20,8,0.2)", color: hub.text }}>
+    <button type="button" onClick={onClick} disabled={disabled} className={`inline-flex h-9 items-center gap-1.5 rounded-[10px] px-3 text-[12.5px] font-semibold transition-[background-color,transform,opacity] duration-150 hover:bg-[#EDF1EE] active:scale-[0.96] disabled:cursor-not-allowed disabled:opacity-40 [&>svg]:h-3.5 [&>svg]:w-3.5 ${RING}`} style={{ color: SKIN.ink, backgroundColor: SKIN.panel }}>
       {icon}
       {children}
     </button>
   );
 }
 
-/** Подсказка под полем: похоже ли на токен и до какого числа он действует (читается из самого токена в браузере). */
-function TokenHint({ draftKey, looksLike, exp, nowMs, pasteMsg }: { draftKey: string; looksLike: boolean; exp: string | null; nowMs: number; pasteMsg: string | null }) {
-  let text: ReactNode = null;
-  let color: string = hub.textSubtle;
-  if (pasteMsg) {
-    text = pasteMsg;
-    color = hub.textMuted;
-  } else if (!draftKey) {
-    text = "Токен выглядит как длинная строка из трёх частей, разделённых точками.";
-  } else if (!looksLike) {
-    text = "Похоже, токен вставлен не целиком. Он должен состоять из трёх частей через точку.";
-    color = "#B7791F";
-  } else if (exp) {
-    const d = tokenDaysLeft(exp, nowMs) ?? 0;
-    text = d <= 0 ? "Срок этого токена уже истёк. Создайте новый в кабинете Wildberries." : `Токен выглядит верно. Действует до ${fmtDay(exp)} (${tokenDaysText(d)}).`;
-    color = d <= 0 ? "#D33A3C" : "#14874E";
-  } else {
-    text = "Токен выглядит верно. Проверим его при подключении.";
-    color = "#14874E";
+type Verdict = { tone: "ok" | "warn" | "bad"; title: string; text?: string };
+
+/** Разбор вставленного токена прямо в браузере: до отправки видно, тот ли это ключ. */
+function checksOf(draftKey: string, isWb: boolean, nowMs: number): Verdict[] {
+  if (!isWb) return [];
+  const info = draftKey.length > 80 ? readWbTokenInfo(draftKey) : null;
+  if (!info) return [{ tone: "warn", title: "Вставлен не целиком", text: "Это длинная строка из трёх частей через точку." }];
+  const list: Verdict[] = [];
+  const typeText: Record<WbTokenInfo["type"], [Verdict["tone"], string | undefined]> = {
+    base: ["ok", undefined],
+    personal: ["bad", "Для подключения KARTO выберите базовый токен."],
+    service: ["warn", "Работает только со своим сервисом. Для KARTO создайте базовый."],
+    test: ["bad", "Это песочница, настоящих данных по нему нет."],
+    unknown: ["warn", "Проверим при подключении."],
+  };
+  list.push({ tone: typeText[info.type][0], title: `${WB_TOKEN_TYPE_NAME[info.type]} токен`, text: typeText[info.type][1] });
+  const days = tokenDaysLeft(info.expiresAt, nowMs);
+  if (info.expiresAt && days != null) list.push(days <= 0 ? { tone: "bad", title: "Срок истёк", text: "Создайте новый токен в кабинете Wildberries." } : { tone: "ok", title: `Действует ${tokenDaysText(days)}, до ${fmtDay(info.expiresAt)}` });
+  if (info.categories) {
+    const missing = WB_CATEGORIES.filter((c) => !info.categories!.includes(c.id));
+    list.push({
+      tone: missing.length === 0 ? "ok" : missing.some((c) => c.required) ? "bad" : "warn",
+      title: `Доступы ${info.categories.length} из ${WB_CATEGORIES.length}`,
+      text: missing.length === 0 ? (info.readOnly ? "Только на чтение: менять в кабинете не сможем." : undefined) : `Не открыто: ${missing.map((c) => c.label).join(", ")}.`,
+    });
   }
-  return (
-    <p className="mt-3 min-h-[20px] text-[13.5px] leading-[1.5] transition-colors" style={{ ...hubSans, color }} aria-live="polite">
-      {text}
-    </p>
-  );
+  return list;
 }
 
-/** Ход подключения: проверка токена, чтение каталога, готово. Линия между шагами заполняется по мере работы. */
-function Progress({ phase, count, error, notice, onOpenCatalog }: { phase: AccountProps["phase"]; count?: number; error: string | null; notice: string | null; onOpenCatalog: () => void }) {
-  if (phase === "idle" && !error) return null;
-  if (phase === "verified" && !error) {
-    return (
-      <p className="hub-rise mt-5 flex items-center gap-2 rounded-[14px] px-4 py-3 text-[14.5px] font-semibold" style={{ ...hubSans, backgroundColor: hub.greenSoft, color: hub.greenDark }} role="status">
-        <Check className="h-4 w-4" strokeWidth={3} aria-hidden />
-        {notice ?? "Доступы проверены."}
-      </p>
-    );
-  }
-  const step = phase === "checking" ? 0 : phase === "loading" ? 1 : phase === "done" ? 3 : -1;
-  const steps = ["Проверяем токен", "Читаем каталог", "Готово"];
-  const failed = phase === "error" || Boolean(error);
+function Checks({ draftKey, isWb, nowMs, pasteMsg }: { draftKey: string; isWb: boolean; nowMs: number; pasteMsg: string | null }) {
+  const list = draftKey ? checksOf(draftKey, isWb, nowMs) : [];
+  const look = { ok: { wash: SKIN.accentSoft, mark: "#3E8A0B" }, warn: { wash: SKIN.lowWash, mark: SKIN.low }, bad: { wash: SKIN.emptyWash, mark: SKIN.empty } } as const;
+  const explain = list.filter((c) => c.text);
   return (
-    <div className="hub-rise mt-5 rounded-[18px] p-4 sm:p-5" style={{ backgroundColor: failed ? hub.dangerSoft : "rgba(1,20,8,0.045)" }} role="status" aria-live="polite">
-      {failed ? (
-        <p className="text-[14.5px] leading-[1.55]" style={{ ...hubSans, color: hub.danger }}>
-          {error ?? "Не получилось. Попробуйте ещё раз."}
+    <div aria-live="polite">
+      {pasteMsg ? (
+        <p className="mt-3 rounded-[12px] px-3.5 py-2.5 text-[13px] leading-5" style={{ backgroundColor: SKIN.lowWash, color: SKIN.low }}>
+          {pasteMsg}
         </p>
-      ) : (
-        <>
-          <div className="relative flex items-start justify-between">
-            <span className="absolute left-[14px] right-[14px] top-[13px] h-[3px] rounded-full" style={{ backgroundColor: "rgba(1,20,8,0.12)" }} aria-hidden />
-            <span className="absolute left-[14px] top-[13px] h-[3px] rounded-full transition-[width] duration-[900ms] ease-out" style={{ width: `calc((100% - 28px) * ${Math.min(step, 2) / 2})`, backgroundColor: "#14874E" }} aria-hidden />
-            {steps.map((label, i) => {
-              const done = step > i || (phase === "done" && i === 2);
-              const active = step === i;
-              return (
-                <span key={label} className="relative z-10 flex w-24 flex-col items-center gap-2 text-center first:items-start first:text-left last:items-end last:text-right">
-                  <span className="flex h-[28px] w-[28px] items-center justify-center rounded-full border-2 bg-white transition-colors duration-500" style={{ borderColor: done || active ? "#14874E" : "rgba(1,20,8,0.2)", backgroundColor: done ? "#14874E" : "#fff" }}>
-                    {done ? <Check className="h-3.5 w-3.5 text-white" strokeWidth={3} aria-hidden /> : active ? <span className="h-3 w-3 animate-spin rounded-full border-2 border-[#14874E] border-t-transparent motion-reduce:animate-none" aria-hidden /> : null}
-                  </span>
-                  <span className="text-[12.5px] font-semibold leading-tight" style={{ ...hubSans, color: done || active ? hub.text : hub.textSubtle }}>
-                    {label}
-                  </span>
-                </span>
-              );
-            })}
-          </div>
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-            <p className="text-[14.5px] leading-[1.5]" style={{ ...hubSans, color: hub.text }}>
-              {phase === "done" ? (count != null ? `Каталог загружен: ${formatInt(count)} SKU. Товары, задачи и аналитика уже доступны.` : notice ?? "Готово.") : (notice ?? (phase === "checking" ? "Проверяем токен и доступы…" : "Читаем карточки из кабинета, это занимает до минуты."))}
-            </p>
-            {phase === "done" ? (
-              <HubButton size="sm" onClick={onOpenCatalog}>
-                Открыть товары
-                <ArrowRight className="h-4 w-4" aria-hidden />
-              </HubButton>
-            ) : null}
-          </div>
-        </>
-      )}
+      ) : null}
+      {list.length ? (
+        <ul className="mt-3.5 flex flex-wrap gap-2">
+          {list.map((c) => (
+            <li key={c.title} className="hub-rise inline-flex min-h-8 items-center gap-2 rounded-full py-1 pl-1.5 pr-3 text-[12.5px] font-semibold" style={{ backgroundColor: look[c.tone].wash, color: SKIN.ink }}>
+              <span aria-hidden className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-white" style={{ backgroundColor: look[c.tone].mark }}>
+                {c.tone === "ok" ? <Check className="h-3 w-3" strokeWidth={3.2} /> : c.tone === "warn" ? <TriangleAlert className="h-3 w-3" strokeWidth={2.4} /> : <X className="h-3 w-3" strokeWidth={3} />}
+              </span>
+              {c.title}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {explain.length ? (
+        <ul className="mt-2 space-y-1">
+          {explain.map((c) => (
+            <li key={c.title} className="text-[12.5px] leading-[18px]" style={{ color: look[c.tone].mark }}>
+              {c.text}
+            </li>
+          ))}
+        </ul>
+      ) : null}
     </div>
   );
 }
 
-/** Срок токена: сколько дней осталось и что делать, когда он близко к концу. */
-function Expiry({ days, level, expiresAt, onReplace }: { days: number | null; level: ReturnType<typeof tokenExpiryLevel>; expiresAt?: string; onReplace: () => void }) {
-  if (days == null || !expiresAt) return null;
-  const color = LEVEL_COLOR[level];
-  const pct = Math.max(0, Math.min(100, (days / 90) * 100));
-  const warn = level !== "ok";
-  return (
-    <section className="rounded-[22px] border p-5 sm:p-6" style={{ borderColor: warn ? `${color}88` : "rgba(1,20,8,0.16)", backgroundColor: warn ? `${color}0F` : "rgba(255,255,255,0.6)" }}>
-      <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-3">
-        <div>
-          <p className="text-[12.5px] font-semibold uppercase tracking-[0.08em]" style={{ ...hubSans, color: hub.textSubtle }}>
-            Срок действия токена
+/** Итог подключения: получилось, ещё читается или почему нет и что нажать. */
+function Progress({ phase, count, error, notice, accepted, onOpenCatalog, onRetry }: { phase: AccountProps["phase"]; count?: number; error: string | null; notice: string | null; /** Токен уже принят, не получилась только загрузка товаров. */ accepted: boolean; onOpenCatalog: () => void; onRetry?: () => void }) {
+  if (error) {
+    const e = connectError(error);
+    return (
+      <div role="alert" className="hub-rise mt-4 flex gap-3 rounded-[16px] p-4" style={{ backgroundColor: SKIN.emptyWash }}>
+        <span aria-hidden className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white" style={{ color: SKIN.empty }}>
+          <TriangleAlert className="h-[18px] w-[18px]" strokeWidth={2} />
+        </span>
+        <div className="min-w-0">
+          <p className="text-[14.5px] font-semibold leading-5" style={{ color: SKIN.empty }}>
+            {accepted ? "Токен принят, но товары не загрузились" : e.title}
           </p>
-          <p className="mt-2 text-[34px] font-semibold leading-none tracking-[-0.03em]" style={{ ...hubSans, color: warn ? color : hub.text }}>
-            {days <= 0 ? "Токен истёк" : `Осталось ${tokenDaysText(days)}`}
+          <p className="mt-0.5 text-[13px] leading-[19px] [text-wrap:pretty]" style={{ color: SKIN.ink }}>
+            {e.text}
           </p>
-          <p className="mt-2 text-[14px]" style={{ ...hubSans, color: hub.textMuted }}>
-            {days <= 0 ? `Истёк ${fmtDay(expiresAt)}. Данные кабинета больше не обновляются.` : `Действует до ${fmtDay(expiresAt)}. Токен Wildberries выдаётся на ограниченный срок, поэтому его нужно обновлять.`}
-          </p>
+          {e.fix === "retry" && onRetry ? (
+            <button type="button" onClick={onRetry} className={`${BUTTON} mt-2.5 bg-white`} style={{ color: SKIN.ink }}>
+              Повторить
+            </button>
+          ) : null}
         </div>
-        {warn ? (
-          <HubButton onClick={onReplace}>
-            Заменить токен
-            <ArrowRight className="h-4 w-4" aria-hidden />
-          </HubButton>
-        ) : null}
       </div>
-      <div className="mt-4 h-2 overflow-hidden rounded-full" style={{ backgroundColor: "rgba(1,20,8,0.08)" }} aria-hidden>
-        <div className="h-full rounded-full transition-[width] duration-700" style={{ width: `${pct}%`, backgroundColor: color }} />
+    );
+  }
+  if (phase === "done") {
+    return (
+      <div role="status" className="hub-rise mt-4 flex flex-wrap items-center gap-3 rounded-[16px] p-4" style={{ backgroundColor: "#EAF7EF" }}>
+        <span aria-hidden className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-white" style={{ backgroundColor: "#22A55B" }}>
+          <Check className="h-[18px] w-[18px]" strokeWidth={3} />
+        </span>
+        <p className="min-w-0 flex-1 text-[14.5px] font-semibold leading-5" style={{ color: SKIN.ink }}>
+          {count != null ? `Загружено товаров: ${formatInt(count)}` : (notice ?? "Готово")}
+        </p>
+        <button type="button" onClick={onOpenCatalog} className={`${BUTTON} bg-white`} style={{ color: SKIN.ink }}>
+          Открыть товары
+          <ArrowRight className="h-4 w-4" aria-hidden />
+        </button>
       </div>
-      <p className="mt-3 text-[13.5px] leading-[1.5]" style={{ ...hubSans, color: hub.textMuted }}>
-        {warn ? "Создайте новый токен заранее в кабинете Wildberries и вставьте его ниже: каталог и данные продолжат обновляться без перерыва." : "Мы напомним в «Событиях» за 14, 7 и 3 дня до окончания и после него, чтобы токен не истёк неожиданно."}
-      </p>
-    </section>
-  );
+    );
+  }
+  return notice ? (
+    <p role="status" className="hub-rise mt-4 rounded-[14px] px-4 py-3 text-[13.5px] leading-5" style={{ backgroundColor: SKIN.panel, color: SKIN.ink }}>
+      {notice}
+    </p>
+  ) : null;
 }

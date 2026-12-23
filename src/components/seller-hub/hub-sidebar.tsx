@@ -1,11 +1,12 @@
 "use client";
 
+import type { User } from "@supabase/supabase-js";
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { usePathname, useRouter } from "next/navigation";
 import { createBrowserClient } from "@/lib/supabase/client";
-import {
+import { Gauge,
   Activity,
   BarChart3,
   Boxes,
@@ -34,6 +35,7 @@ import {
   History,
   Warehouse,
 } from "lucide-react";
+import { requestAccountSection } from "./hub-account-open";
 import type { ComponentType, ReactNode } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { WhatsNew } from "@/components/agent/whats-new";
@@ -153,46 +155,70 @@ function MenuRow({
   );
 }
 
-/** Спокойные насыщенные цвета для аватара: у каждого человека свой, всегда один и тот же (по почте). Белая буква читается на всех. */
-const AVATAR_COLORS = ["#C2603E", "#4F7CAC", "#5B8C6A", "#8A5A9E", "#B07A2A", "#3F7F86", "#A5495B", "#6A6FB0"];
-function avatarColorFor(seed: string): string {
-  let h = 0;
-  for (let i = 0; i < seed.length; i++) h = (h * 31 + seed.charCodeAt(i)) >>> 0;
-  return AVATAR_COLORS[h % AVATAR_COLORS.length]!;
+/** Кружок профиля: один сплошной цвет, при каждом заходе на сайт новый. */
+const AVATAR_COLORS = ["#2563EB", "#7C3AED", "#DB2777", "#E11D48", "#EA580C", "#16A34A", "#0D9488", "#0284C7"];
+let visitColor: string | null = null;
+
+function pickVisitColor(): string {
+  if (visitColor) return visitColor;
+  const total = AVATAR_COLORS.length;
+  let next = Math.floor(Math.random() * total);
+  try {
+    const stored = window.localStorage.getItem("karto.hub.avatar");
+    const last = stored === null ? -1 : Number(stored);
+    // Прошлый цвет не повторяем.
+    if (last >= 0 && last < total) next = (last + 1 + Math.floor(Math.random() * (total - 1))) % total;
+    window.localStorage.setItem("karto.hub.avatar", String(next));
+  } catch {
+    /* без хранилища цвет всё равно случайный */
+  }
+  visitColor = AVATAR_COLORS[next];
+  return visitColor;
 }
+
+const subscribeNever = () => () => {};
 
 /** Меню пользователя внизу панели. Минималистичное, по образцу меню аккаунта в Claude. */
 function UserMenu({
   collapsed,
   onContact,
   onHelp,
+  onCabinet,
+  onBilling,
 }: {
   collapsed: boolean;
   onContact?: () => void;
   onHelp: () => void;
+  onCabinet: () => void;
+  onBilling: () => void;
 }) {
   const router = useRouter();
+  const avatarColor = useSyncExternalStore(subscribeNever, pickVisitColor, () => "#9CA3AF");
   const [open, setOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const [newsOpen, setNewsOpen] = useState(false);
-  const [info, setInfo] = useState<{ name: string; email: string } | null>(null);
+  const [info, setInfo] = useState<{ name: string; email: string; avatar: string | null } | null>(null);
   const [pos, setPos] = useState<{ left: number; bottom: number } | null>(null);
   const btnRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     let mounted = true;
-    createBrowserClient()
-      .auth.getSession()
-      .then(({ data: { session } }) => {
-        const u = session?.user;
-        if (!mounted || !u) return;
-        const email = u.email ?? "";
-        const name = (u.user_metadata?.name || u.user_metadata?.full_name || email.split("@")[0] || "Аккаунт") as string;
-        setInfo({ name, email });
-      })
+    const supabase = createBrowserClient();
+    const show = (u: User | undefined) => {
+      if (!mounted || !u) return;
+      const email = u.email ?? "";
+      const name = (u.user_metadata?.name || u.user_metadata?.full_name || email.split("@")[0] || "Аккаунт") as string;
+      setInfo({ name, email, avatar: u.user_metadata?.avatar_url || null });
+    };
+    supabase.auth
+      .getSession()
+      .then(({ data: { session } }) => show(session?.user))
       .catch(() => {});
+    // Имя и фото меняются на странице «Аккаунт»: подхватываем без перезагрузки.
+    const { data } = supabase.auth.onAuthStateChange((_event, session) => show(session?.user));
     return () => {
       mounted = false;
+      data.subscription.unsubscribe();
     };
   }, []);
 
@@ -221,11 +247,10 @@ function UserMenu({
     } catch {
       /* всё равно уходим на главную */
     }
-    router.push("/");
+    router.push("/new");
   };
 
   const initial = (info?.name || "?").trim().charAt(0).toUpperCase();
-  const avatarColor = avatarColorFor(info?.email || info?.name || "");
   const sep = <div className="mx-1 my-1 h-px bg-black/[0.08]" />;
 
   return (
@@ -242,14 +267,19 @@ function UserMenu({
         }`}
       >
         <span
-          className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold leading-none text-white"
+          className="flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-full text-[13px] font-semibold leading-none text-white"
           style={{ backgroundColor: avatarColor }}
         >
-          {initial}
+          {info?.avatar ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={info.avatar} alt="" referrerPolicy="no-referrer" className="h-full w-full object-cover" />
+          ) : (
+            initial
+          )}
         </span>
         {collapsed ? null : (
           <>
-            <span className="min-w-0 flex-1 truncate text-[14px] font-medium leading-none text-[var(--hub-text)]">{info?.name || "Аккаунт"}</span>
+            <span className="min-w-0 flex-1 truncate text-[14px] font-medium leading-5 text-[#5F6562]">{info?.name || "Аккаунт"}</span>
             <ChevronDown className="h-4 w-4 shrink-0 text-[var(--hub-text-subtle)]" strokeWidth={1.75} />
           </>
         )}
@@ -270,6 +300,22 @@ function UserMenu({
                 <p className="truncate px-2.5 pb-1 pt-1 text-[12px] text-[var(--hub-text-subtle)]">{info?.email}</p>
 
                 <MenuRow icon={UserRound} label="Аккаунт" href="/profile" onClick={closeMenu} />
+                <MenuRow
+                  icon={Plug}
+                  label="Кабинет и API"
+                  onClick={() => {
+                    closeMenu();
+                    onCabinet();
+                  }}
+                />
+                <MenuRow
+                  icon={Gauge}
+                  label="Использование и оплата"
+                  onClick={() => {
+                    closeMenu();
+                    onBilling();
+                  }}
+                />
                 <MenuRow
                   icon={LifeBuoy}
                   label="Помощь"
@@ -306,7 +352,7 @@ function UserMenu({
                         className="pl-3 md:absolute md:left-full md:top-[-7px] md:z-10 md:pl-1.5"
                       >
                         <div className="w-full rounded-[12px] md:w-[240px] border border-black/[0.1] bg-white p-1.5 shadow-[0_8px_30px_rgba(0,0,0,0.12)]">
-                          <MenuRow icon={Building2} label="О KARTO" href="/#how-it-works" onClick={closeMenu} />
+                          <MenuRow icon={Building2} label="О KARTO" href="/new/about" onClick={closeMenu} />
                           <MenuRow icon={ShieldCheck} label="Конфиденциальность" href="/policy-and-terms" onClick={closeMenu} />
                           <MenuRow icon={Scale} label="Правовая информация" href="/policy-and-terms" onClick={closeMenu} />
                         </div>
@@ -342,6 +388,7 @@ export function HubSidebar({
   area,
   onAreaChange,
   onContact,
+  demo = false,
 }: {
   collapsed: boolean;
   onToggleCollapsed: () => void;
@@ -350,6 +397,7 @@ export function HubSidebar({
   onAreaChange: (id: SellerHubAreaId) => void;
   /** Тихая ссылка «Написать нам» внизу панели. Без неё ссылка не показывается. */
   onContact?: () => void;
+  demo?: boolean;
 }) {
   const pathname = usePathname();
   return (
@@ -364,7 +412,7 @@ export function HubSidebar({
       style={{ backgroundColor: hub.railBg, ...hubSans }}
     >
       <div className={`flex shrink-0 justify-center ${collapsed ? "px-3 pb-2 pt-2" : "px-5 pb-4 pt-2"}`}>
-        <Link href="/" title="На главную KARTO" className="outline-none">
+        <Link href="/new" title="На главную KARTO" className="outline-none">
           {collapsed ? <KartoLogoMark size={72} /> : <Logo maxWidth={330} maxHeight={114} className="justify-center" />}
         </Link>
       </div>
@@ -409,9 +457,9 @@ export function HubSidebar({
               </p>
             ) : null}
             <Link
-              href="/studio/workshop"
+              href={demo ? "/demo/agent/workshop" : "/studio/workshop"}
               title={collapsed ? "Мастерская" : undefined}
-              aria-current={pathname.startsWith("/studio/workshop") ? "page" : undefined}
+              aria-current={pathname === (demo ? "/demo/agent/workshop" : "/studio/workshop") ? "page" : undefined}
               className={`flex h-10 w-full items-center rounded-[10px] outline-none transition-colors duration-150 focus-visible:shadow-[0_0_0_2px_var(--hub-rail),0_0_0_4px_var(--hub-lime-ring)] ${
                 collapsed ? "justify-center px-2" : "gap-3 px-3"
               } ${
@@ -436,13 +484,21 @@ export function HubSidebar({
         </div>
       </nav>
 
-      <div className={`shrink-0 border-t py-2.5 ${collapsed ? "px-2" : "px-3"}`} style={{ borderColor: hub.railBorder }}>
+      {!demo && <div className={`shrink-0 border-t py-2.5 ${collapsed ? "px-2" : "px-3"}`} style={{ borderColor: hub.railBorder }}>
         <UserMenu
           collapsed={collapsed}
           onContact={onContact}
           onHelp={() => onAreaChange("knowledge")}
+          onCabinet={() => {
+            requestAccountSection("connect");
+            onAreaChange("integration");
+          }}
+          onBilling={() => {
+            requestAccountSection("billing");
+            onAreaChange("integration");
+          }}
         />
-      </div>
+      </div>}
     </aside>
   );
 }

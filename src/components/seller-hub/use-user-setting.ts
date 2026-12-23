@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { autoRepliesAuthorizedFetch } from "@/lib/auto-replies/auto-replies-fetch";
 import { isValidUserSetting, type UserSettingKey } from "@/lib/seller-hub/user-settings";
+import { useSellerHubDemo } from "./demo-context";
 
 /** Один запрос за все настройки на загрузку страницы; потом читаем из памяти. */
 let settingsPromise: Promise<Partial<Record<UserSettingKey, unknown>>> | null = null;
@@ -30,11 +31,13 @@ export function useUserSetting<T extends string | number | boolean>(
   key: UserSettingKey,
   fallback: T,
 ): [T, (next: T) => void] {
+  const demo = useSellerHubDemo();
   const [value, setValue] = useState<T>(fallback);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const touched = useRef(false);
 
   useEffect(() => {
+    if (demo) return;
     let cancelled = false;
     void loadAllSettings().then((settings) => {
       if (cancelled || touched.current) return;
@@ -46,12 +49,13 @@ export function useUserSetting<T extends string | number | boolean>(
     };
     // fallback — константа по умолчанию, перезапуск при её смене не нужен
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key]);
+  }, [key, demo]);
 
   const update = useCallback(
     (next: T) => {
       touched.current = true;
       setValue(next);
+      if (demo) return;
       if (!isValidUserSetting(key, next)) return;
       // Общий кэш настроек живёт до перезагрузки страницы: обновляем его сразу, иначе при возврате на экран (повторном монтировании)
       // компонент прочитал бы устаревшее значение, пока запись на сервер ещё не прошла или вообще не перечитывалась.
@@ -67,7 +71,7 @@ export function useUserSetting<T extends string | number | boolean>(
         }).catch(() => undefined);
       }, 600);
     },
-    [key],
+    [key, demo],
   );
 
   return [value, update];
@@ -78,9 +82,11 @@ export function useUserSetting<T extends string | number | boolean>(
  * например, автоматический платный анализ не должен стартовать, пока неизвестно, не выключил ли его человек.
  */
 export function useUserSettingLoaded<T extends string | number | boolean>(key: UserSettingKey, fallback: T): [T, (next: T) => void, boolean] {
+  const demo = useSellerHubDemo();
   const [value, setValue] = useUserSetting<T>(key, fallback);
-  const [loaded, setLoaded] = useState(false);
+  const [loaded, setLoaded] = useState(demo);
   useEffect(() => {
+    if (demo) return;
     let cancelled = false;
     void loadAllSettings().then(() => {
       if (!cancelled) setLoaded(true);
@@ -88,6 +94,6 @@ export function useUserSettingLoaded<T extends string | number | boolean>(key: U
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [demo]);
   return [value, setValue, loaded];
 }

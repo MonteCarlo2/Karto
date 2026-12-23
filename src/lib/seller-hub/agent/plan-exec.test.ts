@@ -38,7 +38,7 @@ describe("автопилот плана «делает сам»", () => {
 function fakeDb() {
   const tables: Record<string, Array<Record<string, any>>> = {
     seller_hub_agent_proposals: [{ id: "p", user_id: "u", marketplace_id: "wildberries", status: "open", resolution_note: null, title: "Изменить характеристики", facts: [], effect: "", risk: "medium", action: chars, meta: { strategy: { findingId: "f", stepIndex: 0, price: false } } }],
-    seller_hub_ai_findings: [{ id: "f", user_id: "u", strategy_state: { status: "running", forcedSteps: [0] } }],
+    seller_hub_ai_findings: [{ id: "f", user_id: "u", strategy: {steps:[{}]}, strategy_state: { status: "running", forcedSteps: [0] } }],
     seller_hub_agent_decisions: [],
   };
   const from = (name: string) => {
@@ -68,6 +68,13 @@ function fakeDb() {
 const deps = (sent: TgAction[], ok = true) => ({ exec: { sandbox: async () => false, token: async () => ({ ok: true as const, token: "t" }), run: async (_t: string, a: TgAction) => (sent.push(a), ok ? { ok: true } : { ok: false, error: "нет связи" }), log: async () => undefined as never, invalidate: async () => undefined }, now: () => Date.parse("2026-12-03T09:00:00Z") });
 
 describe("выполнение шага плана", () => {
+  it("устаревшая кнопка и автопилот не отправляют исключённый шаг в WB", async () => {
+    const s = fakeDb();
+    s.tables.seller_hub_ai_findings![0]!.strategy.steps[0].excluded = true;
+    const sent: TgAction[] = [];
+    for (const by of ["you", "auto"] as const) assert.equal((await executePlanProposal(s.db,"u","p",by,deps(sent))).ok,false);
+    assert.equal(sent.length,0);
+  });
   it("выполняется один раз, записывается в план и возвращается одной кнопкой", async () => {
     const s = fakeDb();
     const sent: TgAction[] = [];

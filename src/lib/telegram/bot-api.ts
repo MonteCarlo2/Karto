@@ -220,6 +220,13 @@ export async function telegramDeleteMessage(input: {
 const SEND_TIMEOUT_MS = Number(process.env.TELEGRAM_SEND_TIMEOUT_MS) || 35_000;
 const SEND_ATTEMPTS = 3;
 
+export async function telegramSendRich(chatId: number | string, html: string, inline_keyboard: InlineKeyboardButton[][]) {
+  return telegramRequest<{ message_id: number }>("sendRichMessage", {
+    chat_id: chatId, rich_message: { html },
+    ...(inline_keyboard.length ? { reply_markup: { inline_keyboard } } : {}),
+  }, { timeoutMs: SEND_TIMEOUT_MS, maxAttempts: 1 });
+}
+
 export async function telegramSendMessage(input: {
   chatId: number | string;
   text: string;

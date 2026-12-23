@@ -15,13 +15,39 @@ type Summary = {
 };
 
 type DailyRow = { day: string; new_users: number };
+type PaymentRow = {
+  kind: string | null;
+  tariff_index: number | null;
+  test_mode: boolean | null;
+  payments: number;
+  buyers: number;
+  gross_rub: number;
+  refunds_rub: number;
+  tracked_units: number;
+  renewals?: number;
+};
 
 type ApiOk = {
   ok: true;
   generatedAt: string;
   summary: Summary;
   daily: DailyRow[];
+  payments?: { products: PaymentRow[]; repeatBuyers: number } | null;
 };
+
+const paymentNames: Record<string, string> = {
+  credits: "Кредиты",
+  creative: "Креатив",
+  video_tokens: "Видео",
+  flow: "Поток",
+  auto_replies: "Автоответы",
+  trial: "Пробный период",
+  tariff_plus: "Плюс · месяц",
+  tariff_plus_year: "Плюс · год",
+  tariff_pro: "Про · месяц",
+  tariff_pro_year: "Про · год",
+};
+const rubles = new Intl.NumberFormat("ru-RU", { style: "currency", currency: "RUB" });
 
 export default function AdminStatsPage() {
   const [loading, setLoading] = useState(true);
@@ -242,6 +268,33 @@ export default function AdminStatsPage() {
                 </div>
               </div>
             )}
+
+            <section className="mt-6 rounded-2xl border border-[#e5e7eb] bg-white">
+              <div className="border-b border-[#f3f4f6] px-5 py-4">
+                <h2 className="font-semibold">Оплаты за выбранный период</h2>
+                {data?.payments && <p className="mt-1 text-sm text-[#6b7280]">Повторные покупатели среди подтверждённых боевых оплат: {data.payments.repeatBuyers}</p>}
+              </div>
+              {!data?.payments ? <p className="px-5 py-4 text-sm">Отчёт об оплатах временно недоступен.</p> : data.payments.products.length === 0 ? <p className="px-5 py-4 text-sm">За этот период оплат нет.</p> : (
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[720px] text-left text-sm">
+                    <thead><tr>{["Продукт или тариф", "Режим", "Оплаты", "Продления", "Покупатели", "Оплачено", "Возвращено", "Кредитов начислено"].map(label => <th scope="col" key={label} className="px-3 py-2 text-xs font-medium text-[#6b7280]">{label}</th>)}</tr></thead>
+                    <tbody>{data.payments.products.map(row => (
+                      <tr key={JSON.stringify([row.kind, row.tariff_index, row.test_mode])} className="border-t border-[#f3f4f6]">
+                        <td className="px-3 py-2">{row.kind ? paymentNames[row.kind] ?? row.kind : "Неизвестно"}{row.tariff_index !== null && <span className="ml-1 text-[#6b7280]">· пакет {row.tariff_index + 1}</span>}</td>
+                        <td className="px-3 py-2">{row.test_mode === true ? "Тест" : row.test_mode === false ? "Боевой" : "Неизвестно"}</td>
+                        <td className="px-3 py-2 tabular-nums">{row.payments}</td>
+                        <td className="px-3 py-2 tabular-nums">{row.renewals ?? "—"}</td>
+                        <td className="px-3 py-2 tabular-nums">{row.buyers}</td>
+                        <td className="px-3 py-2 whitespace-nowrap tabular-nums">{rubles.format(row.gross_rub)}</td>
+                        <td className="px-3 py-2 whitespace-nowrap tabular-nums">{rubles.format(row.refunds_rub)}</td>
+                        <td className="px-3 py-2 tabular-nums">{row.tracked_units || "—"}</td>
+                      </tr>
+                    ))}</tbody>
+                  </table>
+                </div>
+              )}
+              <p className="px-5 py-3 text-xs text-[#6b7280]">Возвраты относятся к дате покупки. Для старых платежей режим и начисленные кредиты могут быть неизвестны.</p>
+            </section>
 
             <p className="mt-8 text-xs text-[#9ca3af] leading-relaxed">
               Подсказка: добавьте на сервер переменную{" "}

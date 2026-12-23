@@ -278,3 +278,22 @@
 - Финансы: раздел убран решением владельца (09.11.2026): отдельной пользы не нёс. Деньги магазина смотрятся во вкладке «Аналитика → Деньги» (удержания WB, прибыль по себестоимости); события про документы и вывод ведут туда же. Расчёты в `src/lib/seller-hub/finance*` сохранены, их использует Аналитика.
 - `src/lib/seller-hub/pnl.ts`
 - `src/lib/seller-hub/pnl.test.ts`
+- `src/components/seller-hub/hub-account-usage.tsx` (Использование и оплата)
+- `src/app/api/seller-hub/usage/route.ts`
+- `src/lib/seller-hub/tariffs/plans.ts`
+- `src/lib/seller-hub/tariffs/usage.ts`
+- `src/lib/seller-hub/tariffs/record.ts`
+- `src/lib/seller-hub/tariffs/limits.ts`
+- `src/lib/seller-hub/tariffs/guard.ts`
+- `src/lib/seller-hub/tariffs/routes.ts`
+- `src/lib/seller-hub/tariffs/products.ts`
+- `src/components/tariffs/tool-quota.tsx` (остаток нормы прямо в SEO-описаниях и мастере бренда)
+- `src/lib/brand/creation-id.ts` (номер текущего создания бренда)
+- `src/components/seller-hub/hub-account-usage-hero.tsx`
+- `src/components/seller-hub/hub-account-usage-days.tsx`
+- `src/components/seller-hub/hub-account-usage-preview.tsx`
+- `src/components/seller-hub/hub-account-usage-bits.tsx` (вопросик с ответом и крутящиеся цифры)
+- `src/components/seller-hub/hub-account-usage-plans.tsx`
+- `src/components/seller-hub/hub-account-usage-skin.ts` (краски раздела расхода)
+- `src/components/seller-hub/hub-account-connect-guide.tsx` (инструкция «Как получить токен»)
+- `src/lib/seller-hub/wb-token-info.ts` (тип и категории из токена WB)

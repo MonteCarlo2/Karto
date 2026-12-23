@@ -196,7 +196,7 @@ export const MENU_KEYBOARD: { keyboard: string[][]; resize_keyboard: boolean; is
   input_field_placeholder: "Спросите о магазине или дайте команду",
 };
 
-export type Intent = "summary" | "tasks" | "events" | "plans" | "orders" | "reviews" | "help" | "unknown";
+export type Intent = "summary" | "tasks" | "events" | "plans" | "planHelp" | "orders" | "reviews" | "help" | "unknown";
 
 /** Понимает команды, кнопки и простые вопросы своими словами. Без нейросети: ответ всегда из настоящих данных. */
 export function detectIntent(raw: string): Intent {
@@ -216,6 +216,8 @@ export function detectIntent(raw: string): Intent {
 /** Только то, что нажато кнопкой или набрано командой: такие запросы отвечают сразу по готовым данным без агента. */
 export function strictIntent(raw: string): Intent | null {
   const t = raw.trim().toLowerCase().replace(/\s+/g, " ");
+  if (/(?<![а-я])план(?:ы|а|ов)?(?![а-я])/.test(t) && /созда|состав|запус|запуст/.test(t)
+      && /можно|могу|можешь ли|умеешь ли|как (?:мне |тут )?(?:созда|состав|запус)|где (?:созда|состав|запус)|получается ли/.test(t)) return "planHelp";
   if (/^\/(start|help|menu|помощь|меню)(@\w+)?$/.test(t)) return "help";
   if (/^\/(today|summary|kpi|svodka)(@\w+)?$/.test(t)) return "summary";
   if (/^\/(tasks|task)(@\w+)?$/.test(t)) return "tasks";

@@ -194,7 +194,8 @@ export function renderChatReply(msg: ChatMessage, ctx: RenderCtx): TelegramAnswe
   const options = (msg.questionOptions?.[0] ?? []).map((o) => clip(o, 60)).filter(Boolean).slice(0, 6);
   const suggestions = (msg.suggestions ?? []).map((o) => clip(o, 60)).filter(Boolean).slice(0, 4);
   const pick = options.length ? options : suggestions;
-  const keyboard = pick.length ? [...pick.map((o) => [o])] : null;
+  const times = pick.length > 0 && pick.length <= 3 && pick.every(o => /^В \d{1,2}:\d{2}$/i.test(o));
+  const keyboard = times ? [pick] : pick.length ? pick.map(o => [o]) : null;
   return { messages: packMessages(blocks.length ? blocks : [escapeHtml("Не нашёл, что ответить. Спросите по-другому, например: «сколько заказов сегодня»")]), keyboard, placeholder: questions[0] ? clip(questions[0], 60) : undefined };
 }
 

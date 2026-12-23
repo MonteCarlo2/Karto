@@ -1,3 +1,4 @@
+import { resolveMarketplaceKey } from "@/lib/auto-replies/resolve-key";
 import { NextRequest, NextResponse } from "next/server";
 import { parseApiKey, requireAutoRepliesUser } from "@/lib/auto-replies/api-auth";
 import { prepareReplyTextForMarketplace } from "@/lib/auto-replies/reply-postprocess";
@@ -18,7 +19,10 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Нужен JSON-тело запроса" }, { status: 400 });
   }
 
-  const apiKey = parseApiKey(body.apiKey);
+  const resolved = await resolveMarketplaceKey(auth.user.id, "wildberries", body);
+  if (resolved.error) return NextResponse.json({ success: false, error: resolved.error }, { status: resolved.status });
+
+  const apiKey = parseApiKey(resolved.key);
   const feedbackId = String(body.feedbackId ?? "").trim();
   const text = prepareReplyTextForMarketplace(String(body.text ?? ""));
 

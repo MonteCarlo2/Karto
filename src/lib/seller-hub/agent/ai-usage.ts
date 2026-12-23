@@ -15,10 +15,12 @@ export const monthCapUsd = (): number => {
 
 const monthStart = (nowMs: number) => `${moscowDateKey(nowMs).slice(0, 7)}-01`;
 
-export async function monthSpend(db: SupabaseClient, userId: string, nowMs: number): Promise<{ costUsd: number; calls: number }> {
-  const { data, error } = await db.from("seller_hub_ai_usage").select("cost_usd, calls").eq("user_id", userId).gte("day", monthStart(nowMs));
+/** Расход на фоновую работу агента. Сообщения в чате меряются тарифом и фоновые разборы не вытесняют (withChat только там, где тарифа нет). */
+export async function monthSpend(db: SupabaseClient, userId: string, nowMs: number, opts: { withChat?: boolean } = {}): Promise<{ costUsd: number; calls: number }> {
+  const { data, error } = await db.from("seller_hub_ai_usage").select("kind, cost_usd, calls").eq("user_id", userId).gte("day", monthStart(nowMs));
   if (error || !data) return { costUsd: 0, calls: 0 };
-  return data.reduce((acc, row) => ({ costUsd: acc.costUsd + Number(row.cost_usd ?? 0), calls: acc.calls + Number(row.calls ?? 0) }), { costUsd: 0, calls: 0 });
+  // Остальные виды (ответы, описания, бренд) считаются в тарифе, но потолок агента не съедают.
+  return data.filter((row) => !row.kind || (String(row.kind).startsWith("agent-") && (opts.withChat || row.kind !== "agent-chat"))).reduce((acc, row) => ({ costUsd: acc.costUsd + Number(row.cost_usd ?? 0), calls: acc.calls + Number(row.calls ?? 0) }), { costUsd: 0, calls: 0 });
 }
 
 /** Сколько ещё можно потратить в этом месяце; не больше, чем осталось на равную долю дней (чтобы не сжечь всё за неделю). */

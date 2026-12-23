@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { recordUsage } from "@/lib/seller-hub/tariffs/record";
 import {
   getUserFromBearerToken,
   isTransientAuthFailureHint,
@@ -14,6 +15,7 @@ import { sanitizeLogoReferenceInputs } from "@/lib/brand/logo-reference-hosts";
 import { generateWaveSpeedImage } from "@/lib/services/wavespeed-images";
 import { generationErrorToClient } from "@/lib/services/generation-errors";
 import { isSupabaseNetworkError } from "@/lib/supabase/network-error";
+import { withTariffBrand } from "@/lib/seller-hub/tariffs/routes";
 
 /** После этого времени без успеха запускаем вторую генерацию для того же слота (параллельно с первой). */
 const LOGO_SLOT_STALL_MS = 145_000;
@@ -133,7 +135,7 @@ function sanitizeBrand(input: GenerateLogoBody["brand"]): BrandLogoPromptInput {
  * Генерация логотипа по данным бренда (модель на стороне сервиса).
  * Не списывает лимит «Свободное творчество».
  */
-export async function POST(request: NextRequest) {
+async function handlePost(request: NextRequest) {
   if (!process.env.WAVESPEED_API_KEY?.trim()) {
     return NextResponse.json(
       {
@@ -226,6 +228,7 @@ Reference images attached: use only as loose mood/composition inspiration — ou
         throw new Error("Не удалось получить изображения логотипа");
       }
 
+      await recordUsage(user.id, "brand-logo");
       return NextResponse.json({ success: true, imageUrls: urls });
     }
 
@@ -238,6 +241,7 @@ Reference images attached: use only as loose mood/composition inspiration — ou
     const prompt = base + variantSuffix + suffixRefinement;
     const { imageUrl } = await generateWaveSpeedImage(prompt, imageInputArg, aspectRatio, "2k");
 
+    await recordUsage(user.id, "brand-logo");
     return NextResponse.json({ success: true, imageUrls: [imageUrl] });
   } catch (error: unknown) {
     console.error("[brand/generate-logo]", error);
@@ -266,3 +270,6 @@ Reference images attached: use only as loose mood/composition inspiration — ou
     );
   }
 }
+
+/** Норма тарифа и запрет второго запуска, пока идёт первый. */
+export const POST = withTariffBrand("logo", handlePost);

@@ -2,31 +2,16 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { isSellerHubAllowed, sellerHubAllowedIds } from "./access";
 
-describe("доступ к Seller Hub", () => {
-  it("на боевом сервере без настроек закрыт для всех", () => {
-    assert.equal(isSellerHubAllowed("u1", { NODE_ENV: "production" }), false);
+describe("доступ к Агенту", () => {
+  it("доступен авторизованным пользователям в любом окружении", () => {
+    assert.equal(isSellerHubAllowed("u1", { NODE_ENV: "production" }), true);
+    assert.equal(isSellerHubAllowed("u2", { NODE_ENV: "production", SELLER_HUB_ALLOWED_USER_IDS: "u1" }), true);
+    assert.equal(isSellerHubAllowed("u3", { NODE_ENV: "development" }), true);
   });
-
-  it("на компьютере разработчика без настроек открыт", () => {
-    assert.equal(isSellerHubAllowed("u1", { NODE_ENV: "development" }), true);
-    assert.equal(isSellerHubAllowed("u1", {}), true);
+  it("не считает пустой идентификатор авторизацией", () => {
+    assert.equal(isSellerHubAllowed("", { NODE_ENV: "production" }), false);
   });
-
-  it("список разрешённых: пускает только их, на любом окружении", () => {
-    const env = { NODE_ENV: "production", SELLER_HUB_ALLOWED_USER_IDS: " u1 , u2 ,," };
-    assert.deepEqual(sellerHubAllowedIds(env), ["u1", "u2"]);
-    assert.equal(isSellerHubAllowed("u1", env), true);
-    assert.equal(isSellerHubAllowed("u2", env), true);
-    assert.equal(isSellerHubAllowed("u3", env), false);
-    assert.equal(isSellerHubAllowed("u3", { ...env, NODE_ENV: "development" }), false);
-  });
-
-  it("публичный запуск открывает всем", () => {
-    assert.equal(isSellerHubAllowed("u9", { NODE_ENV: "production", SELLER_HUB_PUBLIC: "1" }), true);
-    assert.equal(isSellerHubAllowed("u9", { NODE_ENV: "production", SELLER_HUB_PUBLIC: "0" }), false);
-  });
-
-  it("пустой список не открывает раздел на боевом сервере", () => {
-    assert.equal(isSellerHubAllowed("u1", { NODE_ENV: "production", SELLER_HUB_ALLOWED_USER_IDS: " , " }), false);
+  it("сохраняет разбор ранее настроенного списка", () => {
+    assert.deepEqual(sellerHubAllowedIds({ SELLER_HUB_ALLOWED_USER_IDS: " u1, u2,," }), ["u1", "u2"]);
   });
 });

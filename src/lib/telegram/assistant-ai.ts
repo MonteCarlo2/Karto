@@ -7,6 +7,7 @@ import type { AiAsk } from "@/lib/seller-hub/agent/ai-orchestrator";
 import { readSellerHubEventHistory } from "@/lib/seller-hub/event-history-server";
 import { appBaseUrl } from "@/lib/seller-hub/notify/compose";
 import { listSellerHubTasks } from "@/lib/seller-hub/task-engine/repository";
+import { richTelegramMessages } from "./rich-text";
 import { bold, escapeHtml, italic } from "./format";
 import { renderChatReply, type AnswerAction, type TelegramAnswer } from "./assistant-render";
 import { actionCardHtml, cardCtx, priceEditFromBlock } from "./action-cards";
@@ -18,7 +19,7 @@ import type { ChatBlock } from "@/lib/seller-hub/agent/chat";
 
 /**
  * Свободные вопросы в Telegram. Отвечает тот же агент, что и в чате на сайте: у него те же данные магазина, база знаний и поиск по интернету,
- * но в Telegram он только отвечает. Планы, задачи, цены, реклама и поручения создаются и меняются только на сайте: просьба сделать это получает вежливый отказ,
+ * но изменения и поручения требуют подтверждения карточкой. Планы создаются на сайте,
  * а если агент всё же составил план, он тут же отменяется.
  */
 
@@ -37,22 +38,20 @@ const CHANNEL_NOTE = `
 
 const telegramAsk: AiAsk = ({ system, user, maxTokens, role, web }) => askHubModel({ system: `${system}${CHANNEL_NOTE}`, user, maxTokens, model: agentModel(role), timeoutMs: 60_000, web });
 
-const CANNOT = `${bold("Планы, задачи и поручения создаются на сайте")}\nЗдесь я отвечаю на вопросы, присылаю уведомления и меняю цену, скидку и рекламу, но каждый раз только после вашего подтверждения кнопкой. Составлять планы лучше на сайте KARTO, в разделе «Агенты»: там видно все шаги.\n\n${italic("Спросите, например: «сколько заказов сегодня», «кто даёт оборот», «подними цену на ведро на 3%», «поставь кампанию на паузу».")}`;
-
-/** Просьба составить план: планы создаются на сайте. Остальные просьбы (цена, пауза, пополнение) идут к агенту и заканчиваются карточкой с подтверждением. */
+/** В Telegram план выдаём текстом, без создания записей в кабинете. */
 export function isChangeRequest(text: string): boolean {
   const kind = classifyIntent(text);
-  return kind === "plan";
+  return kind === "plan" || /(?:создай|предложи|распиши|придумай).{0,40}(?<![а-я])план(?![а-я])/i.test(text);
 }
 
-export async function answerWithAgent(db: SupabaseClient, userId: string, text: string, chatId: string | null, nowMs = Date.now()): Promise<{ answer: TelegramAnswer; chatId: string | null; failed?: boolean }> {
-  if (isChangeRequest(text)) return { answer: { messages: [CANNOT], keyboard: null }, chatId };
+export async function answerWithAgent(db: SupabaseClient, userId: string, text: string, chatId: string | null, nowMs = Date.now(), notification?: import("../seller-hub/notify/brief").NotificationScope): Promise<{ answer: TelegramAnswer; chatId: string | null; failed?: boolean }> {
+  const advisoryPlan = !notification && isChangeRequest(text);
 
   const prepared = await buildChatInput(db, userId);
   if (!prepared) {
     return { answer: { messages: [`${bold("Данные кабинета ещё не загружены")}\nПодключите кабинет Wildberries на сайте, в разделе «Кабинет и API», и подождите минуту: после загрузки я смогу отвечать.`], keyboard: null }, chatId };
   }
-  const result = await runChatTurn({ db, userId, chatId, message: text, ...prepared.input, nowMs, ask: telegramAsk, channel: "telegram" });
+  const result = await runChatTurn({ db, userId, chatId, message: text, ...prepared.input, nowMs, ask: telegramAsk, channel: "telegram", notification, advisoryPlan });
   // Нейросеть недоступна: вызывающий ответит по простым правилам из готовых данных.
   if (result.error === "ai") {
     const failedText = [...result.chat.messages].reverse().find((m) => m.role === "assistant")?.text;
@@ -70,6 +69,7 @@ export async function answerWithAgent(db: SupabaseClient, userId: string, text: 
   const last = [...result.chat.messages].reverse().find((m) => m.role === "assistant");
   if (!last) return { answer: { messages: [escapeHtml("Не получилось ответить. Попробуйте ещё раз.")], keyboard: null }, chatId: result.chat.id };
 
+  if (notification) return { answer: { messages: richTelegramMessages(last.text), keyboard: null }, chatId: result.chat.id };
   const [events, tasks] = await Promise.all([readSellerHubEventHistory(userId, MARKETPLACE).catch(() => []), listSellerHubTasks(userId, MARKETPLACE).catch(() => [])]);
   // Общий вопрос («как отгрузить заказ FBS», «что такое ДРР»): отвечаем только текстом, без подставленных данных магазина.
   const general = ["web", "search"].includes(classifyIntent(text));

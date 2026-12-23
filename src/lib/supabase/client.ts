@@ -20,5 +20,6 @@ export function createBrowserClient(): SupabaseClient {
 
   return createSupabaseBrowserClient(supabaseUrl, supabaseAnonKey, {
     isSingleton: true,
+    cookieOptions: { sameSite: "lax", secure: typeof window !== "undefined" && window.location.protocol === "https:" },
   });
 }

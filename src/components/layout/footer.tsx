@@ -14,6 +14,8 @@ export function Footer() {
   const [user, setUser] = useState<{ id: string; email?: string; user_metadata?: { name?: string; full_name?: string } } | null>(null)
   const pathname = usePathname()
   const hideOnImmersiveStudio =
+    // новая главная со своим подвалом
+    pathname === "/login" || pathname === "/new" || pathname.startsWith("/new/") ||
     pathname === "/studio/free" ||
     pathname.startsWith("/studio/auto-replies") ||
     pathname.startsWith("/studio/unit-economics") ||

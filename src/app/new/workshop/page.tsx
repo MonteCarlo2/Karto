@@ -1,0 +1,12 @@
+import type { Metadata } from "next";
+import { WorkshopPage } from "@/components/site/workshop-page";
+
+export const metadata: Metadata = {
+  title: "Мастерская KARTO — инструменты для товаров и магазина",
+  description: "Поток, Креатив, автоответы, юнит-экономика, описания и создание бренда в Мастерской KARTO.",
+  robots: { index: false, follow: false },
+};
+
+export default function Page() {
+  return <WorkshopPage />;
+}

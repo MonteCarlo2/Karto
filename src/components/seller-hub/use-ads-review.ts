@@ -8,6 +8,7 @@ import { loadSellerHubAdBidRecommendations, reviewSellerHubCampaigns } from "@/l
 import type { SellerAdBidRecommendation, SellerAdCampaignRow } from "@/lib/seller-hub/types";
 import type { AdsData } from "./hub-ads-data";
 import { AUTO_AI_DEBOUNCE_MS, useAutoAi } from "./use-auto-ai";
+import { useSellerHubDemo } from "./demo-context";
 
 /**
  * Разбор кампаний нейросетью: состояние и действия живут здесь, чтобы один и тот же разбор видели и «Обзор», и список кампаний.
@@ -30,6 +31,7 @@ export function useAdsReview({
   previewFacts?: CampaignFacts[];
   previewReviews?: CampaignReview[];
 }) {
+  const demo = useSellerHubDemo();
   const [recs, setRecs] = useState<SellerAdBidRecommendation[]>([]);
   /** Рекомендованные ставки догрузились (или их нет): до этого факты неполные, разбор по ним не запускаем. */
   const [recsSettled, setRecsSettled] = useState(false);
@@ -50,7 +52,7 @@ export function useAdsReview({
     [campaigns],
   );
   useEffect(() => {
-    if (pairs.length === 0) {
+    if (demo || pairs.length === 0) {
       let cancelledEmpty = false;
       void Promise.resolve().then(() => {
         if (!cancelledEmpty) setRecsSettled(true);
@@ -68,7 +70,7 @@ export function useAdsReview({
     return () => {
       cancelled = true;
     };
-  }, [pairs]);
+  }, [pairs, demo]);
 
   const computedFacts = useMemo<CampaignFacts[]>(
     () =>
@@ -168,6 +170,7 @@ export function useAdsReview({
   }, [auto.enabled, auto.ready, recsSettled, asking, reviews, savedFor, factsKey]);
 
   async function run(key: string, fact: CampaignFacts, option: ReviewOption) {
+    if (demo) { setFailed(prev => ({ ...prev, [key]: "Действие пока недоступно в демо." })); return; }
     const action = actionForOption(option, fact);
     if (!action || running) return;
     setRunning(key);

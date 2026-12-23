@@ -6,18 +6,23 @@ import { addCredits, migrateLegacyCreativeToCredits } from "@/lib/credits";
 import { sendWelcomeEmail } from "@/lib/send-welcome-email";
 import { fetchAutoReplySubscriptionInfo } from "@/lib/auto-replies-subscription-info";
 import { grantAutoReplyWelcomeIfEligible } from "@/lib/auto-replies-welcome";
-import { grantDemoFlowOnWelcome, clearDemoFlowIfHasPaid } from "@/lib/demo-flow-server";
 import {
   fetchWelcomePerksStatus,
   isWelcomePerksEligible,
   welcomePerksBlockedMessageRu,
 } from "@/lib/welcome-perks/registration-server";
+import { readPlan, tariffCreditsLeft } from "@/lib/seller-hub/tariffs/limits";
 
 /**
  * GET: текущая подписка пользователя (по Authorization: Bearer <token>).
- * Новый аккаунт: FREE_WELCOME_CREDITS в едином кошельке + 1 демо-поток.
- * Если есть платный Поток — демо снимается.
+ * Новый аккаунт: FREE_WELCOME_CREDITS в едином кошельке.
  */
+/** Остаток запаса кредитов по тарифу; без тарифа ноль. */
+async function tariffCredits(db: Parameters<typeof readPlan>[0], userId: string): Promise<number> {
+  const plan = await readPlan(db, userId);
+  return plan ? tariffCreditsLeft(db, userId, plan, Date.now()) : 0;
+}
+
 export async function GET(request: NextRequest) {
   try {
     const authHeader = request.headers.get("authorization");
@@ -101,19 +106,9 @@ export async function GET(request: NextRequest) {
 
     let row = await getSubscriptionByUserId(supabase as any, user.id);
 
-    // Демо получает только аккаунт с маркером новой регистрации и только один раз.
-    await grantDemoFlowOnWelcome(supabase, user.id);
-    row = (await getSubscriptionByUserId(supabase as any, user.id)) ?? row;
-
     // 30 бесплатных автоответов — при первом запросе подписки (как кредиты), не только в мастере.
     await grantAutoReplyWelcomeIfEligible(supabase as any, user.id);
     row = (await getSubscriptionByUserId(supabase as any, user.id)) ?? row;
-
-    // Платный Поток заменяет демо (демо больше не показываем и не списываем)
-    if (row) {
-      await clearDemoFlowIfHasPaid(supabase, user.id);
-      row = (await getSubscriptionByUserId(supabase as any, user.id)) ?? row;
-    }
 
     // Миграция остатка старых creative-генераций → единые кредиты
     await migrateLegacyCreativeToCredits(supabase as any, user.id);
@@ -141,8 +136,8 @@ export async function GET(request: NextRequest) {
           autoReplyTariffIndex: autoReply.tariffIndex,
           autoReplyMonthlyPriceRub: autoReply.monthlyPriceRub,
         },
-        creditBalance: 0,
-        videoTokenBalance: 0,
+        creditBalance: await tariffCredits(supabase, user.id),
+        videoTokenBalance: await tariffCredits(supabase, user.id),
         videoTokensSpent: 0,
         videoTokensLifetimePurchased: 0,
         autoReply,
@@ -158,10 +153,12 @@ export async function GET(request: NextRequest) {
 
     const autoReply = await fetchAutoReplySubscriptionInfo(supabase as any, user.id);
     const welcomePerks = await fetchWelcomePerksStatus(supabase as any, user.id);
-    const creditBalance = row.videoTokenBalance;
+    // У тарифа свой запас кредитов: он входит в доступный остаток.
+    const creditBalance = row.videoTokenBalance + (await tariffCredits(supabase, user.id));
     const subscription = {
       ...row,
       creditBalance,
+      videoTokenBalance: creditBalance,
       autoReplyBalance: autoReply.balance,
       autoReplyWelcomeRemaining: autoReply.welcomeRemaining,
       autoReplyPaidRemaining: autoReply.paidRemaining,

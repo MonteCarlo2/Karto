@@ -102,3 +102,23 @@ describe("запасной простой текст", () => {
     assert.equal(htmlToPlain('<b>Заголовок &amp; &lt;товар&gt;</b>\n<a href="https://karto.pro/?a=1&amp;b=2">Открыть</a>'), "Заголовок & <товар>\nОткрыть: https://karto.pro/?a=1&b=2");
   });
 });
+
+it("при частичной доставке повторяет только оставшиеся карточки", async () => {
+  const tables = { seller_hub_notify_queue: [queued(1), queued(2)], auto_reply_telegram_links: [link()], seller_hub_user_settings: [] };
+  const db = fakeDb(tables);
+  const ids: string[] = [];
+  await flushNotifications(db, "u1", NOW, { send: async (_chat,_html,id) => {
+    ids.push(id!);
+    if (id === "2") throw new Error("temporary");
+  } });
+  await flushNotifications(db, "u1", NOW + 5000, { send: async (_chat,_html,id) => { ids.push(id!); } });
+  assert.deepEqual(ids, ["1", "2", "2"]);
+});
+
+it("повторно проверяет отключённые рубрики и темы перед отправкой", async () => {
+  const rows = [queued(1, {dedupe_key:"event:supply_created:store:1"}), queued(2, {dedupe_key:"event:news_general:store:2"})];
+  const db = fakeDb({ seller_hub_notify_queue: rows, auto_reply_telegram_links: [link()],
+    seller_hub_user_settings: [{user_id:"u1",marketplace_id:"wildberries",setting_key:"notify.tg.supplyCreated",value:false}] });
+  await flushNotifications(db, "u1", NOW, { send: async () => assert.fail() });
+  assert.ok(rows.every(row => row.status === "skipped"));
+});

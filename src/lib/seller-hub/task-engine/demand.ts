@@ -431,7 +431,7 @@ export function candidateSalesDrop(
       ...causeEvidence(cause),
       price_changed: cause?.kind.includes("price") || cause?.kind.includes("discount") || false,
     },
-    recommendation: `Проверьте карточку, цену и запас: ${metric} упали достоверно.`,
+    recommendation: fact.searchPosition && fact.priorSearchPosition && fact.searchPosition>fact.priorSearchPosition ? "За 7 дней средняя позиция в поиске ухудшилась с "+fact.priorSearchPosition+" до "+fact.searchPosition+". Сравните переходы по фразам, наличие и цену. Это возможный фактор снижения продаж." : `Проверьте карточку, цену и запас: ${metric} упали достоверно.`,
     actionType: "OPEN_PRODUCT",
     businessImpactType: "SALES_PROTECTION",
     eventKind: "sales_down",

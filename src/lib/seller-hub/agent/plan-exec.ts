@@ -85,6 +85,15 @@ export async function executePlanProposal(db: SupabaseClient, userId: string, pr
   if (!row) return { ok: false, message: "Этот шаг уже выполнен, выполняется или больше не актуален." };
   const release = () => db.from(TABLE).update({ resolution_note: null }).eq("id", proposalId).eq("user_id", userId).eq("status", "open");
 
+  const target = row.meta?.strategy;
+  if (target?.findingId && typeof target.stepIndex === "number") {
+    const {data, error} = await db.from(FINDINGS).select("strategy").eq("id",target.findingId).eq("user_id",userId).maybeSingle();
+    const step = data?.strategy?.steps?.[target.stepIndex];
+    if (error || !step || step.excluded) {
+      await release();
+      return {ok:false, message:"Шаг исключён или план недоступен."};
+    }
+  }
   // Правку карточки без документов агент делает сам, только если владелец включал этот режим, видя предупреждение.
   if (by === "auto" && row.meta?.docsRisk && !(await docsRiskAccepted(db, userId, row.meta.strategy?.findingId))) {
     await release();

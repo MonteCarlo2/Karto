@@ -17,7 +17,7 @@ export function formatBillingDateLong(iso?: string | null): string | null {
 export function formatAutoReplyPackLine(tariffIndex: number): string {
   const idx = Math.min(AUTO_REPLY_PACKAGES.length - 1, Math.max(0, tariffIndex));
   const pack = AUTO_REPLY_PACKAGES[idx];
-  return `${formatAutoReplyVolume(pack.replies)} · ${pack.priceRub.toLocaleString("ru-RU")} ₽ / 30 дней`;
+  return `${formatAutoReplyVolume(pack.replies)} · ${pack.priceRub.toLocaleString("ru-RU")} ₽ / месяц`;
 }
 
 export function savedCardLabelFromFields(

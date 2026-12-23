@@ -5,7 +5,7 @@ import { inverseAction, type PriceEditAction, type TgAction } from "./action-exe
 import { orderDetails } from "@/lib/seller-hub/orders/preview";
 import { bold, clip, escapeHtml, fmtInt, fmtPct, fmtRub, italic, quote } from "./format";
 
-const ORDER_SPEC = { risk: "low" as const, note: "Поручение работает само по расписанию и только в заданных рамках. Остановить или удалить его можно кнопкой ниже или в разделе «Агенты» на сайте." };
+const ORDER_SPEC = { risk: "low" as const, note: "Управлять поручениями можно в разделе «Агенты» на сайте." };
 
 /**
  * Карточка действия для Telegram: что именно изменится («было → станет»), чем это рискованно и можно ли вернуть.

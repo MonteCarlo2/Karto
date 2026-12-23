@@ -6,7 +6,7 @@ import type { SellerHubAreaId } from "@/lib/seller-hub/nav";
  * по нему можно сразу перейти туда, где с этим работают.
  */
 
-export type AnalyticsTabHint = "summary" | "daily" | "funnel" | "products" | "money" | "stock" | "ads" | "market";
+export type AnalyticsTabHint = "summary" | "daily" | "funnel" | "products" | "money" | "stock" | "ads" | "search" | "market";
 
 export type EventTarget =
   | { kind: "area"; area: SellerHubAreaId; label: string; analyticsTab?: AnalyticsTabHint }
@@ -27,6 +27,7 @@ export function eventTarget(event: SellerProductEvent): EventTarget | null {
     case "promo_entered":
     case "promo_left":
       return { kind: "area", area: "promotions", label: "Открыть акции" };
+    case "search_change": return {kind:"area",area:"analytics",analyticsTab:"search",label:"Открыть поиск и позиции"};
     case "sales_up":
     case "sales_down":
     case "sales_new":
@@ -103,4 +104,4 @@ export function eventTarget(event: SellerProductEvent): EventTarget | null {
 
 /** Ключ подсказки вкладки аналитики между разделами (как у вкладки агентов). */
 export const ANALYTICS_TAB_HINT_KEY = "karto-hub-analytics-tab";
-export const ANALYTICS_TABS: readonly AnalyticsTabHint[] = ["summary", "daily", "funnel", "products", "money", "stock", "ads", "market"];
+export const ANALYTICS_TABS: readonly AnalyticsTabHint[] = ["summary", "daily", "funnel", "products", "money", "stock", "ads", "search", "market"];

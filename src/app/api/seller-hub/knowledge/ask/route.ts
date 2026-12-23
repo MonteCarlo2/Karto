@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireSellerHubUser } from "@/lib/seller-hub/access";
 import { takeAiBudget } from "@/lib/seller-hub/ai-budget";
+import { recordUsage } from "@/lib/seller-hub/tariffs/record";
 import { askHubModel, extractJson } from "@/lib/seller-hub/llm";
 import { KB_ARTICLES, searchArticles } from "@/lib/seller-hub/knowledge";
 
@@ -37,7 +38,8 @@ export async function POST(request: NextRequest) {
 
   const context = hits.map((h) => ({ id: h.article.id, title: h.article.title, text: `${h.article.summary}\n${h.article.body}`.slice(0, 2200) }));
   try {
-    const { text } = await askHubModel({ system: SYSTEM, user: JSON.stringify({ vopros: question, stati: context }), maxTokens: 700, timeoutMs: 40_000 });
+    const { text, costUsd } = await askHubModel({ system: SYSTEM, user: JSON.stringify({ vopros: question, stati: context }), maxTokens: 700, timeoutMs: 40_000 });
+    await recordUsage(auth.user.id, "kb-ask", { costUsd });
     const parsed = extractJson(text) as { answer?: unknown; sources?: unknown } | null;
     const answer = parsed && typeof parsed.answer === "string" ? parsed.answer.trim().slice(0, 1500) : null;
     const known = new Set(KB_ARTICLES.map((a) => a.id));

@@ -6,7 +6,6 @@ import {
   hashSignupCode,
   MAX_SIGNUP_CODE_ATTEMPTS,
 } from "@/lib/auth/signup-verification";
-import { markDemoFlowEligibleOnRegistration } from "@/lib/demo-flow-server";
 import { recordWelcomePerkRegistration, welcomePerksBlockedMessageRu } from "@/lib/welcome-perks/registration-server";
 
 function isUnconfirmedLoginError(err: { message?: string } | null): boolean {
@@ -136,9 +135,6 @@ export async function POST(request: NextRequest) {
       user.id,
       body.registrationDeviceId
     );
-    if (welcomeResult.eligible) {
-      await markDemoFlowEligibleOnRegistration(supabase, user.id);
-    }
     await supabase.from("signup_email_verification").delete().eq("user_id", user.id);
 
     try {

@@ -7,6 +7,7 @@ import { lastFullDaysRange, snapshotTimeMs } from "@/lib/seller-hub/complete-day
 import { loadSellerHubAdsStats } from "@/lib/seller-hub/client-api";
 import { taskFactsFromSnapshot } from "@/lib/seller-hub/task-engine/facts";
 import { useUserSetting } from "./use-user-setting";
+import { useSellerHubDemo } from "./demo-context";
 import type { SellerAdCampaignRow, SellerAdsStats, SellerCatalogSnapshot } from "@/lib/seller-hub/types";
 
 export type AdsPeriodDays = "7" | "14" | "30";
@@ -20,6 +21,7 @@ function shiftDate(iso: string, deltaDays: number): string {
 
 /** Загрузка статистики за период; stats — только если она именно за этот период. */
 function useAdsStats(ids: number[], range: { dateFrom: string; dateTo: string }, enabledRequested: boolean, attempt: number, ready?: SellerAdsStats | null) {
+  const demo = useSellerHubDemo();
   // Сервер уже прочитал статистику за эти же даты (7 дней и 7 дней до них): берём её из снимка и в WB не ходим.
   // «Обновить» вручную (attempt > 0) по-прежнему перечитывает.
   const preset = ready && attempt === 0 && ready.dateFrom === range.dateFrom && ready.dateTo === range.dateTo ? ready : null;
@@ -31,7 +33,7 @@ function useAdsStats(ids: number[], range: { dateFrom: string; dateTo: string },
   const key = `${ids.join(",")}|${range.dateFrom}|${range.dateTo}|${attempt}`;
 
   useEffect(() => {
-    if (!enabled || ids.length === 0) return;
+    if (demo || !enabled || ids.length === 0) return;
     let cancelled = false;
     void loadSellerHubAdsStats({ campaignIds: ids, ...range, refresh: attempt > 0 })
       .then((result) => {
@@ -53,8 +55,15 @@ function useAdsStats(ids: number[], range: { dateFrom: string; dateTo: string },
     return () => {
       cancelled = true;
     };
-  }, [enabled, ids, range, key, attempt]);
+  }, [enabled, ids, range, key, attempt, demo]);
 
+  if (demo && ready) {
+    const days = Math.max(1, Math.min(30, Math.round((Date.parse(range.dateTo) - Date.parse(range.dateFrom)) / 86_400_000) + 1));
+    const scale = days / 7;
+    const n = (v: number) => Math.round(v * scale);
+    const campaigns = ready.campaigns.map(c => ({ ...c, views: n(c.views), clicks: n(c.clicks), spend: n(c.spend), orders: n(c.orders), orderSum: n(c.orderSum), addToCart: n(c.addToCart), byNm: Object.fromEntries(Object.entries(c.byNm).map(([id, row]) => [id, { ...row, views: n(row.views), clicks: n(row.clicks), spend: n(row.spend), orders: n(row.orders), orderSum: n(row.orderSum) }])), days: Array.from({ length: days }, (_, i) => ({ date: shiftDate(range.dateFrom, i), views: Math.round(c.views / 7), clicks: Math.round(c.clicks / 7), spend: Math.round(c.spend / 7), orders: Math.round(c.orders / 7), orderSum: Math.round(c.orderSum / 7) })) }));
+    return { stats: { ...ready, campaigns, dateFrom: range.dateFrom, dateTo: range.dateTo }, error: null, loading: false, loadedAt: ready.loadedAt, stale: undefined, staleReason: undefined };
+  }
   if (preset) return { stats: preset, error: null, loading: false, loadedAt: preset.loadedAt, stale: undefined, staleReason: undefined };
   const loading = enabled && ids.length > 0 && loadedFor !== key;
   const shown = stats && stats.dateFrom === range.dateFrom && stats.dateTo === range.dateTo ? stats : null;

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AlertTriangle, ArrowRight, Ban, Bell, CalendarClock, Check, CirclePause, CirclePlay, CirclePlus, FlaskConical, Flag, Gauge, Gavel, LayoutGrid, Megaphone, MessageSquare, Package, PackageMinus, PackagePlus, Boxes, ScrollText, Search, Tag, Truck, Wallet, X, XCircle, type LucideIcon } from "lucide-react";
+import { useSellerHubDemo } from "./demo-context";
 import { loadSellerHubActionLog, loadSellerHubAiFeed, loadSellerHubOrders, type ActionLogRow } from "@/lib/seller-hub/client-api";
 import { readHubJournal } from "@/lib/seller-hub/journal";
 import { AREA_LABEL, buildJournal, type JournalIcon, type JournalPlan, inPeriod, journalStats, matchesQuery, type JournalArea, type JournalItem, type JournalPeriod } from "@/lib/seller-hub/journal-view";
@@ -232,7 +233,22 @@ function SidePanel({ period, onPeriod, stats, selected, titles, onOpenOrders, on
 const PAGE = 25;
 
 export function HubJournalPage({ snapshot, onOpenOrders }: { snapshot?: SellerCatalogSnapshot; onOpenOrders: (orderId?: string) => void }) {
-  const [actions, setActions] = useState<ActionLogRow[] | null>(null);
+  const demo = useSellerHubDemo();
+  const [actions, setActions] = useState<ActionLogRow[] | null>(() => demo ? [
+    ...(snapshot?.items ?? []).map((item, i): ActionLogRow => ({
+    id: "demo-price-" + item.externalId, agent: "prices", action: "price_update",
+    target_id: null, nm_id: Number(item.externalId), result: "ok", initiator: "user",
+    request: { from: (item.price ?? 0) + 100, to: item.price },
+    message: "Обновлена базовая цена", created_at: new Date(Date.now() - (i + 1) * 25_200_000).toISOString(),
+    })),
+    ...(snapshot?.ads?.campaigns ?? []).map((campaign, i): ActionLogRow => ({
+      id: "demo-ad-" + campaign.id, agent: "ads", action: campaign.status === 4 ? "ad_pause" : "ad_deposit",
+      target_id: Number(campaign.id), nm_id: null, result: "ok", initiator: "user",
+      request: campaign.status === 4 ? {} : { sum: 1000 + i * 500 },
+      message: campaign.status === 4 ? "Кампания приостановлена" : "Бюджет пополнен",
+      created_at: new Date(Date.now() - (i + 1) * 63_000_000).toISOString(),
+    })),
+  ] : null);
   const [runs, setRuns] = useState<OrderRun[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
   const [plans, setPlans] = useState<JournalPlan[]>([]);
@@ -243,9 +259,10 @@ export function HubJournalPage({ snapshot, onOpenOrders }: { snapshot?: SellerCa
   const [shown, setShown] = useState(PAGE);
   const [selId, setSelId] = useState<string | null>(null);
   const [now] = useState(() => Date.now());
-  const [local] = useState(() => readHubJournal());
+  const [local] = useState(() => demo ? [] : readHubJournal());
 
   const load = useCallback(async () => {
+    if (demo) return;
     setError(null);
     const [a, o, f] = await Promise.all([loadSellerHubActionLog(), loadSellerHubOrders(), loadSellerHubAiFeed()]);
     if (f.ok) setPlans(f.items.flatMap((x) => (x.finding?.ownerAccepted ? [{ id: x.finding.id, title: x.title, nmId: x.finding.nmId, strategy: x.finding.strategy, state: x.finding.strategyState }] : [])));
@@ -255,9 +272,10 @@ export function HubJournalPage({ snapshot, onOpenOrders }: { snapshot?: SellerCa
       setRuns(o.data.runs);
       setOrders(o.data.orders);
     }
-  }, []);
+  }, [demo]);
 
   useEffect(() => {
+    if (demo) return;
     let off = false;
     void Promise.all([loadSellerHubActionLog(), loadSellerHubOrders(), loadSellerHubAiFeed().catch(() => null)]).then(([a, o, f]) => {
       if (off) return;
@@ -272,7 +290,7 @@ export function HubJournalPage({ snapshot, onOpenOrders }: { snapshot?: SellerCa
     return () => {
       off = true;
     };
-  }, []);
+  }, [demo]);
 
   const titles = useMemo(() => new Map((snapshot?.items ?? []).map((i) => [String(i.externalId), i.title])), [snapshot?.items]);
   const campaigns = useMemo(() => new Map((snapshot?.ads?.campaigns ?? []).map((c) => [String(c.id), c.name || `Кампания ${c.id}`])), [snapshot?.ads]);

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireSellerHubUser } from "@/lib/seller-hub/access";
+import { recordUsage } from "@/lib/seller-hub/tariffs/record";
 import { shortHash, supabaseCacheStore } from "@/lib/seller-hub/data-cache";
 import { evaluateCardPhotosCached, isAllowedWbImageUrl } from "@/lib/seller-hub/card-vision";
 import type { VisionResult } from "@/lib/seller-hub/card-vision-score";
@@ -81,6 +82,7 @@ export async function POST(request: NextRequest) {
     if (!reused) {
       usage.set(auth.user.id, [...(usage.get(auth.user.id) ?? []), Date.now()]);
       await store.write(key, result).catch(() => undefined);
+      await recordUsage(auth.user.id, "card-vision", { costUsd: result.costUsd });
     }
     return NextResponse.json({ ok: true, result, reused });
   } catch (error) {

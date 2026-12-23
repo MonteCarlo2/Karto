@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createServerClient } from "@/lib/supabase/server";
 import { findAuthUserByEmail } from "@/lib/auth/find-auth-user-by-email";
-import { markDemoFlowEligibleOnRegistration } from "@/lib/demo-flow-server";
 import {
   parseRegistrationDeviceId,
   recordWelcomePerkRegistration,
@@ -199,11 +198,7 @@ export async function GET(request: NextRequest) {
       const welcomeResult = await withSupabaseRetry("recordWelcomePerkRegistration", () =>
         recordWelcomePerkRegistration(supabase, newUserId!, deviceId)
       );
-      if (welcomeResult.eligible) {
-        await withSupabaseRetry("markDemoFlowEligibleOnRegistration", () =>
-          markDemoFlowEligibleOnRegistration(supabase, newUserId!)
-        );
-      } else {
+      if (!welcomeResult.eligible) {
         welcomePerksNotice = welcomePerksBlockedMessageRu(welcomeResult.retryAfterDays);
       }
     }

@@ -1,3 +1,4 @@
+import { isStoredRef } from "./stored-ref";
 import type { InboxReviewItem } from "./inbox-demo-data";
 
 const CACHE_TTL_MS = 24 * 60 * 60_000;
@@ -16,7 +17,7 @@ function storageKey(
   apiKey: string,
   secondaryId?: string
 ): string {
-  const tail = apiKey.trim().slice(-12);
+  const tail = encodeURIComponent(apiKey);
   const secondary = secondaryId?.trim() ? `:${secondaryId.trim()}` : "";
   return `karto-inbox:v2:${shopId}:${marketplaceId}:${tail}${secondary}`;
 }
@@ -59,12 +60,9 @@ export function loadInboxClientCache(
 ): InboxClientCachePayload | null {
   if (typeof window === "undefined") return null;
   try {
+    if (!isStoredRef(apiKey)) return null;
     const key = storageKey(shopId, marketplaceId, apiKey, secondaryId);
-    let raw = readRaw(key);
-    if (!raw) {
-      const legacyKey = `karto-inbox:${marketplaceId}:${apiKey.trim().slice(-12)}`;
-      raw = readRaw(legacyKey);
-    }
+    const raw = readRaw(key);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as InboxClientCachePayload;
     if (!Array.isArray(parsed.items) || parsed.items.length === 0) return null;
@@ -84,7 +82,7 @@ export function saveInboxClientCache(
 ): void {
   if (typeof window === "undefined") return;
   try {
-    localStorage.setItem(
+    if (isStoredRef(apiKey)) localStorage.setItem(
       storageKey(shopId, marketplaceId, apiKey, secondaryId),
       JSON.stringify({ ...payload, savedAt: new Date().toISOString() })
     );

@@ -235,6 +235,15 @@ describe("кнопка «Спросить агента»", () => {
   };
   const cb = (data: string, fromId = 42) => ({ id: "c", data, from: { id: fromId } });
 
+  it("передаёт дату, товар и расчёт, отличает новости от продаж", async () => {
+    const sales = mk({dedupe_key:"event:sales_down:15", occurred_at:"2026-12-01", body:"28 дней: 30 шт.\nПредыдущий период: 45 шт."});
+    await handleAskCallback(sales.db, cb("nq:15"), sales.ask, sales.tg);
+    assert.match(sales.asked[0]!, /конверсию[\s\S]*2026-12-01[\s\S]*Ведро[\s\S]*−15 шт. \(−33,3%\)/);
+    const news = mk({dedupe_key:"event:news_general:15", title:"СЦ Чашниково возобновил работу"});
+    await handleAskCallback(news.db, cb("nq:15"), news.ask, news.tg);
+    assert.match(news.asked[0]!, /уточни его[\s\S]*Чашниково/);
+  });
+
   it("собирает вопрос из уведомления и передаёт помощнику", async () => {
     const s = mk();
     assert.equal(await handleAskCallback(s.db, cb("nq:15"), s.ask, s.tg), true);
@@ -295,4 +304,20 @@ describe("поручения и правила WB в действиях", () => 
     assert.equal(r.ok, true);
     assert.equal(r.createdId, "x");
   });
+});
+
+it("весь список берётся из отправленной сводки владельца без вызова агента", async () => {
+  const records = Array.from({length: 14}, (_, i) => ({ id: i+1, user_id: i === 13 ? "other" : "u1",
+    title: "Скидка", body: "5% → 7%", subject: "Товар №" + (i+1), sent_at: i === 12 ? "other" : "today", status: "sent", dedupe_key: "event:discount_changed:" + i }));
+  const db = fakeDb({ seller_hub_notify_queue: records, auto_reply_telegram_links: [{ user_id: "u1", telegram_user_id: 42, chat_id: 777 }] });
+  const out: string[] = [];
+  const tg = { answer: async () => {}, send: async (input: {html: string}) => {out.push(input.html);} };
+  const cb = {id: "test", data: "nl:1", from: {id:42}};
+  await handleAskCallback(db, cb, async () => assert.fail(), tg);
+  assert.match(out.join(""), /Товар №12/);
+  assert.doesNotMatch(out.join(""), /Товар №1[34]/);
+  const questions: string[] = [];
+  await handleAskCallback(db, {...cb, data: "nb:1"}, async (_,q) => {questions.push(q)}, tg);
+  assert.match(questions[0]!, /Товар №12/);
+  await handleAskCallback(db, {...cb, data: "np:1", message: {message_id: 1, chat:{id:999}}}, async () => assert.fail(), tg);
 });

@@ -4,6 +4,8 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react
 import { ArrowRight, ArrowUp, ChevronDown, MessageSquare, Pencil, Plus, Trash2, X } from "lucide-react";
 import { deleteSellerHubOrder, loadSellerHubOrders, patchSellerHubOrder, readSellerHubOrderRuns, type AiFeedItem, type OrdersView } from "@/lib/seller-hub/client-api";
 import { orderDetails } from "@/lib/seller-hub/orders/preview";
+import { useSellerHubDemo } from "./demo-context";
+const EMPTY_DEMO_FEED: AiFeedItem[] = [];
 import { sampleFeed, sampleOrders } from "@/lib/seller-hub/orders/sample";
 import { AiFindingCard, useAiFindings, type AiFindingsCtx } from "./hub-ai-findings";
 import { ScheduleBadge } from "./hub-schedule-badge";
@@ -307,7 +309,8 @@ const TOPIC_TONE: Record<Topic, { bg: string; chip: string; fg: string }> = {
 };
 
 export function HubOrdersPage({ snapshot, focusOrderId, titleByNm, cardByNm, onDescribe, onFill, onOpenRules }: { snapshot?: SellerCatalogSnapshot; /** Поручение, к которому нужно прокрутить и которое подсветить (переход из журнала). */ focusOrderId?: string | null; titleByNm?: Map<string, string>; cardByNm?: Map<string, { title: string; vendorCode: string; description: string; imageUrl?: string }>; onDescribe: (text: string) => void; /** Положить текст в поле чата (для «Изменить в чате»). */ onFill: (text: string) => void; onOpenRules: () => void }) {
-  const [view, setView] = useState<OrdersView | null>(null);
+  const preview = useSellerHubDemo();
+  const [view, setView] = useState<OrdersView | null>(preview ? { orders: [], runs: [] } : null);
   const [error, setError] = useState<string | null>(null);
   const [editor, setEditor] = useState<OrderForm | null>(null);
   const [draft, setDraft] = useState("");
@@ -316,12 +319,12 @@ export function HubOrdersPage({ snapshot, focusOrderId, titleByNm, cardByNm, onD
   const [flash, setFlash] = useState<string | null>(null);
   // Поручение из журнала уже завершено: список завершённых раскрывается сам.
   const focusIsDone = Boolean(focusOrderId) && (view?.orders ?? []).some((o) => o.id === focusOrderId && o.status === "done");
-  const [demo, setDemo] = useState(false);
+  const [demo, setDemo] = useState(preview);
   const [sandbox] = useUserSetting<boolean>("agent.sandbox", true);
   const [now] = useState(() => Date.now());
 
   // Планы берём из той же ленты, что раздел «Задачи»: тот же вид карточки и окна. Для примера отдельная лента из образцов.
-  const real = useAiFindings({ titleByNm, cardByNm });
+  const real = useAiFindings({ titleByNm, cardByNm, previewItems: preview ? EMPTY_DEMO_FEED : undefined });
   const sampleNms = useMemo(() => (snapshot?.items ?? []).slice(0, 4).map((i) => String(i.externalId)), [snapshot?.items]);
   const sampleItems = useMemo(() => (demo ? sampleFeed(now, sampleNms) : []), [demo, now, sampleNms]);
   const demoBase = useAiFindings({ titleByNm, cardByNm, previewItems: sampleItems });
@@ -343,12 +346,14 @@ export function HubOrdersPage({ snapshot, focusOrderId, titleByNm, cardByNm, onD
   };
 
   const reload = useCallback(async () => {
+    if (preview) return;
     const o = await loadSellerHubOrders();
     if (o.ok && o.data) setView(o.data);
     else setError(o.error ?? "Поручения не открылись");
-  }, []);
+  }, [preview]);
 
   useEffect(() => {
+    if (preview) return;
     let off = false;
     void loadSellerHubOrders().then((o) => {
       if (off) return;
@@ -360,13 +365,21 @@ export function HubOrdersPage({ snapshot, focusOrderId, titleByNm, cardByNm, onD
     return () => {
       off = true;
     };
-  }, []);
+  }, [preview]);
 
   const items = useMemo(() => new Map((snapshot?.items ?? []).map((i) => [String(i.externalId), i.title])), [snapshot?.items]);
   const campaigns = snapshot?.ads?.campaigns ?? [];
-  const demoOrders = demo ? sampleOrders(now) : [];
+  const demoOrders = demo ? sampleOrders(now).map(order => {
+    if (preview && order.kind === "ads_deposit" && campaigns[0]) {
+      order.title = "Пополнять рекламу «" + campaigns[0].name + "»";
+      order.params = { campaignId: String(campaigns[0].id), belowRub: 500, topUpRub: 2000 };
+    }
+    if (preview && order.kind === "price_step") order.params = { nmIds: sampleNms.slice(0, 2), pct: 2, direction: "down" };
+    return order;
+  }) : [];
 
   function openEditor(f: Partial<OrderForm>) {
+    if (preview) { onFill("Помоги составить поручение для магазина. Объясни, как настроить условия и лимиты."); return; }
     setEditor({ ...BASE_FORM, onceAt: defaultOnce(), campaignId: String(campaigns[0]?.id ?? ""), ...f });
   }
 
@@ -412,10 +425,12 @@ export function HubOrdersPage({ snapshot, focusOrderId, titleByNm, cardByNm, onD
   function toggleOrder(o: Order) {
     const next = o.status === "active" ? "paused" : "active";
     setView((v) => (v ? { ...v, orders: v.orders.map((x) => (x.id === o.id ? { ...x, status: next } : x)) } : v));
+    if (preview) return;
     void patchSellerHubOrder(o.id, { status: next }).then((r) => void reload().then(() => r.ok || undefined));
   }
   function removeOrder(id: string) {
     setView((v) => (v ? { ...v, orders: v.orders.filter((x) => x.id !== id) } : v));
+    if (preview) return;
     void deleteSellerHubOrder(id).then(reload);
   }
   const ctx = {

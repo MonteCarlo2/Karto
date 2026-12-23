@@ -1,4 +1,6 @@
-import { bold, clip, escapeHtml, fmtInt, header, italic, link, packMessages, paragraphs, quote } from "@/lib/telegram/format";
+import { extractSummary } from "../news/analysis";
+import { newsBrief, salesComparison } from "./brief";
+import { bold, clip, escapeHtml, fmtInt, header, italic, link, paragraphs, quote } from "@/lib/telegram/format";
 import type { SellerProductEvent } from "@/lib/seller-hub/event-engine/types";
 import type { SellerTask } from "@/lib/seller-hub/task-engine/types";
 import { taskDisplayTitle } from "@/lib/seller-hub/task-engine/story";
@@ -12,6 +14,7 @@ import type { NotifyCategory, NotifySeverity } from "./prefs";
 export type NotifyItem = {
   /** Уникален в пределах пользователя: по нему отсекаются повторы. */
   dedupeKey: string;
+  kind?: SellerProductEvent["kind"];
   category: NotifyCategory;
   severity: NotifySeverity;
   title: string;
@@ -31,7 +34,8 @@ export function appBaseUrl(): string {
 }
 
 export function itemFromEvent(e: SellerProductEvent): NotifyItem {
-  return { dedupeKey: `event:${e.id}`, category: e.kind === "token_expiring" ? "token" : "event", severity: e.severity, title: e.title, body: e.detail, subject: e.productTitle, at: e.createdAt };
+  const subject = [e.productTitle?.trim() || e.vendorCode, e.nmId ? "арт. " + e.nmId : ""].filter(Boolean).join(" · ");
+  return { kind: e.kind, dedupeKey: `event:${e.id}`, category: e.kind === "token_expiring" ? "token" : "event", severity: e.severity, title: e.title, body: e.detail, subject: subject || null, at: e.createdAt };
 }
 
 export function itemFromTask(t: SellerTask): NotifyItem {
@@ -51,31 +55,70 @@ export function itemFromPlanFinished(plan: { id: string; title: string; worked: 
 
 /** Одно уведомление: крупный заголовок, под ним важность и раздел, суть короткими абзацами в цитате, ссылка. Длина ограничена заранее. */
 export function telegramBlock(item: NotifyItem, openUrl: string): string {
-  const parts = [`${SEV_ICON[item.severity]} ${bold(clip(item.title, 160))}`, italic(`${SEV_LABEL[item.severity]} · ${CATEGORY_ICON[item.category]} ${CATEGORY_LABEL[item.category]}`)];
-  const subject = item.subject ? `🛍 ${bold(clip(item.subject, 80))}` : "";
-  const body = paragraphs(clip(item.body, 420), 3);
-  const inner = [subject, body].filter(Boolean).join("\n\n");
+  const parts = [`${SEV_ICON[item.severity]} ${bold(clip(item.title, 160))}`];
+  if (item.category !== "event") parts.push(italic(`${SEV_LABEL[item.severity]} · ${CATEGORY_ICON[item.category]} ${CATEGORY_LABEL[item.category]}`));
+  if (isNews(item)) {
+    return [...parts, newsBrief(item.title, item.body), link("Открыть в KARTO", openUrl)].join("\n\n");
+  }
+  const subject = item.subject ? bold(item.subject) : "";
+  const sales = (item.kind === "sales_down" || item.kind === "sales_up") && salesComparison(item.body);
+  if (sales) return [...parts, subject, quote(bold(sales.change) + "\n" + sales.periods),
+    item.kind === "sales_down" ? "Сначала проверьте, были ли дни без остатков. Затем сравните переходы в карточку и долю заказов." :
+    "Проверьте, на сколько дней хватит запаса при новом темпе продаж.", link("Открыть в KARTO", openUrl)].filter(Boolean).join("\n\n");
+  const brief = item.body.length <= 620 ? item.body : extractSummary(item.body);
+  const body = brief.includes("\n") ? brief.split("\n").map(escapeHtml).join("\n") :
+    paragraphs(brief || (item.body ? "Подробности доступны в KARTO." : ""), 3);
+  const inner = [subject, body].filter(Boolean).join("\n");
   if (inner) parts.push(quote(inner));
-  parts.push(`👉 ${link("Открыть в KARTO", openUrl)}`);
+  parts.push(link("Открыть в KARTO", openUrl));
   return parts.join("\n\n");
 }
 
-/** Сообщение и, если по нему можно спросить агента, код записи очереди для кнопки «Спросить агента». */
-export type NotifyMessage = { html: string; askId?: string };
 
-/** Те же сообщения, но с кодом для кнопки: только у одиночных карточек событий и задач, у сводки и служебных (агент, токен) кнопки нет. */
-export function telegramCards(items: NotifyItem[], openUrl: string): NotifyMessage[] {
-  if (items.length === 0) return [];
-  if (items.length > 3) return telegramMessages(items, openUrl).map((html) => ({ html }));
-  return items.map((i) => ({ html: telegramBlock(i, openUrl), ...((i.category === "event" || i.category === "task") && /^\d+$/.test(i.dedupeKey) ? { askId: i.dedupeKey } : {}) }));
+const isNews = (i: NotifyItem) => i.kind === "news_item" || i.kind === "news_general";
+export type NotifyMessage = { html: string; askId?: string; digestId?: string; ids: string[] };
+
+/** Один ряд. Старые кнопки в уже отправленных сообщениях остаются рабочими. */
+export function notificationButtons(askId?: string, digestId?: string) {
+  if (digestId) return [[
+    { text: "Весь список", callback_data: "nl:" + digestId },
+    { text: "Разобрать с агентом", callback_data: "nb:" + digestId },
+  ]];
+  return askId ? [[{ text: "Спросить агента", callback_data: "nq:" + askId }]] : [];
 }
 
-/** До трёх уведомлений идут отдельными карточками, больше собираются в одну сводку списком. */
+function digestRow(i: NotifyItem, previous?: NotifyItem) {
+  const repeated = i.subject && previous?.subject && previous.title === i.title && previous.severity === i.severity;
+  const title = repeated ? "" : SEV_ICON[i.severity] + " " + bold(i.title);
+  const detail = i.body.replace(/\s*\n\s*/g, " · ");
+  return [title, i.subject && escapeHtml(i.subject), detail.length <= 145 && escapeHtml(detail)].filter(Boolean).join("\n");
+}
+
+export function telegramCards(items: NotifyItem[], openUrl: string): NotifyMessage[] {
+  const cards: NotifyMessage[] = [];
+  const regular = items.filter(i => !isNews(i));
+  const single = (i: NotifyItem) => {
+    const askable = (i.category === "event" || i.category === "task") && /^\d+$/.test(i.dedupeKey);
+    cards.push({ ids: [i.dedupeKey], html: telegramBlock(i, openUrl), ...(askable ? { askId: i.dedupeKey } : {}) });
+  };
+  items.filter(isNews).forEach(single);
+  if (regular.length <= 3) regular.forEach(single);
+  else {
+    const head = header("🔔", "Новое в KARTO: " + fmtInt(regular.length), "коротко о главном");
+    const rows: string[] = [];
+    for (const i of regular.slice(0, 10)) {
+      const line = digestRow(i, regular[rows.length - 1]);
+      if (rows.join("\n\n").length + line.length > 3450) break;
+      rows.push(line);
+    }
+    const left = regular.length - rows.length;
+    const ids = regular.map(i => i.dedupeKey);
+    cards.push({ ids, digestId: ids[0], html: [head, ...rows,
+      left ? italic("И ещё " + left + " в полном списке") : "", link("Открыть в KARTO", openUrl)].filter(Boolean).join("\n\n") });
+  }
+  return cards;
+}
+
 export function telegramMessages(items: NotifyItem[], openUrl: string): string[] {
-  if (items.length === 0) return [];
-  if (items.length <= 3) return items.map((i) => telegramBlock(i, openUrl));
-  const head = header("🔔", `Новое в KARTO: ${fmtInt(items.length)}`, "коротко о главном");
-  const rows = items.slice(0, 15).map((i) => `${SEV_ICON[i.severity]} ${escapeHtml(clip(i.title, 110))}`);
-  const rest = items.length > 15 ? italic(`И ещё ${fmtInt(items.length - 15)} в KARTO`) : "";
-  return packMessages([head, rows.join("\n\n"), rest, `👉 ${link("Открыть в KARTO", openUrl)}`]);
+  return telegramCards(items, openUrl).map(card => card.html);
 }

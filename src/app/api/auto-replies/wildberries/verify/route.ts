@@ -1,3 +1,4 @@
+import { resolveMarketplaceKey } from "@/lib/auto-replies/resolve-key";
 import { NextRequest, NextResponse } from "next/server";
 import { parseApiKey, requireAutoRepliesUser } from "@/lib/auto-replies/api-auth";
 import {
@@ -12,7 +13,7 @@ import {
 } from "@/lib/services/wildberries/server-cache";
 import { verifyWildberriesToken, WildberriesApiError } from "@/lib/services/wildberries/client";
 import { createServerClient } from "@/lib/supabase/server";
-import { persistServerMarketplaceSecret, persistServerMarketplaceSecretBestEffort } from "@/lib/auto-replies/persist-server-marketplace-secret";
+import { persistServerMarketplaceSecret } from "@/lib/auto-replies/persist-server-marketplace-secret";
 
 export const runtime = "nodejs";
 export const maxDuration = 30;
@@ -30,11 +31,15 @@ function scheduleWildberriesSecretPersist(
   shopId?: string
 ) {
   const supabase = createServerClient();
-  void persistServerMarketplaceSecretBestEffort(supabase, userId, {
+  return persistServerMarketplaceSecret(supabase, userId, {
     shopId,
     marketplaceId: "wildberries",
     apiKey,
   });
+}
+
+function saveFailure() {
+  return NextResponse.json({ ok: false, error: "Не удалось сохранить подключение. Повторите попытку." }, { status: 503 });
 }
 
 export async function POST(request: NextRequest) {
@@ -50,7 +55,10 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Нужен JSON-тело запроса" }, { status: 400 });
   }
 
-  const apiKey = parseApiKey(body.apiKey);
+  const resolved = await resolveMarketplaceKey(auth.user.id, "wildberries", body);
+  if (resolved.error) return NextResponse.json({ success: false, error: resolved.error }, { status: resolved.status });
+
+  const apiKey = parseApiKey(resolved.key);
   if (!apiKey) {
     return NextResponse.json({ error: "Укажите API-токен Wildberries" }, { status: 400 });
   }
@@ -59,10 +67,10 @@ export async function POST(request: NextRequest) {
 
   const cooldown = getWildberriesVerifyCooldown(cacheKey);
   if (cooldown) {
+    if (!resolved.stored) return NextResponse.json({ ok: false, error: "Wildberries временно ограничил проверку. Попробуйте позже." }, { status: 429 });
     const retryAfterSec = cooldownRetryAfterSec(cooldown);
     const stale = getCachedWildberriesVerify(cacheKey) ?? getStaleWildberriesVerify(cacheKey);
     if (stale) {
-      scheduleWildberriesSecretPersist(auth.user.id, apiKey, body.shopId);
       return NextResponse.json({
         ok: true,
         sellerName: stale.sellerName,
@@ -74,7 +82,6 @@ export async function POST(request: NextRequest) {
         retryAfterSec,
       });
     }
-    scheduleWildberriesSecretPersist(auth.user.id, apiKey, body.shopId);
     return NextResponse.json({
       ok: true,
       sellerName: fallbackSellerName(body.sellerNameHint),
@@ -88,7 +95,7 @@ export async function POST(request: NextRequest) {
 
   const cached = getCachedWildberriesVerify(cacheKey);
   if (cached) {
-    scheduleWildberriesSecretPersist(auth.user.id, apiKey, body.shopId);
+    if (!resolved.stored && !(await scheduleWildberriesSecretPersist(auth.user.id, apiKey, body.shopId)).ok) return saveFailure();
     return NextResponse.json({
       ok: true,
       sellerName: cached.sellerName,
@@ -108,14 +115,12 @@ export async function POST(request: NextRequest) {
     setCachedWildberriesVerify(cacheKey, result, VERIFY_OK_TTL_MS);
 
     const supabase = createServerClient();
-    const persisted = await persistServerMarketplaceSecret(supabase, auth.user.id, {
+    const persisted = resolved.stored ? { ok: true, error: undefined } : await persistServerMarketplaceSecret(supabase, auth.user.id, {
       shopId: body.shopId,
       marketplaceId: "wildberries",
       apiKey,
     });
-    if (!persisted.ok) {
-      console.warn("[wildberries/verify] server secret not saved:", persisted.error);
-    }
+    if (!persisted.ok) return saveFailure();
 
     return NextResponse.json({
       ok: true,
@@ -138,7 +143,7 @@ export async function POST(request: NextRequest) {
 
     const status = e instanceof WildberriesApiError && e.status >= 400 && e.status < 500 ? e.status : 502;
 
-    if (status === 429) {
+    if (status === 429 && resolved.stored) {
       const retrySec =
         e instanceof WildberriesApiError && e.retryAfterSec && e.retryAfterSec > 0
           ? Math.min(120, e.retryAfterSec)
@@ -174,7 +179,7 @@ export async function POST(request: NextRequest) {
       });
     }
 
-    console.error("[auto-replies/wildberries/verify]", message);
+    console.error("[auto-replies/wildberries/verify]", status);
     return NextResponse.json({ ok: false, error: message }, { status });
   }
 }

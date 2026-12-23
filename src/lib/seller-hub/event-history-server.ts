@@ -417,7 +417,12 @@ async function loadDerivedEvents(
       .gte("created_at", since)
       .order("created_at", { ascending: false })
       .limit(50);
-    if (!error) out.push(...agentActionEvents((data ?? []) as AgentActionRow[]));
+    if (!error) {
+      for (const event of agentActionEvents((data ?? []) as AgentActionRow[])) {
+        const product = event.nmId ? products[event.nmId] : undefined;
+        out.push(product ? { ...event, productTitle: product.title, vendorCode: product.vendorCode, itemId: product.itemId } : event);
+      }
+    }
   } catch {
     // журнала нет: не страшно
   }
@@ -428,6 +433,7 @@ async function loadDerivedEvents(
 export async function reconcileSellerHubEventHistory(
   userId: string,
   input: EventReconcileInput,
+  searchEvents: SellerProductEvent[] = [],
 ): Promise<SellerProductEvent[]> {
   const supabase = createServerClient();
   const previous = await loadPrevious(supabase, userId, input.marketplaceId);
@@ -439,7 +445,7 @@ export async function reconcileSellerHubEventHistory(
   });
   const known = new Set(next.events.map((event) => event.id));
   const derived = (await loadDerivedEvents(supabase, userId, input.marketplaceId, next.products)).filter((event) => !known.has(event.id));
-  const merged: SellerEventsState = { ...next, events: [...next.events, ...derived].sort((a, b) => b.createdAt.localeCompare(a.createdAt)) };
+  const merged: SellerEventsState = { ...next, events: [...next.events, ...derived, ...searchEvents.filter(e=>!known.has(e.id))].sort((a, b) => b.createdAt.localeCompare(a.createdAt)) };
   await saveNext(supabase, userId, input.marketplaceId, previous, merged);
   return merged.events;
 }

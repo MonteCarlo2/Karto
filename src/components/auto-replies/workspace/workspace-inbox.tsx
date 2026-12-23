@@ -77,7 +77,7 @@ const WB_FAIL_STREAK_KEY = "karto-wb-fail-streak";
 function readWbRateLimitUntil(apiKey: string): number {
   if (typeof window === "undefined" || !apiKey.trim()) return 0;
   try {
-    const raw = sessionStorage.getItem(`${WB_RATE_LIMIT_SESSION_KEY}:${apiKey.trim().slice(-12)}`);
+    const raw = sessionStorage.getItem(`${WB_RATE_LIMIT_SESSION_KEY}:${apiKey.startsWith("karto:stored:") ? encodeURIComponent(apiKey) : "draft"}`);
     const ts = raw ? Number.parseInt(raw, 10) : 0;
     return Number.isFinite(ts) && ts > Date.now() ? ts : 0;
   } catch {
@@ -89,7 +89,7 @@ function writeWbRateLimitUntil(apiKey: string, untilMs: number) {
   if (typeof window === "undefined" || !apiKey.trim()) return;
   try {
     sessionStorage.setItem(
-      `${WB_RATE_LIMIT_SESSION_KEY}:${apiKey.trim().slice(-12)}`,
+      `${WB_RATE_LIMIT_SESSION_KEY}:${apiKey.startsWith("karto:stored:") ? encodeURIComponent(apiKey) : "draft"}`,
       String(untilMs)
     );
   } catch {
@@ -100,7 +100,7 @@ function writeWbRateLimitUntil(apiKey: string, untilMs: number) {
 function bumpWbFailStreak(apiKey: string): number {
   if (typeof window === "undefined" || !apiKey.trim()) return 0;
   try {
-    const key = `${WB_FAIL_STREAK_KEY}:${apiKey.trim().slice(-12)}`;
+    const key = `${WB_FAIL_STREAK_KEY}:${apiKey.startsWith("karto:stored:") ? encodeURIComponent(apiKey) : "draft"}`;
     const next = (Number.parseInt(sessionStorage.getItem(key) ?? "0", 10) || 0) + 1;
     sessionStorage.setItem(key, String(next));
     return next;
@@ -112,7 +112,7 @@ function bumpWbFailStreak(apiKey: string): number {
 function resetWbFailStreak(apiKey: string) {
   if (typeof window === "undefined" || !apiKey.trim()) return;
   try {
-    sessionStorage.removeItem(`${WB_FAIL_STREAK_KEY}:${apiKey.trim().slice(-12)}`);
+    sessionStorage.removeItem(`${WB_FAIL_STREAK_KEY}:${apiKey.startsWith("karto:stored:") ? encodeURIComponent(apiKey) : "draft"}`);
   } catch {
     /* noop */
   }

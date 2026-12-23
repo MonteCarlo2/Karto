@@ -7,6 +7,7 @@ import { WildberriesApiError } from "@/lib/services/wildberries/client";
 import { addWbAdNm, removeWbAdNm } from "@/lib/services/wildberries/ads-write-client";
 
 import { withSyncInvalidation } from "@/lib/seller-hub/sync/invalidate";
+import { withTariffAction } from "@/lib/seller-hub/tariffs/routes";
 export const maxDuration = 30;
 
 /**
@@ -44,4 +45,4 @@ async function handlePost(request: NextRequest) {
 }
 
 /** После изменения в кабинете серверный снимок устарел: помечаем источники, воркер перечитает их в ближайшую минуту. */
-export const POST = withSyncInvalidation(handlePost, ["base", "ads_stats"]);
+export const POST = withSyncInvalidation(withTariffAction("nm", handlePost), ["base", "ads_stats"]);

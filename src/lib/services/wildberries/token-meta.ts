@@ -71,7 +71,7 @@ export function describeWildberriesTokenMeta(token: string): WildberriesTokenMet
       autoRepliesOk: false,
       rateLimitHint: "5 запросов в час (интервал ~12 мин)",
       warning:
-        "Базовый токен не подходит для автоответов. Создайте персональный токен с категорией «Вопросы и отзывы».",
+        "Для базового токена Wildberries ограничивает частоту запросов. Отзывы могут обновляться с задержкой.",
     };
   }
 

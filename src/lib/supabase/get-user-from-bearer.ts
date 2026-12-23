@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { User } from "@supabase/supabase-js";
 import { createServerClient } from "@/lib/supabase/server";
 
@@ -71,13 +72,15 @@ function tokenExpiresAtMs(token: string): number | null {
 
 /**
  * Проверка токена с памятью: один раз сходили в Supabase, дальше две минуты отвечаем из памяти, а параллельные запросы
- * с тем же токеном ждут один общий ответ. После выхода из аккаунта токен перестаёт действовать не позже чем через эти две минуты.
+ * с тем же токеном ждут один общий ответ. Для управления подключениями проверяем пользователя заново.
  */
-export async function getUserFromBearerToken(accessToken: string): Promise<BearerResult> {
+export async function getUserFromBearerToken(accessToken: string, fresh = false): Promise<BearerResult> {
+  const key = createHash("sha256").update(accessToken).digest("hex");
+  if (fresh) userCache.delete(key);
   const now = Date.now();
-  const hit = userCache.get(accessToken);
+  const hit = userCache.get(key);
   if (hit && hit.until > now) return { user: hit.user };
-  const flying = userInFlight.get(accessToken);
+  const flying = userInFlight.get(key);
   if (flying) return flying;
   const promise = fetchUserFromSupabase(accessToken)
     .then((result) => {
@@ -89,13 +92,13 @@ export async function getUserFromBearerToken(accessToken: string): Promise<Beare
             for (const [key, value] of userCache) if (value.until <= Date.now()) userCache.delete(key);
             if (userCache.size >= USER_CACHE_MAX) userCache.clear();
           }
-          userCache.set(accessToken, { user: result.user, until });
+          userCache.set(key, { user: result.user, until });
         }
       }
       return result;
     })
-    .finally(() => userInFlight.delete(accessToken));
-  userInFlight.set(accessToken, promise);
+    .finally(() => userInFlight.delete(key));
+  userInFlight.set(key, promise);
   return promise;
 }
 

@@ -1,5 +1,7 @@
 "use client";
 
+import { ToolQuota } from "@/components/tariffs/tool-quota";
+import { quotaChanged } from "@/lib/brand/creation-id";
 import { BackToWorkshop } from "@/components/workshop/back-to-workshop";
 import { useState, useEffect, useRef, type ReactNode } from "react";
 import { readHubCardSeed } from "@/lib/seller-hub/card-seed";
@@ -486,6 +488,7 @@ export default function DescriptionPage() {
       console.error("❌ Ошибка генерации:", error);
       showToast({ type: "error", title: "Нет связи с сервером", message: "Проверьте интернет и повторите. Ваши настройки сохранены." });
     } finally {
+      quotaChanged();
       setIsGenerating(false);
     }
   };
@@ -906,6 +909,7 @@ export default function DescriptionPage() {
 
               <div className="mt-[clamp(0.9rem,3vh,1.75rem)] flex flex-col gap-2">
                 {generateButton("Собрать описание", false)}
+                <ToolQuota tool="seo" />
                 <p className="text-center text-[13.5px] text-[var(--hub-text-subtle)]">Займёт около полуминуты. Четыре стиля сразу.</p>
               </div>
             </div>

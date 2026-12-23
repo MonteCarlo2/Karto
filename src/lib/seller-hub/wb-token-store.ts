@@ -7,6 +7,15 @@ import {
 
 export function supabaseSellerHubSecretDb(supabase: SupabaseClient): SellerHubSecretDb {
   return {
+    async upgradeHub(userId, previous, next) {
+      const { error } = await supabase.from("auto_reply_marketplace_secrets")
+        .update({ api_key_ciphertext: next })
+        .eq("user_id", userId)
+        .eq("shop_id", SELLER_HUB_WB_SHOP_ID)
+        .eq("marketplace_id", SELLER_HUB_WB_MARKETPLACE_ID)
+        .eq("api_key_ciphertext", previous);
+      if (error) throw new Error("secret upgrade failed");
+    },
     async findHub(userId) {
       const { data, error } = await supabase
         .from("auto_reply_marketplace_secrets")

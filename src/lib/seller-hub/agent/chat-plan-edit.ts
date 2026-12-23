@@ -25,7 +25,10 @@ export function editStrategy(strategy: Strategy, spec: PlanEditSpec): { strategy
     const s = need();
     if (!s) return { error: "такого шага в плане нет" };
     if (steps.length <= 1) return { error: "в плане остался один шаг: убрать его нельзя, план можно пересобрать" };
+    if (steps.some(step => !step.excluded && step.after?.step === idx)) return {error:"сначала уберите зависимый шаг"};
+    if (steps.filter(step => !step.excluded).length <= 1) return {error:"остался один шаг"};
     steps.splice(idx!, 1);
+    for (const other of steps) if (other.after && other.after.step > idx!) other.after = {...other.after,step:other.after.step-1};
     return { strategy: { ...strategy, steps }, summary: `убрал шаг «${s.step.slice(0, 80)}»` };
   }
   if (op === "change_day") {
@@ -70,7 +73,7 @@ export async function loadPlansInChat(db: SupabaseClient, userId: string, chatId
     .filter((r) => r.status !== "dismissed")
     .flatMap((r) => {
       const st = normalizeStoredStrategy(r.strategy);
-      return st ? [{ id: String(r.id), nmId: String(r.nm_id ?? ""), title: String(r.title ?? ""), accepted: r.owner_accepted === true, steps: st.steps.map((s, i) => ({ i, day: s.day, by: s.by, step: s.step.slice(0, 160) })) }] : [];
+      return st ? [{ id: String(r.id), nmId: String(r.nm_id ?? ""), title: String(r.title ?? ""), accepted: r.owner_accepted === true, steps: st.steps.map((s, i) => ({ i, day: s.day, by: s.by, step: s.step.slice(0, 160) })).filter(x => !st.steps[x.i]?.excluded) }] : [];
     });
 }
 

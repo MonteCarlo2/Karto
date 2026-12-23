@@ -1,11 +1,13 @@
 "use client";
 
+import { demoRegionOrders } from "@/lib/seller-hub/demo-snapshot";
 import { useEffect, useMemo, useState } from "react";
 import { loadSellerHubRegionOrders } from "@/lib/seller-hub/client-api";
 import { buildDailyTrend } from "@/lib/seller-hub/daily-trend";
 import { moscowDateKey } from "@/lib/seller-hub/complete-days";
 import type { SellerRegionOrders } from "@/lib/seller-hub/types";
 import { registerHubCache } from "./hub-cache-registry";
+import { useSellerHubDemo } from "./demo-context";
 
 /**
  * Заказы по дням за выбранный период (отчёт «Заказы» WB, серверный кэш). Один источник для «Сводки» и «Динамики»:
@@ -18,11 +20,12 @@ const DAILY_FRESH_MS = 5 * 60_000;
 const RETRY_DELAYS = [2500, 6000, 12000];
 
 export function useDailyOrders(connected: boolean | undefined, days: number) {
+  const demo = useSellerHubDemo();
   const [loaded, setLoaded] = useState<{ key: string; data: SellerRegionOrders | null; error?: string } | null>(null);
   const key = `${days}`;
 
   useEffect(() => {
-    if (!connected) return;
+    if (!connected || demo) return;
     let cancelled = false;
     let retryTimer: ReturnType<typeof setTimeout> | undefined;
     /** Сбой не показываем сразу: пока есть попытки, на экране обычная загрузка, а данные подтягиваются сами. Старые данные не пропадают. */
@@ -62,15 +65,16 @@ export function useDailyOrders(connected: boolean | undefined, days: number) {
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [connected, days, key]);
+  }, [connected, days, key, demo]);
 
-  const cached = dailyCache.get(key);
+  const cached = demo ? undefined : dailyCache.get(key);
   const fresh = loaded != null && loaded.key === key ? loaded : cached ? { key, data: cached.data, error: undefined } : null;
-  const ready = fresh != null;
-  const data = fresh ? fresh.data : null;
+  const demoData = useMemo(() => demo ? demoRegionOrders(days) : null, [demo, days]);
+  const ready = demo || fresh != null;
+  const data = demo ? demoData : fresh ? fresh.data : null;
   const todayKey = moscowDateKey(data ? Date.parse(data.loadedAt) : 0);
   const trend = useMemo(() => buildDailyTrend(data?.daily, todayKey, data?.dateFrom), [data, todayKey]);
-  return { ready, data, trend, error: fresh ? fresh.error : undefined };
+  return { ready, data, trend, error: demo ? undefined : fresh ? fresh.error : undefined };
 }
 
 export type DailyOrders = ReturnType<typeof useDailyOrders>;

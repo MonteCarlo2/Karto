@@ -20,6 +20,7 @@ import { HubToast, useHubToast, type HubToastState } from "./hub-toast";
 import { formatInt, formatRub, hub, HubButton, HubInput, hubSans } from "./hub-ui";
 import type { AdsReviewState } from "./use-ads-review";
 import { usePagedLimit } from "./use-paged-limit";
+import { useSellerHubDemo } from "./demo-context";
 
 /** Статусы WB: 9 — идёт показ, 4 и 11 — готова или на паузе, 7 — завершена. */
 const ACTIVE_STATES = new Set([9, 4, 11]);
@@ -76,6 +77,7 @@ export function HubAdsCampaigns({
   /** Разбор нейросетью: вывод по кампании показываем в её плитке. */
   review?: AdsReviewState;
 }) {
+  const demo = useSellerHubDemo();
   const [search, setSearch] = useState("");
   const [panel, setPanel] = useState<Panel>(() => (preset ? { kind: "deposit", id: preset.id } : null));
   const [togglingId, setTogglingId] = useState<string | null>(null);
@@ -116,6 +118,7 @@ export function HubAdsCampaigns({
 
   async function toggle(row: SellerAdCampaignRow, action: "start" | "pause") {
     if (!connected) return;
+    if (demo) { onUpdate?.(campaigns.map(r => r.id === row.id ? { ...r, status: action === "start" ? 9 : 4, statusLabel: action === "start" ? "Активна" : "На паузе" } : r)); setToast(makeToast("Статус изменён только в демо", "ok")); return; }
     const campaignId = Number(row.id);
     if (!campaignId) return;
     setTogglingId(row.id);
@@ -137,6 +140,7 @@ export function HubAdsCampaigns({
   /** Пополнение двигает деньги: только по кнопке подтверждения с видимой суммой. */
   async function confirmDeposit(row: SellerAdCampaignRow) {
     if (!connected || !depositValid || depositing) return;
+    if (demo) { onUpdate?.(campaigns.map(r => r.id === row.id ? { ...r, budget: (r.budget ?? 0) + parsedDeposit } : r)); setToast(makeToast("Бюджет изменён только в демо", "ok")); closePanel(); setDepositSum(""); return; }
     setDepositing(true);
     try {
       const result = await depositSellerHubAdBudget({ campaignId: Number(row.id), sum: parsedDeposit });
@@ -157,6 +161,7 @@ export function HubAdsCampaigns({
 
   async function confirmAdd(row: SellerAdCampaignRow) {
     if (!addNm || adding) return;
+    if (demo) { onUpdate?.(campaigns.map(r => r.id === row.id ? { ...r, bids: [...(r.bids ?? []), { nmId: addNm, searchRub: null, recommendationsRub: null }] } : r)); setToast(makeToast("Товар добавлен только в демо", "ok")); closePanel(); setAddNm(""); return; }
     setAdding(true);
     const res = await addSellerHubAdNm({ advertId: Number(row.id), nmId: Number(addNm) });
     setAdding(false);
@@ -172,6 +177,7 @@ export function HubAdsCampaigns({
 
   async function confirmPlacements(row: SellerAdCampaignRow) {
     if (placing) return;
+    if (demo) { onUpdate?.(campaigns.map(r => r.id === row.id ? { ...r, placements: { search: placeSearch, recommendations: placeRec } } : r)); setToast(makeToast("Зоны изменены только в демо", "ok")); closePanel(); return; }
     setPlacing(true);
     const res = await setSellerHubAdPlacements({ advertId: Number(row.id), search: placeSearch, recommendations: placeRec });
     setPlacing(false);

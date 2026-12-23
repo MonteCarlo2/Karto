@@ -80,6 +80,7 @@ export function WorkspacePanels(props: WorkspacePanelsProps) {
   if (navKey === "integration") {
     return (
       <WorkspaceIntegrationPanel
+        shopId={shopId}
         marketplaceId={marketplaceId}
         shopName={brandName}
         usage={usage}

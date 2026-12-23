@@ -4,6 +4,22 @@ import path from "path";
 const repoRoot = path.join(__dirname);
 
 const nextConfig: NextConfig = {
+  devIndicators: false,
+  poweredByHeader: false,
+  async headers() {
+    return [
+      { source: "/:path*", headers: [
+        { key: "X-Content-Type-Options", value: "nosniff" },
+        { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+        { key: "X-Frame-Options", value: "SAMEORIGIN" },
+        { key: "Content-Security-Policy", value: "frame-ancestors 'self'; object-src 'none'; base-uri 'self'" },
+        ...(process.env.NODE_ENV === "production" ? [{ key: "Strict-Transport-Security", value: "max-age=31536000" }] : []),
+      ] },
+      ...["/api/auto-replies/:path*", "/api/seller-hub/:path*", "/api/admin/:path*", "/api/auth/:path*"].map(source => ({
+        source, headers: [{ key: "Cache-Control", value: "private, no-store" }],
+      })),
+    ];
+  },
   // Нативный ffmpeg-installer тянет platform-пакеты через относительные пути —
   // Turbopack/Webpack не должны их бандлить (иначе «Can't resolve … package.json»).
   serverExternalPackages: [
@@ -24,7 +40,8 @@ const nextConfig: NextConfig = {
   // Проверочная сборка пишет в отдельную папку (NEXT_DIST_DIR), чтобы не ломать запущенный dev-сервер. По умолчанию .next.
   distDir: process.env.NEXT_DIST_DIR?.trim() || ".next",
   // Без этого standalone может оказаться в .next/standalone/Users/.../server.js
-  outputFileTracingRoot: repoRoot,
+  outputFileTracingRoot: process.env.NODE_ENV === "development" && path.basename(path.dirname(repoRoot)) === "worktrees"
+    ? path.resolve(repoRoot, "../../..") : repoRoot,
 
   // Меньше размер .next и образа Docker, быстрее пуш в реестр (без карт в браузере).
   productionBrowserSourceMaps: false,

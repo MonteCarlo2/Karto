@@ -12,12 +12,14 @@ import { Suspense } from "react";
 import "./globals.css";
 
 const geistSans = Geist({
+  preload: false,
   variable: "--font-geist-sans",
   subsets: ["latin"],
   display: "swap",
 });
 
 const geistMono = Geist_Mono({
+  preload: false,
   variable: "--font-geist-mono",
   subsets: ["latin"],
   display: "swap",
@@ -40,13 +42,15 @@ const inter = Inter({
 
 /** Seller Hub: заголовки страниц. */
 const sourceSerif = Source_Serif_4({
+  preload: false,
   variable: "--font-source-serif",
   subsets: ["latin", "cyrillic"],
-  weight: ["400", "500", "600", "700"],
+  weight: ["300", "400", "500", "600", "700"],
   display: "swap",
 });
 
 const playfairDisplay = Playfair_Display({
+  preload: false,
   variable: "--font-playfair",
   subsets: ["latin", "cyrillic"],
   weight: ["400", "500", "600", "700"],
@@ -55,6 +59,7 @@ const playfairDisplay = Playfair_Display({
 });
 
 const greatVibes = Great_Vibes({
+  preload: false,
   variable: "--font-great-vibes",
   weight: "400",
   subsets: ["latin"],
@@ -62,6 +67,7 @@ const greatVibes = Great_Vibes({
 });
 
 const dancingScript = Dancing_Script({
+  preload: false,
   variable: "--font-dancing-script",
   subsets: ["latin"],
   display: "swap",

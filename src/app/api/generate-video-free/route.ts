@@ -6,7 +6,7 @@ import {
   createMotionControlVideoTask,
 } from "@/lib/services/wavespeed-video";
 import { computeFreeVideoTokenCost } from "@/lib/video-token-pricing";
-import { consumeVideoTokens, addVideoTokens } from "@/lib/video-tokens";
+import { consumeVideoTokens } from "@/lib/video-tokens";
 import { recordVideoCharge } from "@/lib/services/video-charges";
 import { getCreditBalance } from "@/lib/credits";
 
@@ -171,7 +171,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const { ok: debited, error: debitErr } = await consumeVideoTokens(
+    const { ok: debited, error: debitErr, refund: giveBack, charge } = await consumeVideoTokens(
       supabase as never,
       user.id,
       tokenCost
@@ -184,7 +184,7 @@ export async function POST(request: NextRequest) {
           success: false,
           error:
             debitErr === "insufficient_balance"
-              ? "Недостаточно кредитов или истёк 30-дневный период пакета. Пополните баланс на главной (раздел «Цена» → Креатив)."
+              ? "Недостаточно кредитов или вышел срок пакета. Пополните баланс на главной (раздел «Цена» → Креатив)."
               : isRpcFail
                 ? "Не удалось списать кредиты (ошибка сервера БД). Обновите страницу. Если повторится — напишите в поддержку."
                 : "Не удалось списать кредиты. Попробуйте позже.",
@@ -236,19 +236,19 @@ export async function POST(request: NextRequest) {
         referenceVideoDataUrl: String(referenceVideoDataUrl),
       });
     } else {
-      await addVideoTokens(supabase as never, user.id, tokenCost);
+      await giveBack?.();
       return NextResponse.json(
         { success: false, error: `videoMode '${videoMode}' пока не поддерживается для free video` },
         { status: 400 }
       );
     }
     } catch (taskErr: unknown) {
-      await addVideoTokens(supabase as never, user.id, tokenCost);
+      await giveBack?.();
       throw taskErr;
     }
 
     console.log("✅ [generate-video-free] Задача создана:", taskId, "credits:", tokenCost);
-    await recordVideoCharge({ taskId, userId: user.id, amount: tokenCost, kind: "balance" });
+    await recordVideoCharge({ taskId, userId: user.id, amount: tokenCost, kind: "balance", fromTariff: charge?.fromTariff, tariffPeriod: charge?.period });
 
     const creditBalance = await getCreditBalance(supabase as never, user.id);
 

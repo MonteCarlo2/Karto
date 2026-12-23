@@ -20,7 +20,7 @@ export function parseJamSubscription(payload: unknown, nowMs: number): Omit<Sell
   const since = isoOrNull(root.since);
   const till = isoOrNull(root.till);
   if (!since && !till) return { active: false, since: null, till: null, state: "never" };
-  const active = till != null && Date.parse(till) >= nowMs;
+  const active = till != null && Date.parse(till) > nowMs;
   return { active, since, till, state: active ? "active" : "inactive" };
 }
 
@@ -45,7 +45,7 @@ export async function fetchWbJamSubscription(token: string, now = Date.now()): P
     try {
       payload = text ? JSON.parse(text) : null;
     } catch {
-      payload = null;
+      throw new WildberriesApiError("WB не вернул корректный статус подписки",502);
     }
     return { loadedAt, status: "ok", httpStatus: res.status, ...parseJamSubscription(payload, now) };
   } catch (e) {

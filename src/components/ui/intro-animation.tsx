@@ -69,7 +69,7 @@ export function IntroAnimation({ onComplete }: IntroAnimationProps) {
         if (sub.flowPackExpired && !demoLeft) {
           setFlowError(
             <>
-              Пакет «Поток» истёк (30 дней). Оформите новый пакет в{" "}
+              Срок пакета «Поток» вышел. Оформите новый пакет в{" "}
               <Link href="/#pricing" className="font-semibold underline underline-offset-2 hover:text-[#070907]">
                 разделе «Цена»
               </Link>

@@ -93,7 +93,7 @@ function BillingConfirmDialog({
   } else {
     title = "Включить автопродление?";
     body = cardLabel
-      ? `С карты ${cardLabel} раз в 30 дней будет списываться оплата за пакет. ${accessLine}`
+      ? `С карты ${cardLabel} раз в месяц будет списываться оплата за пакет. ${accessLine}`
       : "Нужна привязанная карта. Оформите пакет «Отзывы» с автопродлением на главной.";
     primaryLabel = "Включить";
   }
@@ -314,7 +314,7 @@ export function ProfileAutoReplyBillingPanel({
             <div className="flex flex-wrap gap-2">
               {autoRenew && monthlyPrice > 0 ? (
                 <span className="rounded-lg bg-[#F5F5F0] px-3 py-1.5 text-xs font-medium text-gray-700">
-                  {monthlyPrice.toLocaleString("ru-RU")} ₽ / 30 дней
+                  {monthlyPrice.toLocaleString("ru-RU")} ₽ / месяц
                 </span>
               ) : null}
               {autoRenew && nextChargeLabel ? (

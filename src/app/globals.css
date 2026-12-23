@@ -1,4 +1,4 @@
-@import "tailwindcss";
+@import "tailwindcss" source("../");
 
 @theme {
   /* Primary Colors - зелёный из логотипа */
@@ -1792,3 +1792,20 @@ svg.driver-overlay {
 /* Автоответы, аналитика: без цветной подложки и обрезки, чтобы не было видно границ; тени блоков остаются. */
 .hub-glass-scope.ar-flat { overflow: visible; }
 .hub-glass-scope.ar-flat::before { display: none; }
+
+/* Поле токена: фиолетовый свет в цветах Wildberries бежит по рамке и гаснет, когда человек начал работать с полем.
+   Приём из «Glowing Effect» (Aceternity, 21st.dev), переделан на чистый CSS. */
+@property --hub-glow-angle { syntax: "<angle>"; initial-value: 0deg; inherits: false; }
+.hub-glow { position: relative; isolation: isolate; border-radius: 18px; padding: 2px; }
+.hub-glow::before, .hub-glow::after {
+  content: ""; position: absolute; z-index: -1; pointer-events: none; border-radius: inherit;
+  background: conic-gradient(from var(--hub-glow-angle), #E6D9F7 0deg, #CB11AB 55deg, #7A2BC4 100deg, #E6D9F7 165deg, #E6D9F7 205deg, #6D8BFF 262deg, #A855F7 298deg, #E6D9F7 360deg);
+  animation: hub-glow-turn 5s linear infinite;
+  transition: opacity 500ms ease;
+}
+.hub-glow::before { inset: -3px; filter: blur(14px); opacity: 0.75; }
+.hub-glow::after { inset: 0; }
+.hub-glow:focus-within::before, .hub-glow[data-quiet="true"]::before { opacity: 0.14; animation-play-state: paused; }
+.hub-glow:focus-within::after, .hub-glow[data-quiet="true"]::after { opacity: 0.6; animation-play-state: paused; }
+@keyframes hub-glow-turn { to { --hub-glow-angle: 360deg; } }
+@media (prefers-reduced-motion: reduce) { .hub-glow::before, .hub-glow::after { animation: none; } }

@@ -1,5 +1,7 @@
 "use client";
 
+import {jamMode,jamReport} from "@/lib/seller-hub/jam";
+import {Position} from "./hub-jam";
 import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import {
   AlertTriangle,
@@ -91,7 +93,7 @@ const CATALOG_FILTERS: Array<{ id: CatalogFilter; label: string }> = [
 ];
 
 const PRIMARY_FILTERS: CatalogFilter[] = ["all", "discounted", "no-cost", "no-sales", "long-cover"];
-type CatalogSort = "updated" | "price-desc" | "price-asc" | "stock-desc" | "stock-asc";
+type CatalogSort = "rank" | "reach" | "drop" | "searchOrders" | "updated" | "price-desc" | "price-asc" | "stock-desc" | "stock-asc";
 
 const SORTS: Array<{ id: CatalogSort; label: string }> = [
   { id: "updated", label: "По обновлению" },
@@ -745,6 +747,7 @@ export function HubCatalog({
   onItemsUpdate,
   onRealization,
   onFunnel,
+  demo = false,
 }: {
   snapshot?: SellerCatalogSnapshot;
   marketplaceId: string;
@@ -760,6 +763,7 @@ export function HubCatalog({
   onItemsUpdate?: (items: SellerCatalogItem[]) => void;
   onRealization?: (realization: SellerRealizationSnapshot) => void;
   onFunnel?: (funnel: SellerFunnelSnapshot) => void;
+  demo?: boolean;
 }) {
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<CatalogFilter>("all");
@@ -962,6 +966,8 @@ export function HubCatalog({
     return counts;
   }, [items, savedSignals]);
 
+  const searchRows = jamReport(snapshot)?.rows;
+  const displaySort = !searchRows && !SORTS.some(s=>s.id===sort) ? "updated" : sort;
   const visible = useMemo(() => {
     const q = search.trim().toLowerCase();
 
@@ -981,7 +987,21 @@ export function HubCatalog({
     });
 
     rows = [...rows].sort((a, b) => {
-      switch (sort) {
+      switch (displaySort) {
+        case "rank":
+        case "reach":
+        case "searchOrders":
+        case "drop": {
+          const score=(id:string)=>{
+            const row=searchRows?.[id];
+            if(!row)return null;
+            if(displaySort==="rank")return row.position==null?null:-row.position;
+            if(displaySort==="reach")return row.visibility;
+            if(displaySort==="searchOrders")return row.orders;
+            return row.position && row.previous?.position ? row.position-row.previous.position : null;
+          };
+          return (score(b.externalId)??Number.MIN_SAFE_INTEGER)-(score(a.externalId)??Number.MIN_SAFE_INTEGER);
+        }
         case "price-desc":
           return (effectivePrice(b) ?? -1) - (effectivePrice(a) ?? -1);
         case "price-asc":
@@ -997,7 +1017,7 @@ export function HubCatalog({
     });
 
     return rows;
-  }, [items, search, filter, showSitting, savedSignals, sort]);
+  }, [items, search, filter, showSitting, savedSignals, displaySort, searchRows]);
 
   const pageCount = Math.max(1, Math.ceil(visible.length / PAGE_SIZE));
   const safePage = Math.min(page, pageCount - 1);
@@ -1045,6 +1065,20 @@ export function HubCatalog({
   async function saveEdits(): Promise<boolean> {
     if (!isDirty) {
       discardEdit();
+      return true;
+    }
+    if (demo) {
+      onItemsUpdate?.(items.map(item => {
+        const draft = drafts[item.id];
+        if (!draft) return item;
+        const price = parseDraftNumber(draft.price);
+        const discount = parseDraftNumber(draft.discount);
+        const fbs = parseDraftNumber(draft.fbs);
+        return { ...item, price, discountPercent: discount, discountedPrice: price == null ? null : Math.round(price * (1 - (discount ?? 0) / 100)), costPrice: parseDraftNumber(draft.cost), stockFbs: fbs, totalStock: (item.stockFbo ?? 0) + (fbs ?? 0) };
+      }));
+      setEditNote("Изменения сохранены только в демо-магазине.");
+      setTableEdit(false);
+      setDrafts({});
       return true;
     }
     if (!claimPriceSubmit(priceLockRef)) return false;
@@ -1199,6 +1233,10 @@ export function HubCatalog({
     const price = parseDraftNumber(next.price);
     const discount = parseDraftNumber(next.discount);
     const cost = parseDraftNumber(next.cost);
+    if (demo) {
+      onItemsUpdate?.(items.map(row => row.id !== item.id ? row : { ...row, price, discountPercent: discount, discountedPrice: price == null ? null : Math.round(price * (1 - (discount ?? 0) / 100)), costPrice: cost }));
+      return "Изменения сохранены только в демо-магазине.";
+    }
     const prevPrice = item.price != null ? Math.round(item.price) : null;
     const prevDiscount = item.discountPercent ?? null;
     const priceChanged = price !== prevPrice || (discount ?? null) !== prevDiscount;
@@ -1398,7 +1436,7 @@ export function HubCatalog({
     return (
       <div ref={catalogRootRef} className="space-y-4">
         {viewTabs}
-        <HubStocks snapshot={snapshot} connected={connected} onUpdate={onItemsUpdate} onAsk={onAsk} />
+        <HubStocks demo={demo} snapshot={snapshot} connected={connected} onUpdate={onItemsUpdate} onAsk={onAsk} />
         {leaveDialog}
       </div>
     );
@@ -1539,7 +1577,8 @@ export function HubCatalog({
         </div>
       ) : null}
 
-      <HubPanel inkFrame className="flex flex-col rounded-md">
+      {/* Широкая таблица прокручивается внутри рамки раздела. */}
+      <HubPanel inkFrame className="flex min-w-0 flex-col overflow-hidden rounded-md">
         <div
           className="flex flex-wrap items-center gap-3 border-b px-4 py-3.5 sm:px-5"
           style={{ borderColor: hub.borderSoft }}
@@ -1581,7 +1620,8 @@ export function HubCatalog({
               style={{ color: hub.textSubtle }}
             />
             <select
-              value={sort}
+              value={displaySort}
+              aria-label="Сортировка товаров"
               onChange={(e) => {
                 setSort(e.target.value as CatalogSort);
                 setPage(0);
@@ -1594,6 +1634,12 @@ export function HubCatalog({
                 color: hub.text,
               }}
             >
+              {searchRows && <optgroup label="Поиск WB · Джем">
+                <option value="rank">Лучшие позиции</option>
+                <option value="drop">Падение позиций</option>
+                <option value="reach">По видимости</option>
+                <option value="searchOrders">Заказы из поиска</option>
+              </optgroup>}
               {SORTS.map((s) => (
                 <option key={s.id} value={s.id}>
                   {s.label}
@@ -1722,7 +1768,7 @@ export function HubCatalog({
               style={{ backgroundColor: hub.surfaceMuted }}
             >
               <tr>
-                {TABLE_COLUMNS.map((column, i) => (
+                {(jamReport(snapshot)?[...TABLE_COLUMNS.slice(0,2),{label:jamMode(snapshot?.jam)==="archive"?"Поиск · архив":"Поиск · 7 дн.",align:"text-left",focus:undefined,pad:"px-3"},{label:"Видимость",align:"text-left",focus:undefined,pad:"px-3"},{label:"Заказы из поиска",align:"text-left",focus:undefined,pad:"px-3"},...TABLE_COLUMNS.slice(2)]:TABLE_COLUMNS).map((column, i) => (
                   <th
                     key={column.label}
                     className={`whitespace-nowrap border-b py-3 text-[11px] font-bold uppercase tracking-[0.06em] ${column.align} ${
@@ -1789,6 +1835,7 @@ export function HubCatalog({
                       onClick={(event) => openBrief(event, item.id, "index")}
                     />
                   </td>
+                  {jamReport(snapshot)&&<><td className="px-3 text-sm"><Position row={snapshot?.jamReport?.rows[item.externalId]}/></td><td className="px-3 text-sm">{snapshot?.jamReport?.rows[item.externalId]?.visibility!=null?snapshot.jamReport.rows[item.externalId]!.visibility+"%":"—"}</td><td className="px-3 text-sm tabular-nums">{searchRows?.[item.externalId]?.orders??"—"}</td></>}
                   <td className="whitespace-nowrap py-3 pl-8 pr-8">
                     <ContentScore
                       score={signal.cardScore}
@@ -2211,6 +2258,7 @@ export function HubCatalog({
       ) : null}
       {selectedItem ? (
         <HubProductDrawer
+          demo={demo}
           item={selectedItem}
           promotions={snapshot?.promotions}
           onOpenPrices={onOpenPrices}

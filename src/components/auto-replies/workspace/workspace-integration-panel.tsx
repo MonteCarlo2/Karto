@@ -11,6 +11,8 @@ import {
   maskApiKey,
   resolveConnectionStatus,
 } from "@/lib/auto-replies/marketplace-api-guide";
+import { isStoredRef, storedRef } from "@/lib/auto-replies/stored-ref";
+import { createBrowserClient } from "@/lib/supabase/client";
 import { verifyMarketplaceConnection } from "@/lib/auto-replies/marketplace-live";
 import { scheduleAutoRepliesSync } from "@/lib/auto-replies/auto-replies-sync";
 import { ozonReviewApiBlocked, ozonReviewApiReady } from "@/lib/auto-replies/ozon-subscription";
@@ -42,6 +44,7 @@ function connectionTypeLabel(usage: AutoRepliesUsageId, apiKeyLabel: string): st
 }
 
 type WorkspaceIntegrationPanelProps = {
+  shopId: string;
   marketplaceId: AutoRepliesMarketplaceId;
   shopName?: string | null;
   usage: AutoRepliesUsageId;
@@ -56,6 +59,7 @@ type WorkspaceIntegrationPanelProps = {
 };
 
 export function WorkspaceIntegrationPanel({
+  shopId,
   marketplaceId,
   shopName,
   usage,
@@ -186,7 +190,9 @@ export function WorkspaceIntegrationPanel({
     setVerifying(true);
     setVerifyError(null);
     try {
-      const result = await verifyMarketplaceConnection(marketplaceId, conn, shopTitle);
+      const { data: { session } } = await createBrowserClient().auth.getSession();
+      if (!session) throw new Error("Войдите в аккаунт повторно.");
+      const result = await verifyMarketplaceConnection(marketplaceId, conn, shopTitle, shopId);
       if (marketplaceId === "wildberries") {
         const wb = result as {
           tokenTypeLabel?: string;
@@ -201,7 +207,7 @@ export function WorkspaceIntegrationPanel({
       }
       onPatchMp({
         connection: {
-          apiKey: key,
+          apiKey: storedRef(session.user.id, shopId, marketplaceId),
           clientId: marketplaceId === "ozon" ? clientId : conn.clientId,
           campaignId: marketplaceId === "yandex" ? campaignId : conn.campaignId,
           businessId:
@@ -362,15 +368,16 @@ export function WorkspaceIntegrationPanel({
                   <input
                     id="marketplace-api-key"
                     type={showKey ? "text" : "password"}
-                    value={conn.apiKey}
+                    value={isStoredRef(conn.apiKey) ? "" : conn.apiKey}
                     onChange={(e) => patchKey(e.target.value)}
-                    placeholder={guide.apiKeyPlaceholder}
+                    placeholder={isStoredRef(conn.apiKey) ? "Ключ сохранён. Вставьте новый для замены" : guide.apiKeyPlaceholder}
                     autoComplete="off"
                     spellCheck={false}
                     className={`${field} pr-14`}
                   />
                   <button
                     type="button"
+                    disabled={isStoredRef(conn.apiKey)}
                     aria-label={showKey ? "Скрыть ключ" : "Показать ключ"}
                     onClick={() => setShowKey((v) => !v)}
                     className="absolute right-2 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-[10px] text-[#5B6B62] transition-colors hover:bg-black/[0.05] hover:text-[#011408]"
@@ -380,14 +387,14 @@ export function WorkspaceIntegrationPanel({
                 </div>
                 <p className="mt-2 text-[12.5px] leading-relaxed text-[#5B6B62]">
                   {guide.scopesHint}
-                  {marketplaceId === "wildberries" ? " Базовый токен не подходит: у него всего 5 запросов в час." : ""}
+
                 </p>
               </div>
 
               {conn.sellerName || (conn.apiKey.trim() && !showKey) ? (
                 <dl className="grid gap-px overflow-hidden rounded-[16px] border border-[rgba(1,20,8,0.1)] bg-[rgba(1,20,8,0.08)] sm:grid-cols-3">
                   {[
-                    ["Сохранённый ключ", conn.apiKey.trim() ? maskApiKey(conn.apiKey) : "не задан"],
+                    ["Сохранённый ключ", conn.apiKey.trim() ? isStoredRef(conn.apiKey) ? "••••••••" : maskApiKey(conn.apiKey) : "не задан"],
                     ["Продавец", conn.sellerName || "появится после проверки"],
                     ["Без ответа", typeof conn.unansweredCount === "number" ? String(conn.unansweredCount) : "—"],
                   ].map(([k, v]) => (

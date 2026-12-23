@@ -127,6 +127,11 @@ export async function POST(request: NextRequest) {
     }
     return NextResponse.json({ ok: false, error: "Неверный запрос" }, { status: 400 });
   }
+  if (body?.action === "step" && body.status === "exclude" && typeof body.id === "string" && Number.isInteger(body.stepIndex)) {
+    const { excludeStep } = await import("@/lib/seller-hub/agent/exclude-step");
+    const error = await excludeStep(createServerClient(), auth.user.id, body.id, body.stepIndex as number);
+    return error ? NextResponse.json({ok:false,error},{status:409}) : NextResponse.json({ok:true});
+  }
   // Отметка шага, который делает человек: «сделал», «пропустил» или сброс. Без этой отметки программа не знает, выполнен ли шаг.
   if (body && body.action === "step" && typeof body.id === "string" && Number.isInteger(body.stepIndex) && (body.status === "done" || body.status === "skipped" || body.status === "reset")) {
     const db0 = createServerClient();

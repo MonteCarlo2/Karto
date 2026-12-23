@@ -2,13 +2,15 @@
 
 import type { SellerProductEvent } from "@/lib/seller-hub/event-engine/types";
 import type { TaskFocus } from "./task-focus";
+import { useDemoChats, useSellerHubDemo } from "./demo-context";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowRight, CalendarClock, Check, Inbox, Lightbulb, Megaphone, MessageSquare, PenLine, Percent, ScrollText, SlidersHorizontal, SquarePen, Tag, Trash2, Truck, UserRound, type LucideIcon } from "lucide-react";
 import { capabilityGroups, LEVER_STATUS_LABEL } from "@/lib/seller-hub/agent/capability-labels";
-import { closeSellerHubAiChat, listSellerHubAiChats, loadSellerHubAgentProposals, type ServerAgentProposal } from "@/lib/seller-hub/client-api";
+import { clearSellerHubAiChatHistory, closeSellerHubAiChat, listSellerHubAiChats, loadSellerHubAgentProposals, type ServerAgentProposal } from "@/lib/seller-hub/client-api";
 import type { SellerCatalogSnapshot } from "@/lib/seller-hub/types";
 import { agentDateTime } from "./hub-agents-ui";
 import { HubAiChat, type HubAiChatHandle } from "./hub-ai-chat";
+import { ClearHistoryDialog } from "./hub-clear-history-dialog";
 import Link from "next/link";
 import { HubOrdersPage } from "./hub-orders-page";
 import { HubJournalPage } from "./hub-journal-page";
@@ -166,9 +168,18 @@ function groupHistory(rows: ChatRow[], now: number): Array<{ label: string; rows
  * Всё на одном фоне с кабинетом, без рамок и цветных плиток. План по задаче открывается выдвижной панелью справа. Страница не прокручивается.
  */
 export function HubAgentsOverview({ snapshot, onTab, onProposalCount, prefill, onOpenTasks, onOpenKb, onOpenSection, events }: { events?: SellerProductEvent[]; snapshot?: SellerCatalogSnapshot; onTab: (tab: AgentsTab) => void; onAsk?: (prompt?: string) => void; onProposalCount?: (n: number) => void; prefill?: { text: string; n: number } | null; onOpenTasks?: (focus?: TaskFocus) => void; onOpenKb?: (id: string) => void; onOpenSection?: (id: string) => void }) {
-  const serverMode = useSellerHubSyncMode() === "background";
+  const demo = useSellerHubDemo();
+  const chats = useDemoChats();
+
+  const serverMode = useSellerHubSyncMode() === "background" && !demo;
   const [proposals, setProposals] = useState<ServerAgentProposal[] | null>(null);
-  const [history, setHistory] = useState<ChatRow[] | null>(null);
+  const [liveHistory, setHistory] = useState<ChatRow[] | null>(null);
+  const history = demo ? chats?.rows ?? [] : liveHistory;
+  const [historyError, setHistoryError] = useState(false);
+  const [clearingHistory, setClearingHistory] = useState(false);
+  const [clearDialogOpen, setClearDialogOpen] = useState(false);
+  const [clearError, setClearError] = useState("");
+  const [historyAttempt, setHistoryAttempt] = useState(0);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [confirmId, setConfirmId] = useState<string | null>(null);
   const [now] = useState(() => Date.now());
@@ -192,15 +203,17 @@ export function HubAgentsOverview({ snapshot, onTab, onProposalCount, prefill, o
 
   // История задач: обновляется при каждой смене открытого диалога (новая задача, ответ агента, выбор из списка).
   useEffect(() => {
+    if (demo) return;
     let cancelled = false;
     void listSellerHubAiChats().then((res) => {
       if (cancelled) return;
-      setHistory(res.ok ? res.chats.filter((c) => c.state !== "closed").sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, 40) : []);
+      setHistoryError(!res.ok);
+      if (res.ok) setHistory(res.chats.filter((c) => c.state !== "closed").sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)));
     });
     return () => {
       cancelled = true;
     };
-  }, [activeId]);
+  }, [activeId, historyAttempt, demo]);
 
   useEffect(() => {
     if (!serverMode) return;
@@ -223,8 +236,32 @@ export function HubAgentsOverview({ snapshot, onTab, onProposalCount, prefill, o
     setConfirmId(null);
     setHistory((rows) => (rows ? rows.filter((c) => c.id !== id) : rows));
     // Сначала закрываем на сервере, потом сбрасываем открытый диалог: иначе список истории перечитается раньше и вернёт удалённую задачу.
-    await closeSellerHubAiChat(id);
+    if (demo) chats?.remove(id);
+    else await closeSellerHubAiChat(id);
     if (id === activeId) chatRef.current?.startNew();
+  }
+
+  async function clearHistory() {
+    if (demo) {
+      chats?.remove();
+      setClearDialogOpen(false);
+      setConfirmId(null);
+      chatRef.current?.startNew();
+      return;
+    }
+    setClearingHistory(true);
+    setClearError("");
+    const result = await clearSellerHubAiChatHistory();
+    setClearingHistory(false);
+    if (!result.ok) {
+      setClearError(result.error ?? "Не удалось очистить историю.");
+      return;
+    }
+    setHistory([]);
+    setClearDialogOpen(false);
+    setConfirmId(null);
+    chatRef.current?.startNew();
+    setHistoryAttempt((attempt) => attempt + 1);
   }
 
   const titleByNm = useMemo(() => new Map((snapshot?.items ?? []).map((item) => [String(item.externalId), item.title])), [snapshot?.items]);
@@ -235,9 +272,9 @@ export function HubAgentsOverview({ snapshot, onTab, onProposalCount, prefill, o
   const shownHistory = history;
 
   return (
-    <div className="hub-agents-frame flex min-h-[640px] flex-col xl:flex-row" style={{ backgroundColor: hub.canvas }}>
-      <main className="relative order-1 flex min-h-[560px] min-h-0 min-w-0 flex-1 flex-col xl:order-2" style={{ backgroundImage: "radial-gradient(760px 460px at 50% 30%, rgba(185,255,75,0.05), transparent 70%)" }}>
-        {sandboxLoaded && sandbox ? (
+    <div className={"hub-agents-frame flex flex-col xl:flex-row " + (demo ? "min-h-full xl:h-full! xl:min-h-0!" : "min-h-[640px]")} style={{ backgroundColor: hub.canvas }}>
+      <main className={"relative order-1 flex min-w-0 flex-1 flex-col xl:order-2 " + (demo ? "max-xl:h-[calc(100dvh-2.5rem)] max-xl:flex-none min-h-0" : "min-h-[560px] min-h-0")} style={{ backgroundImage: "radial-gradient(760px 460px at 50% 30%, rgba(185,255,75,0.05), transparent 70%)" }}>
+        {!demo && sandboxLoaded && sandbox ? (
         <button type="button" onClick={() => onTab("rules")} className="absolute right-5 top-4 z-10 inline-flex h-8 items-center gap-2 rounded-full px-3.5 text-[12.5px] font-medium outline-none transition-colors duration-150 hover:bg-[rgba(1,20,8,0.06)] focus-visible:shadow-[0_0_0_2px_var(--hub-lime-ring)] sm:right-8 xl:right-14" style={{ ...hubSans, color: hub.textMuted, boxShadow: "0 0 0 1px rgba(1,20,8,0.12)" }} title="Агент работает как обычно, но в Wildberries ничего не отправляет. Боевой режим включается в «Правила и автопилот»">
             <span className="h-2 w-2 rounded-full" style={{ backgroundColor: "#F59E0B" }} aria-hidden />
             Тестовый режим
@@ -248,7 +285,8 @@ export function HubAgentsOverview({ snapshot, onTab, onProposalCount, prefill, o
             snapshot={snapshot}
             onDescribe={(text) => {
               setPage("chat");
-              chatRef.current?.sendNew(`Создай поручение: ${text}`);
+              if (demo) chatRef.current?.fill(text);
+              else chatRef.current?.sendNew(`Создай поручение: ${text}`);
             }}
             onFill={(text) => {
               setPage("chat");
@@ -260,7 +298,7 @@ export function HubAgentsOverview({ snapshot, onTab, onProposalCount, prefill, o
         {page === "comms" ? <HubCommsPage area={commsArea} onArea={setCommsArea} onBadge={setCommsBadge} onBalance={setCommsBalance} /> : null}
         {page === "journal" ? <HubJournalPage snapshot={snapshot} onOpenOrders={(id) => { setFocusOrder(id ?? null); setPage("orders"); }} /> : null}
         <div className={page === "orders" || page === "journal" || page === "comms" ? "hidden" : "flex min-h-0 flex-1 flex-col"}>
-        <HubAiChat ref={chatRef} titleByNm={titleByNm} cardByNm={cardByNm} onChatChange={setActiveId} onOpenTasks={onOpenTasks} onOpenKb={onOpenKb} onOpenSection={onOpenSection} itemByNm={itemByNm} snapshot={snapshot} events={events} sandbox={sandboxLoaded && sandbox} />
+        <HubAiChat demo={demo} ref={chatRef} titleByNm={titleByNm} cardByNm={cardByNm} onChatChange={setActiveId} onOpenTasks={onOpenTasks} onOpenKb={onOpenKb} onOpenSection={onOpenSection} itemByNm={itemByNm} snapshot={snapshot} events={events} sandbox={demo || (sandboxLoaded && sandbox)} />
         </div>
       </main>
 
@@ -275,7 +313,7 @@ export function HubAgentsOverview({ snapshot, onTab, onProposalCount, prefill, o
             {waiting > 0 ? <NavItem size="lg" icon={Inbox} label="Ждёт решения" badge={waiting} onClick={() => onTab("proposals")} /> : null}
             <NavItem size="lg" icon={CalendarClock} label="Поручения" active={page === "orders"} onClick={() => { setFocusOrder(null); setPage("orders"); }} />
             <NavItem size="lg" icon={ScrollText} label="Журнал" active={page === "journal"} onClick={() => setPage("journal")} />
-            <NavItem size="lg" icon={MessageSquare} label="Отзывы и автоответы" active={page === "comms"} onClick={() => setPage("comms")} />
+            <NavItem size="lg" icon={MessageSquare} label="Отзывы и автоответы" active={page === "comms"} onClick={() => { if (demo) { setPage("chat"); chatRef.current?.fill("Покажи вопросы и отзывы без ответа и предложи черновики ответов покупателям."); } else setPage("comms"); }} />
           </ul>
           {page === "comms" ? (
             <ul className="ml-[17px] mt-0.5 space-y-0.5 border-l pl-2" style={{ borderColor: "rgba(1,20,8,0.12)" }} aria-label="Разделы автоответов">
@@ -291,12 +329,16 @@ export function HubAgentsOverview({ snapshot, onTab, onProposalCount, prefill, o
               История чатов
             </p>
             {history && history.length > 0 ? (
-              <span className="text-[12.5px] tabular-nums" style={{ ...hubSans, color: hub.textSubtle }}>
-                {history.length}
-              </span>
+              <div className="flex items-center gap-2">
+                <span className="text-[12.5px] tabular-nums" style={{ color: hub.textSubtle }}>{history.length}</span>
+                <button type="button" aria-label="Очистить историю чатов" title="Очистить историю" onClick={() => { setClearError(""); setClearDialogOpen(true); }} className="grid h-8 w-8 place-items-center rounded-[9px] text-[#627268] hover:bg-[#e9efe5] hover:text-[#173e2d] focus-visible:outline-2 focus-visible:outline-[#315d46]"><Trash2 size={16} aria-hidden="true" /></button>
+              </div>
             ) : null}
           </div>
-          {shownHistory == null ? null : history!.length === 0 ? (
+          {clearDialogOpen ? <ClearHistoryDialog busy={clearingHistory} error={clearError} onClose={() => setClearDialogOpen(false)} onConfirm={() => void clearHistory()} /> : null}
+          {historyError ? (
+            <p className="px-2.5 text-[13px] leading-5" role="alert">Не удалось загрузить историю. <button type="button" className="underline" onClick={() => setHistoryAttempt((attempt) => attempt + 1)}>Повторить</button></p>
+          ) : shownHistory == null ? null : history!.length === 0 ? (
             <p className="px-2.5 text-[13px] leading-5" style={{ ...hubSans, color: hub.textSubtle }}>
               Здесь появятся ваши задачи.
             </p>

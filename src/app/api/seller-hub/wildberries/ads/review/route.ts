@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { recordUsage } from "@/lib/seller-hub/tariffs/record";
 import { requireSellerHubUser } from "@/lib/seller-hub/access";
 import { shortHash, supabaseCacheStore } from "@/lib/seller-hub/data-cache";
 import type { CampaignFacts, CampaignReview } from "@/lib/seller-hub/ads-review";
@@ -35,6 +36,7 @@ export async function POST(request: NextRequest) {
     const budget = takeAiBudget(auth.user.id, "ads-review", 40);
     if (!budget.ok) return NextResponse.json({ ok: false, error: budget.error }, { status: 429 });
     const { reviews, costUsd } = await reviewCampaignsWithAi(facts);
+    await recordUsage(auth.user.id, "ads-review", { costUsd });
     await store.write(key, { reviews, costUsd }).catch(() => undefined);
     return NextResponse.json({ ok: true, reviews, reused: false, costUsd, loadedAt: new Date().toISOString() });
   } catch (error) {

@@ -27,6 +27,7 @@ import { HubToast, useHubToast, type HubToastState } from "./hub-toast";
 import { HubOrdersInsights } from "./hub-orders-insights";
 import { downloadBase64File, downloadCsv } from "./download-file";
 import { HubOrdersProducts } from "./hub-orders-products";
+import { useSellerHubDemo } from "./demo-context";
 
 const STATUS_COLOR: Record<string, string> = {
   Новый: "#4F5BEA",
@@ -104,6 +105,7 @@ export function HubOrders({
   connected?: boolean;
   onSupplyCreated?: (supplyId: string) => void;
 }) {
+  const demo = useSellerHubDemo();
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<"all" | "new" | "assembly" | "delivery" | "done" | "cancel">("all");
   const [selectedOrderIds, setSelectedOrderIds] = useState<Set<number>>(new Set());
@@ -125,7 +127,7 @@ export function HubOrders({
   const [canceledIds, setCanceledIds] = useState<Set<number>>(new Set());
   const { makeToast } = useHubToast();
   /** Сборка поставок, QR, стикеры и отмена скрыты решением владельца (см. feature-flags.ts): это делают в кабинете WB. */
-  const writable = Boolean(connected) && SUPPLY_WRITE_ENABLED;
+  const writable = Boolean(connected) && SUPPLY_WRITE_ENABLED && !demo;
 
   const orders = snapshot?.orders;
   const openSupplies = useMemo(() => openFbsSupplies(snapshot?.supplies?.supplies), [snapshot?.supplies]);
@@ -227,7 +229,7 @@ export function HubOrders({
   }, [eligibleVisible, selectedOrderIds]);
 
   const handleCreateSupply = useCallback(async () => {
-    if (!connected || selectedOrderIds.size === 0) return;
+    if (demo || !connected || selectedOrderIds.size === 0) return;
     const orderIds = Array.from(selectedOrderIds);
     setCreatingSupply(true);
     try {
@@ -276,11 +278,11 @@ export function HubOrders({
     } finally {
       setCreatingSupply(false);
     }
-  }, [connected, selectedOrderIds, makeToast, onSupplyCreated, targetOpen, targetSupply]);
+  }, [connected, demo, selectedOrderIds, makeToast, onSupplyCreated, targetOpen, targetSupply]);
 
   const handleCancelOrder = useCallback(
     async (orderId: number) => {
-      if (!connected) return;
+      if (!connected || demo) return;
       setCancelingId(orderId);
       try {
         const result = await manageSellerHubSupply({ action: "cancel", orderId });
@@ -302,11 +304,11 @@ export function HubOrders({
         setConfirmCancelId(null);
       }
     },
-    [connected, makeToast],
+    [connected, demo, makeToast],
   );
 
   const handleCloseSupply = useCallback(async () => {
-    if (!connected || !lastSupplyId) return;
+    if (demo || !connected || !lastSupplyId) return;
     setClosingSupply(true);
     try {
       const result = await manageSellerHubSupply({
@@ -328,10 +330,10 @@ export function HubOrders({
     } finally {
       setClosingSupply(false);
     }
-  }, [connected, lastSupplyId, makeToast]);
+  }, [connected, demo, lastSupplyId, makeToast]);
 
   const handleDownloadStickers = useCallback(async () => {
-    if (!connected || lastSupplyOrderIds.length === 0) return;
+    if (demo || !connected || lastSupplyOrderIds.length === 0) return;
     setDownloadingStickers(true);
     try {
       const result = await manageSellerHubSupply({
@@ -367,10 +369,10 @@ export function HubOrders({
     } finally {
       setDownloadingStickers(false);
     }
-  }, [connected, lastSupplyOrderIds, makeToast]);
+  }, [connected, demo, lastSupplyOrderIds, makeToast]);
 
   const handleDownloadQr = useCallback(async () => {
-    if (!connected || !lastSupplyId) return;
+    if (demo || !connected || !lastSupplyId) return;
     setDownloadingQr(true);
     try {
       const result = await manageSellerHubSupply({
@@ -404,7 +406,7 @@ export function HubOrders({
     } finally {
       setDownloadingQr(false);
     }
-  }, [connected, lastSupplyId, makeToast]);
+  }, [connected, demo, lastSupplyId, makeToast]);
 
   const copySupplyId = useCallback(() => {
     if (!lastSupplyId) return;

@@ -1,3 +1,4 @@
+import {resolveJam,jamMode,jamReport,jamEvents,type JamReport} from "../jam";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { parseEventReconcileInput } from "@/lib/seller-hub/event-history";
 import { eventReadingsFromSnapshot } from "@/lib/seller-hub/event-engine";
@@ -38,7 +39,7 @@ import type { SyncSourceId } from "./sources";
 
 export type DeriveResult = { tasks: number; events: number; proposals: number | null; sources: SyncSourceId[] };
 
-const ALL_SOURCES: SyncSourceId[] = ["base", "realization", "funnel", "stocks_report", "paid_storage", "feedbacks", "ads_stats", "blocked", "tariffs", "subscription"];
+const ALL_SOURCES: SyncSourceId[] = ["base", "realization", "funnel", "stocks_report", "paid_storage", "feedbacks", "ads_stats", "blocked", "tariffs", "subscription","jam_search"];
 
 export async function composeSnapshot(store: SyncStore, db: SupabaseClient, key: CabinetKey): Promise<{ snapshot: SellerCatalogSnapshot; sources: SyncSourceId[] } | null> {
   // Два обращения к базе параллельно: все снимки одним запросом и себестоимость.
@@ -63,9 +64,13 @@ export async function composeSnapshot(store: SyncStore, db: SupabaseClient, key:
       blockedCards: read<SellerBlockedCards>("blocked"),
       tariffs: read<SellerBoxTariffs>("tariffs"),
       jam: read<SellerJamSubscription>("subscription"),
+      jamReport: read<JamReport>("jam_search"),
     },
     costs,
   );
+  snapshot.jam=resolveJam(snapshot.jam,snapshot.jamReport,Date.now());
+  snapshot.jamReport=jamReport(snapshot);
+  if(snapshot.jam && jamMode(snapshot.jam)!=="active" && snapshot.jam.active===true) snapshot.jam={...snapshot.jam,active:false,state:"inactive"};
   return { snapshot, sources };
 }
 
@@ -83,7 +88,7 @@ export async function deriveForCabinet(store: SyncStore, db: SupabaseClient, key
   const readings = eventReadingsFromSnapshot(snapshot);
   const eventInput = parseEventReconcileInput(JSON.parse(JSON.stringify({ marketplaceId: snapshot.marketplaceId, products: readings.products, store: readings.store })));
   if (!eventInput) throw new Error("Пакет для событий не прошёл разбор");
-  const events = await reconcileSellerHubEventHistory(key.userId, eventInput);
+  const events = await reconcileSellerHubEventHistory(key.userId, eventInput,jamEvents(snapshot));
 
   // Уведомления в Telegram о новом: события, срочные задачи, срок токена. Сбой доставки не должен ронять пересчёт.
   await notifyAfterDerive(db, key.userId, { events, tasks, nowMs: Date.now() });

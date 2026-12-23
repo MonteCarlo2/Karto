@@ -1,3 +1,4 @@
+import { resolveMarketplaceKey } from "@/lib/auto-replies/resolve-key";
 import { consumeReviewScopeLimit } from "@/lib/auto-replies/inbox-review-scope";
 import { NextRequest, NextResponse } from "next/server";
 import type { AutoRepliesMarketplaceSettings, AutoRepliesShopSettings } from "@/lib/auto-replies/settings-types";
@@ -22,7 +23,6 @@ import {
   wildberriesTokenKey,
 } from "@/lib/services/wildberries/server-cache";
 import { runWildberriesInboxSync } from "@/lib/auto-replies/inbox-sync-wildberries-core";
-import { persistServerMarketplaceSecret } from "@/lib/auto-replies/persist-server-marketplace-secret";
 import {
   WildberriesApiError,
   answerWildberriesFeedback,
@@ -121,7 +121,10 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Нужен JSON-тело запроса" }, { status: 400 });
   }
 
-  const apiKey = parseApiKey(body.apiKey);
+  const resolved = await resolveMarketplaceKey(auth.user.id, "wildberries", body);
+  if (resolved.error) return NextResponse.json({ success: false, error: resolved.error }, { status: resolved.status });
+
+  const apiKey = parseApiKey(resolved.key);
   const tab = body.tab;
   const usage = body.usage;
   const shop = body.shop ?? body.shopSettings;
@@ -143,14 +146,6 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Настройки маркетплейса не переданы" }, { status: 400 });
   }
 
-  const secretPersist = await persistServerMarketplaceSecret(supabase, auth.user.id, {
-    shopId: body.shopId,
-    marketplaceId: "wildberries",
-    apiKey,
-  });
-  if (!secretPersist.ok) {
-    console.warn("[wildberries/sync-inbox] server secret not saved:", secretPersist.error);
-  }
 
   const cacheKey = `${wildberriesTokenKey(apiKey)}:inbox`;
   const force = body.force === true;
@@ -309,7 +304,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    console.error("[auto-replies/wildberries/sync-inbox]", message);
+    console.error("[auto-replies/wildberries/sync-inbox]", status);
     return NextResponse.json(
       {
         items: [],

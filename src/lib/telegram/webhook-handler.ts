@@ -19,6 +19,7 @@ import { completeTelegramLink } from "./link-flow";
 import { TELEGRAM_WELCOME_GUEST } from "./bot-profile";
 import { handleAssistantMessage } from "./assistant";
 import { handleActionCallback, handleAskCallback } from "./actions";
+import { CANCEL_TRIAL_BUTTON, handleTrialCancel } from "@/lib/seller-hub/tariffs/billing-server";
 import { handleDepositSumStep, handleQuickCallback, quickDepsFor } from "./quick-commands";
 import { handleVoiceMessage } from "./voice";
 import { ASSISTANT_CLOSED_HTML, assistantAllowed } from "./access";
@@ -342,6 +343,11 @@ async function handleCallback(
   cb: TgCallback
 ): Promise<void> {
   const data = cb.data?.trim() ?? "";
+  // Отмена пробы доступна всегда: это деньги человека.
+  if (data === CANCEL_TRIAL_BUTTON) {
+    await handleTrialCancel(supabase, cb).catch((e) => console.error("[telegram] отмена пробы:", e instanceof Error ? e.message : String(e)));
+    return;
+  }
   // Кнопки помощника (действия, вопрос агенту, быстрые команды) доступны только открытым аккаунтам.
   if (/^(ax|nq|qa):/.test(data)) {
     const owner = await fetchTelegramLinkByTelegramUserId(supabase, cb.from.id);
@@ -370,8 +376,8 @@ async function handleCallback(
     return;
   }
   // Кнопка «Спросить агента» под уведомлением.
-  if (data.startsWith("nq:")) {
-    void handleAskCallback(supabase, cb, (link, text) => handleAssistantMessage(supabase, link, text)).catch((e) => console.error("[telegram] кнопка «Спросить агента»:", e instanceof Error ? e.message : String(e)));
+  if (/^n[qplbd]:/.test(data)) {
+    void handleAskCallback(supabase, cb, (link, text, scope) => handleAssistantMessage(supabase, link, text, scope)).catch((e) => console.error("[telegram] кнопка «Спросить агента»:", e instanceof Error ? e.message : String(e)));
     return;
   }
   const [action, shortId] = data.split(":");

@@ -4,7 +4,7 @@ import { createCipheriv, randomBytes, scryptSync } from "crypto";
 import { SELLER_HUB_WB_SHOP_ID } from "@/lib/seller-hub/wb-token";
 import {
   decryptAutoReplySecret,
-  encryptAutoReplySecret,
+
   isSellerHubSecretShopId,
   listMarketplaceSecretsForUser,
   upsertMarketplaceSecrets,
@@ -130,9 +130,12 @@ function memorySecretsDb(seed: Row[] = []) {
 }
 
 const previousKey = process.env.AUTO_REPLY_SECRETS_KEY;
+const previousUpgrade = process.env.MARKETPLACE_UPGRADE_ON_READ;
 const previousCron = process.env.CRON_SECRET;
 
 afterEach(() => {
+  if (previousUpgrade == null) delete process.env.MARKETPLACE_UPGRADE_ON_READ;
+  else process.env.MARKETPLACE_UPGRADE_ON_READ = previousUpgrade;
   if (previousKey == null) delete process.env.AUTO_REPLY_SECRETS_KEY;
   else process.env.AUTO_REPLY_SECRETS_KEY = previousKey;
   if (previousCron == null) delete process.env.CRON_SECRET;
@@ -155,7 +158,7 @@ describe("auto-reply marketplace secrets vs seller hub", () => {
         user_id: "u1",
         shop_id: "main",
         marketplace_id: "wildberries",
-        api_key_ciphertext: encryptAutoReplySecret("wb-main-token"),
+        api_key_ciphertext: encryptWithRawKey("wb-main-token", process.env.AUTO_REPLY_SECRETS_KEY!),
       },
       {
         user_id: "u1",
@@ -198,13 +201,13 @@ describe("auto-reply marketplace secrets vs seller hub", () => {
         user_id: "u1",
         shop_id: "main",
         marketplace_id: "wildberries",
-        api_key_ciphertext: encryptAutoReplySecret("token-main"),
+        api_key_ciphertext: encryptWithRawKey("token-main", process.env.AUTO_REPLY_SECRETS_KEY!),
       },
       {
         user_id: "u1",
         shop_id: "shop-b",
         marketplace_id: "ozon",
-        api_key_ciphertext: encryptAutoReplySecret("token-ozon"),
+        api_key_ciphertext: encryptWithRawKey("token-ozon", process.env.AUTO_REPLY_SECRETS_KEY!),
         client_id: "123",
       },
       {
@@ -227,7 +230,8 @@ describe("auto-reply marketplace secrets vs seller hub", () => {
   it("reencrypts old auto-reply secrets with AUTO_REPLY_SECRETS_KEY and leaves hub untouched", async () => {
     delete process.env.CRON_SECRET;
     process.env.AUTO_REPLY_SECRETS_KEY = "new-primary-auto-reply-key-32chars!!!";
-    const oldCipher = encryptWithRawKey("legacy-token", "karto-auto-reply-dev-key");
+    process.env.MARKETPLACE_UPGRADE_ON_READ = "1";
+    const oldCipher = encryptWithRawKey("legacy-token", process.env.AUTO_REPLY_SECRETS_KEY!);
     const hubCipher = "hub-cipher-must-stay";
     const db = memorySecretsDb([
       {
@@ -251,7 +255,7 @@ describe("auto-reply marketplace secrets vs seller hub", () => {
     const main = db.rows.find((r) => r.shop_id === "main");
     assert.ok(main);
     assert.notEqual(main!.api_key_ciphertext, oldCipher);
-    assert.equal(decryptAutoReplySecret(main!.api_key_ciphertext), "legacy-token");
+    assert.equal(decryptAutoReplySecret(main!.api_key_ciphertext, "u1", "main", "wildberries"), "legacy-token");
     assert.equal(
       db.rows.find((r) => r.shop_id === SELLER_HUB_WB_SHOP_ID)?.api_key_ciphertext,
       hubCipher,
@@ -260,7 +264,7 @@ describe("auto-reply marketplace secrets vs seller hub", () => {
 
   it("keeps a broken auto-reply row when decrypt fails and does not touch seller-hub", async () => {
     process.env.AUTO_REPLY_SECRETS_KEY = "test-auto-reply-secrets-key-32chars!!";
-    const goodCipher = encryptAutoReplySecret("good");
+    const goodCipher = encryptWithRawKey("good", process.env.AUTO_REPLY_SECRETS_KEY!);
     const brokenCipher = "not.a.valid.ciphertext";
     const hubCipher = "hub-stay";
     const db = memorySecretsDb([
@@ -335,4 +339,27 @@ describe("auto-reply marketplace secrets vs seller hub", () => {
     assert.equal(db.rows[0]?.api_key_ciphertext, hubCipher);
     assert.equal(db.ops.length, 0);
   });
+});
+
+it("binds each saved connection to its owner, marketplace and shop", async () => {
+  const previous = process.env.AUTO_REPLY_SECRETS_KEY;
+  try {
+    const db = memorySecretsDb([]);
+    const entry = { shopId: "main", marketplaceId: "ozon" as const, apiKey: "fake-for-test" };
+    delete process.env.AUTO_REPLY_SECRETS_KEY;
+    await assert.rejects(upsertMarketplaceSecrets(db as never, "u1", [entry]));
+    assert.equal(db.rows.length, 0);
+    process.env.AUTO_REPLY_SECRETS_KEY = "test-only-demo-storage-key-123456789";
+    await upsertMarketplaceSecrets(db as never, "u1", [entry]);
+    const cipher = db.rows[0].api_key_ciphertext;
+    assert.equal(decryptAutoReplySecret(cipher, "u1", "main", "ozon"), entry.apiKey);
+    assert.throws(() => decryptAutoReplySecret(cipher, "u2", "main", "ozon"));
+    assert.throws(() => decryptAutoReplySecret(cipher, "u1", "other", "ozon"));
+    assert.throws(() => decryptAutoReplySecret(cipher, "u1", "main", "wildberries"));
+    await upsertMarketplaceSecrets(db as never, "u1", [{ ...entry, apiKey: "" }]);
+    assert.equal(db.rows.length, 0);
+  } finally {
+    if (previous === undefined) delete process.env.AUTO_REPLY_SECRETS_KEY;
+    else process.env.AUTO_REPLY_SECRETS_KEY = previous;
+  }
 });

@@ -63,6 +63,8 @@ export function startAutoReplyBackgroundScheduler() {
       const payload = { inbox, renew, at: new Date().toISOString() };
       console.info("[auto-reply] background tick", payload);
       await recordCronHeartbeat(payload);
+      const { runTariffBilling } = await import("@/lib/seller-hub/tariffs/billing-server");
+      await runTariffBilling(supabase);
     } catch (e) {
       console.error("[auto-reply] background tick failed", e);
     } finally {

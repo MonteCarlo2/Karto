@@ -4,6 +4,7 @@ export type SellerEventKind =
   | "low_stock"
   | "sales_new"
   | "sales_up"
+  | "search_change"
   | "sales_down"
   | "price_changed"
   | "discount_changed"
@@ -133,6 +134,7 @@ export const EVENT_GROUP: Record<SellerEventKind, SellerEventGroup> = {
   low_stock: "stock",
   sales_new: "sales",
   sales_up: "sales",
+  search_change: "sales",
   sales_down: "sales",
   price_changed: "price",
   discount_changed: "price",

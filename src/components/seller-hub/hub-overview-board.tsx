@@ -1,5 +1,6 @@
 "use client";
 
+import {JamOverview} from "./hub-jam";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ArrowRight } from "lucide-react";
 import { TASK_CATEGORY_LABEL } from "@/lib/seller-hub/task-engine/breakdown";
@@ -38,7 +39,7 @@ const INK_GRADIENT = "linear-gradient(135deg, #1F4E3D 0%, #2E5A43 70%, #3C6B52 1
 const CELL_HOVER = "transition-colors hover:bg-[rgba(1,20,8,0.03)] focus-visible:bg-[rgba(1,20,8,0.03)] focus-visible:outline-none";
 const CAPTION = "text-[12.5px] font-semibold uppercase tracking-[0.08em]";
 
-export function HubOverviewBoard({ snapshot, events = [], eventsReady = true, onNavigate, onOpenReviews }: { eventsReady?: boolean; snapshot?: SellerCatalogSnapshot; events?: SellerProductEvent[]; onNavigate: (area: SellerHubAreaId) => void; onOpenReviews: () => void }) {
+export function HubOverviewBoard({ snapshot, events = [], eventsReady = true, onNavigate, onOpenReviews, demo = false, demoTasks }: { eventsReady?: boolean; snapshot?: SellerCatalogSnapshot; events?: SellerProductEvent[]; onNavigate: (area: SellerHubAreaId) => void; onOpenReviews: () => void; demo?: boolean; demoTasks?: SellerTask[] }) {
   const analytics = snapshot?.analytics;
   const orders = snapshot?.orders;
   const daily = analytics?.daily ?? [];
@@ -50,11 +51,13 @@ export function HubOverviewBoard({ snapshot, events = [], eventsReady = true, on
   const financeKnown = Boolean(snapshot?.finance?.available && snapshot.finance.balance != null);
   const days = daily.length;
 
-  const [tasks, setTasks] = useState<SellerTask[] | null>(null);
-  const [agent, setAgent] = useState<{ orders: Order[]; runs: OrderRun[]; proposals: number } | null>(null);
-  const [autopilot, setAutopilot] = useState<{ recent: Array<{ id: string; title: string; status: string; note: string; at: string }> } | null>(null);
-  const [plansRunning, setPlansRunning] = useState<number | null>(null);
+  const [loadedTasks, setTasks] = useState<SellerTask[] | null>(null);
+  const tasks = demo ? demoTasks ?? [] : loadedTasks;
+  const [agent, setAgent] = useState<{ orders: Order[]; runs: OrderRun[]; proposals: number } | null>(demo ? { orders: [], runs: [], proposals: 0 } : null);
+  const [autopilot, setAutopilot] = useState<{ recent: Array<{ id: string; title: string; status: string; note: string; at: string }> } | null>(demo ? { recent: [] } : null);
+  const [plansRunning, setPlansRunning] = useState<number | null>(demo ? 0 : null);
   useEffect(() => {
+    if (demo) return;
     let off = false;
     if (snapshot) {
       void loadStoredSellerHubTasks(snapshot)
@@ -74,7 +77,7 @@ export function HubOverviewBoard({ snapshot, events = [], eventsReady = true, on
     return () => {
       off = true;
     };
-  }, [snapshot?.marketplaceId, snapshot?.syncedAt]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [snapshot?.marketplaceId, snapshot?.syncedAt, demo]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const [now] = useState(() => Date.now());
   const actionable = useMemo(() => (tasks ?? []).filter((t) => isActionableTask(t, now)).sort(compareByPriority), [tasks, now]);
@@ -137,7 +140,7 @@ export function HubOverviewBoard({ snapshot, events = [], eventsReady = true, on
   const chartH = Math.max(150, boxH - 70);
 
   return (
-    <div className="-mx-3 sm:-mx-4 lg:-mx-5 lg:-mb-4 lg:grid lg:h-[calc(100dvh-72px)] lg:min-h-[640px] lg:grid-cols-12 lg:grid-rows-[minmax(0,1fr)_auto]" style={{ ...hubSans, backgroundColor: PLATE }}>
+    <div className="-mx-3 sm:-mx-4 lg:-mx-5 lg:-mb-4 lg:grid lg:min-h-[max(640px,calc(100dvh-72px))] lg:grid-cols-12 lg:grid-rows-[auto_auto]" style={{ ...hubSans, backgroundColor: PLATE }}>
       <style>{`
         @keyframes ov-rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: translateY(0); } }
         @keyframes ov-reveal { from { clip-path: inset(0 100% 0 0); opacity: 0.4; } to { clip-path: inset(0 0 0 0); opacity: 1; } }
@@ -155,7 +158,8 @@ export function HubOverviewBoard({ snapshot, events = [], eventsReady = true, on
           <Kpi order={4} label="На счёте" color={chartColors.green} value={financeKnown ? formatRub(snapshot!.finance!.balance!) : "—"} sub={financeKnown ? undefined : "нет в выгрузке"} last onClick={() => onNavigate("analytics")} />
         </div>
 
-        <div className="flex min-h-[260px] flex-1 flex-col px-6 pb-5 pt-5 xl:px-8">
+        <JamOverview snapshot={snapshot} open={()=>onNavigate("analytics")}/>
+        <div className="flex min-h-[320px] flex-1 flex-col px-6 pb-5 pt-5 xl:px-8">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h3 className="text-[20px] font-semibold tracking-[-0.02em]" style={{ color: hub.text }}>
               {metric === "revenue" ? "Оборот по дням" : "Заказы по дням"}
@@ -215,7 +219,7 @@ export function HubOverviewBoard({ snapshot, events = [], eventsReady = true, on
                 key={t.id}
                 type="button"
                 onClick={() => {
-                  setTaskFocus({ category: t.category, id: t.id, type: t.type, nmId: t.nmId });
+                  if (!demo) setTaskFocus({ category: t.category, id: t.id, type: t.type, nmId: t.nmId });
                   onNavigate("tasks");
                 }}
                 className={`ov-rise group relative flex w-full items-center gap-3 border-b pl-6 pr-5 text-left xl:pl-8 xl:pr-6 ${CELL_HOVER}`}
@@ -367,7 +371,7 @@ function Row({ label, value, accent, onClick }: { label: string; value: string; 
 /** Блок нижней полосы без общего клика: внутри свои нажимаемые строки. */
 function Panel({ title, color, children, last }: { title: string; color: string; children: ReactNode; last?: boolean }) {
   return (
-    <div className={`flex min-h-[188px] min-w-0 flex-col border-b px-6 py-5 sm:odd:border-r lg:border-b-0 lg:border-r xl:px-7 ${last ? "lg:border-r-0" : ""}`} style={{ borderColor: HAIR }}>
+    <div className={`flex min-h-[188px] min-w-0 flex-col border-b px-6 py-5 sm:odd:border-r lg:border-b-0 lg:border-r 2xl:px-5 ${last ? "lg:border-r-0" : ""}`} style={{ borderColor: HAIR }}>
       <span className={`${CAPTION} mb-2.5 block`} style={{ color: hub.text, opacity: 0.8 }}>
         {title}
       </span>
@@ -421,14 +425,14 @@ function Kpi({ label, color, value, delta, sub, hero, last, onClick, order = 0 }
     <button
       type="button"
       onClick={onClick}
-      className={`ov-rise group relative flex min-w-0 flex-col px-5 py-6 text-left outline-none transition-[filter] hover:brightness-[0.97] focus-visible:brightness-[0.97] xl:px-7 ${last ? "" : "lg:border-r"}`}
-      style={{ animationDelay: `${order * 90}ms`, borderColor: HAIR, background: hero ? INK_GRADIENT : `linear-gradient(170deg, ${color}16 0%, ${color}06 100%)` }}
+      className={`ov-rise group relative flex min-w-0 flex-col px-3 py-5 text-left outline-none transition-[filter] hover:brightness-[0.97] focus-visible:brightness-[0.97] xl:px-7 ${last ? "col-span-2 lg:col-span-1" : "lg:border-r"}`}
+      style={{ containerType:"inline-size", animationDelay: `${order * 90}ms`, borderColor: HAIR, background: hero ? INK_GRADIENT : `linear-gradient(170deg, ${color}16 0%, ${color}06 100%)` }}
     >
       <span className="absolute inset-x-0 top-0 h-[3px]" style={{ backgroundColor: hero ? chartColors.lime : color }} aria-hidden />
       <span className={CAPTION} style={{ color: fg ?? hub.text, opacity: hero ? 0.88 : 0.8 }}>
         {label}
       </span>
-      <span className="mt-3.5 block whitespace-nowrap">
+      <span className="mt-3.5 block w-full whitespace-nowrap [&>*]:!text-[length:var(--kpi-size)]" style={{"--kpi-size":`min(${hero ? 42 : 29}px, ${Math.min(30,155/value.length)}cqi)`} as React.CSSProperties}>
         <Count value={value} size={hero ? 42 : 29} color={fg} />
       </span>
       <span className="mt-3 flex min-h-[24px] flex-wrap items-center gap-x-2.5 gap-y-1">

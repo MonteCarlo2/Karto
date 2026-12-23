@@ -62,7 +62,12 @@ export async function GET(request: NextRequest) {
     const supabase = createServerClient();
     const days = Math.min(90, Math.max(7, parseInt(request.nextUrl.searchParams.get("days") || "30", 10) || 30));
 
-    const { data: summary, error: e1 } = await supabase.rpc("admin_user_stats_summary");
+    const [summaryResult, dailyResult, paymentResult] = await Promise.all([
+      supabase.rpc("admin_user_stats_summary"),
+      supabase.rpc("admin_user_signups_daily", { p_days: days }),
+      supabase.rpc("admin_payment_report", { p_days: days }),
+    ]);
+    const { data: summary, error: e1 } = summaryResult;
     if (e1) {
       console.error("[admin/user-stats] summary:", e1);
       return NextResponse.json(
@@ -75,9 +80,7 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    const { data: dailyRaw, error: e2 } = await supabase.rpc("admin_user_signups_daily", {
-      p_days: days,
-    });
+    const { data: dailyRaw, error: e2 } = dailyResult;
     if (e2) {
       console.error("[admin/user-stats] daily:", e2);
       return NextResponse.json({ error: e2.message }, { status: 500 });
@@ -93,6 +96,7 @@ export async function GET(request: NextRequest) {
       generatedAt: new Date().toISOString(),
       summary: summary as Record<string, number>,
       daily: fillDailySeries(normalized, days),
+      payments: paymentResult.error ? null : paymentResult.data,
     });
   } catch (e) {
     const message = e instanceof Error ? e.message : String(e);

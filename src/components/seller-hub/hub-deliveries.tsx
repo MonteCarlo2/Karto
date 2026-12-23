@@ -1,5 +1,7 @@
 "use client";
 
+import { demoSupplyOrders } from "@/lib/seller-hub/demo-snapshot";
+import { useSellerHubDemo } from "./demo-context";
 import { useEffect, useMemo, useState } from "react";
 import { usePagedLimit } from "./use-paged-limit";
 import { CalendarDays, CheckCircle2, ChevronDown, ListChecks, PackageOpen } from "lucide-react";
@@ -110,6 +112,8 @@ export function HubDeliveries({
     }).sort((a, b) => Number(a.done) - Number(b.done) || (Date.parse(b.createdAt ?? "") || 0) - (Date.parse(a.createdAt ?? "") || 0));
   }, [rows, search, filter]);
 
+  const demo = useSellerHubDemo();
+
   async function toggleContents(row: SellerSupplyRow) {
     if (expanded === row.id) {
       setExpanded(null);
@@ -117,6 +121,10 @@ export function HubDeliveries({
     }
     setExpanded(row.id);
     if (contents[row.id]?.rows) return;
+    if (demo) {
+      setContents(prev => ({ ...prev, [row.id]: { rows: demoSupplyOrders(row.id) } }));
+      return;
+    }
     setContents((prev) => ({ ...prev, [row.id]: { loading: true } }));
     const res = await loadSellerHubSupplyOrders({ supplies: [{ id: row.id, done: row.done }], refresh: !row.done });
     setContents((prev) => ({
@@ -126,6 +134,7 @@ export function HubDeliveries({
   }
 
   async function closeSupply(row: SellerSupplyRow) {
+    if (demo) return;
     setBusyId(row.id);
     try {
       const res = await manageSellerHubSupply({ action: "close", supplyId: row.id });
@@ -326,7 +335,7 @@ export function HubDeliveries({
                             {expanded === row.id ? "Скрыть" : "Состав"}
                             <ChevronDown className="h-4 w-4 transition-transform" style={{ transform: expanded === row.id ? "rotate(180deg)" : undefined }} />
                           </button>
-                          {!SUPPLY_WRITE_ENABLED ? null : !row.done ? (
+                          {demo || !SUPPLY_WRITE_ENABLED ? null : !row.done ? (
                             confirmCloseId === row.id ? (
                               <>
                                 <HubButton size="sm" loading={busyId === row.id} onClick={() => void closeSupply(row)}>

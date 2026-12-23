@@ -42,7 +42,7 @@ function deps(store: StoreLike, jobs: Partial<Record<SyncSourceId, Job>>, token:
 
 describe("проход воркера по кабинету", () => {
   it("новый кабинет: источники читаются по приоритету, базовый первым, остальные видят его снимок", async () => {
-    const { store, calls } = fakeStore({ snapshots: ["base"] });
+    const { store, calls } = fakeStore({ snapshots: ["base","subscription"] });
     const order: string[] = [];
     const jobs: Partial<Record<SyncSourceId, Job>> = {};
     for (const s of SYNC_SOURCES) jobs[s.id] = async () => { order.push(s.id); return { status: "ok", changed: true }; };

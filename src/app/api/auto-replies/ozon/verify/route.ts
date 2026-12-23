@@ -1,3 +1,4 @@
+import { resolveMarketplaceKey } from "@/lib/auto-replies/resolve-key";
 import { NextRequest, NextResponse } from "next/server";
 import { parseApiKey, requireAutoRepliesUser } from "@/lib/auto-replies/api-auth";
 import {
@@ -10,7 +11,7 @@ import {
 } from "@/lib/services/ozon/server-cache";
 import { OzonApiError, parseOzonCredentials, verifyOzonCredentials } from "@/lib/services/ozon/client";
 import { createServerClient } from "@/lib/supabase/server";
-import { persistServerMarketplaceSecret, persistServerMarketplaceSecretBestEffort } from "@/lib/auto-replies/persist-server-marketplace-secret";
+import { persistServerMarketplaceSecret } from "@/lib/auto-replies/persist-server-marketplace-secret";
 
 export const runtime = "nodejs";
 export const maxDuration = 30;
@@ -24,12 +25,16 @@ function scheduleOzonSecretPersist(
   shopId?: string
 ) {
   const supabase = createServerClient();
-  void persistServerMarketplaceSecretBestEffort(supabase, userId, {
+  return persistServerMarketplaceSecret(supabase, userId, {
     shopId,
     marketplaceId: "ozon",
     apiKey: credentials.apiKey,
     clientId: credentials.clientId,
   });
+}
+
+function saveFailure() {
+  return NextResponse.json({ ok: false, error: "Не удалось сохранить подключение. Повторите попытку." }, { status: 503 });
 }
 
 export async function POST(request: NextRequest) {
@@ -45,9 +50,12 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Нужен JSON-тело запроса" }, { status: 400 });
   }
 
+  const resolved = await resolveMarketplaceKey(auth.user.id, "ozon", body);
+  if (resolved.error) return NextResponse.json({ success: false, error: resolved.error }, { status: resolved.status });
+
   const credentials = parseOzonCredentials({
     clientId: body.clientId,
-    apiKey: parseApiKey(body.apiKey),
+    apiKey: parseApiKey(resolved.key),
   });
   if (!credentials) {
     return NextResponse.json({ error: "Укажите Client ID и API Key Ozon" }, { status: 400 });
@@ -75,7 +83,7 @@ export async function POST(request: NextRequest) {
     reviewSubscriptionHint?: string;
   }>(cacheKey);
   if (cached) {
-    scheduleOzonSecretPersist(auth.user.id, credentials, body.shopId);
+    if (!resolved.stored && !(await scheduleOzonSecretPersist(auth.user.id, credentials, body.shopId)).ok) return saveFailure();
     return NextResponse.json({
       ok: true,
       ...cached,
@@ -89,15 +97,13 @@ export async function POST(request: NextRequest) {
     setCachedOzonVerify(cacheKey, result, VERIFY_OK_TTL_MS);
 
     const supabase = createServerClient();
-    const persisted = await persistServerMarketplaceSecret(supabase, auth.user.id, {
+    const persisted = resolved.stored ? { ok: true, error: undefined } : await persistServerMarketplaceSecret(supabase, auth.user.id, {
       shopId: body.shopId,
       marketplaceId: "ozon",
       apiKey: credentials.apiKey,
       clientId: credentials.clientId,
     });
-    if (!persisted.ok) {
-      console.warn("[ozon/verify] server secret not saved:", persisted.error);
-    }
+    if (!persisted.ok) return saveFailure();
 
     return NextResponse.json({
       ok: true,

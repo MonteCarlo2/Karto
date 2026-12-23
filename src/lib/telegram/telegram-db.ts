@@ -425,11 +425,12 @@ export async function getTelegramSession(
   supabase: SupabaseClient,
   telegramUserId: number
 ): Promise<{ state: TelegramSessionState; payload: Record<string, unknown>; chatId: number } | null> {
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from("auto_reply_telegram_sessions")
     .select("state, payload, chat_id")
     .eq("telegram_user_id", telegramUserId)
     .maybeSingle();
+  if (error) throw new Error("Не удалось прочитать состояние диалога");
   if (!data) return null;
   return {
     state: data.state as TelegramSessionState,
@@ -447,7 +448,7 @@ export async function setTelegramSession(
     payload?: Record<string, unknown>;
   }
 ): Promise<void> {
-  await supabase.from("auto_reply_telegram_sessions").upsert(
+  const { error } = await supabase.from("auto_reply_telegram_sessions").upsert(
     {
       telegram_user_id: input.telegramUserId,
       chat_id: input.chatId,
@@ -457,6 +458,7 @@ export async function setTelegramSession(
     },
     { onConflict: "telegram_user_id" }
   );
+  if (error) throw new Error("Не удалось сохранить состояние диалога");
 }
 
 export async function clearTelegramSession(

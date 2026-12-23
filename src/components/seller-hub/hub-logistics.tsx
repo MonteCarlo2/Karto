@@ -98,7 +98,11 @@ function Stepper({ label, value, onChange, min, max, step = 1, suffix }: { label
 }
 
 /** Логистика: запас по товарам, спрос по регионам покупателей, остатки по складам WB и план отгрузки. Только чтение, данные WB. */
-export function HubLogistics({ snapshot, connected }: { snapshot?: SellerCatalogSnapshot; connected?: boolean }) {
+export function HubLogistics({ snapshot, connected, preview }: {
+  snapshot?: SellerCatalogSnapshot;
+  connected?: boolean;
+  preview?: { stocks: SellerWarehouseStocks; regions: (days: number) => SellerRegionOrders };
+}) {
   const [tab, setTab] = useState<Tab>(() => (peekEvidenceFocus("cost") ? "cost" : "overview"));
   const costAnchor = peekEvidenceFocus("cost")?.anchor;
   useEffect(() => {
@@ -116,8 +120,10 @@ export function HubLogistics({ snapshot, connected }: { snapshot?: SellerCatalog
   const [regionsAll, setRegionsAll] = useState(false);
   const [planAll, setPlanAll] = useState(false);
   const [days, setDays] = useUserSetting<Days>("logistics.days", "30");
-  const [stocks, setStocks] = useState<SellerWarehouseStocks | null>(null);
-  const [orders, setOrders] = useState<SellerRegionOrders | null>(null);
+  const [liveStocks, setStocks] = useState<SellerWarehouseStocks | null>(null);
+  const [liveOrders, setOrders] = useState<SellerRegionOrders | null>(null);
+  const stocks = preview?.stocks ?? liveStocks;
+  const orders = useMemo(() => preview?.regions(Number(days)) ?? liveOrders, [preview, days, liveOrders]);
   const [notes, setNotes] = useState<string[]>([]);
   const [errors, setErrors] = useState<string[]>([]);
   const [coverSetting, setCoverSetting] = useUserSetting<number>("logistics.coverDays", 45);
@@ -180,7 +186,7 @@ export function HubLogistics({ snapshot, connected }: { snapshot?: SellerCatalog
     setNotes(nextNotes);
   }, []);
 
-  const requestKey = connected && nmIds.length > 0 ? `${nmIds.length}|${days}` : "";
+  const requestKey = !preview && connected && nmIds.length > 0 ? `${nmIds.length}|${days}` : "";
   const [, setLoadedKey] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -213,7 +219,7 @@ export function HubLogistics({ snapshot, connected }: { snapshot?: SellerCatalog
   }, [requestKey, fetchAll, apply]);
 
   async function refresh() {
-    if (refreshing) return;
+    if (preview || refreshing) return;
     setRefreshing(true);
     apply(await fetchAll(true));
     setRefreshing(false);

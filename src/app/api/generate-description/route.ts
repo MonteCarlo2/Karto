@@ -15,7 +15,9 @@ import {
   DEMO_FLOW_DESCRIPTION_STYLES,
 } from "@/lib/demo-flow";
 import { apiUnauthorizedResponse, requireApiUser } from "@/lib/auth/require-api-user";
+import { recordUsage } from "@/lib/seller-hub/tariffs/record";
 import { guardFlowApiSession } from "@/lib/flow/guard-flow-api-session";
+import { withTariffTool } from "@/lib/seller-hub/tariffs/routes";
 
 // Допускаем долгий ответ (4 параллельных запроса к OpenRouter), чтобы не обрывать по таймауту
 export const maxDuration = 120;
@@ -78,7 +80,7 @@ async function gateDemoDescriptionPost(
  * Генерация 4 вариантов описания товара через OpenRouter
  * ВАЖНО: Все операции через серверный API route для безопасности
  */
-export async function POST(request: NextRequest) {
+async function handlePost(request: NextRequest) {
   try {
     const auth = await requireApiUser(request);
     if (!auth.user) {
@@ -320,6 +322,8 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    await recordUsage(auth.user.id, "seo-description");
+
     return NextResponse.json({
       success: true,
       variants,
@@ -448,6 +452,8 @@ export async function PUT(request: NextRequest) {
       }
     }
 
+    await recordUsage(auth.user.id, "seo-description-edit");
+
     return NextResponse.json({
       success: true,
       description: improvedDescription,
@@ -464,3 +470,6 @@ export async function PUT(request: NextRequest) {
     );
   }
 }
+
+/** Норма тарифа и запрет второго запуска, пока идёт первый. */
+export const POST = withTariffTool("seo", handlePost);

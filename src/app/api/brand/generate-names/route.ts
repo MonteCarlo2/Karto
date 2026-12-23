@@ -1,5 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireApiUser } from "@/lib/auth/require-api-user";
+import { recordUsage } from "@/lib/seller-hub/tariffs/record";
 import { generateBrandNameOptions } from "@/lib/services/brand-name-openrouter";
+import { withTariffBrand } from "@/lib/seller-hub/tariffs/routes";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -8,7 +11,7 @@ const MAX_NICHE = 200;
 const MAX_DESC = 8000;
 const MAX_HINTS = 600;
 
-export async function POST(request: NextRequest) {
+async function handlePost(request: NextRequest) {
   try {
     let body: { niche?: string; description?: string; hints?: string };
     try {
@@ -29,6 +32,9 @@ export async function POST(request: NextRequest) {
       );
     }
     const result = await generateBrandNameOptions(niche, description, hints);
+    // Вход уже проверен в middleware; здесь нужен только id для учёта, поэтому без него услуга не отменяется.
+    const auth = await requireApiUser(request).catch(() => null);
+    if (auth?.user) await recordUsage(auth.user.id, "brand-names");
     return NextResponse.json(result);
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
@@ -39,3 +45,6 @@ export async function POST(request: NextRequest) {
     );
   }
 }
+
+/** Норма тарифа и запрет второго запуска, пока идёт первый. */
+export const POST = withTariffBrand("names", handlePost);

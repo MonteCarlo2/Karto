@@ -1,3 +1,4 @@
+import { resolveMarketplaceKey } from "@/lib/auto-replies/resolve-key";
 import { NextRequest, NextResponse } from "next/server";
 import type { AutoRepliesMarketplaceSettings, AutoRepliesShopSettings } from "@/lib/auto-replies/settings-types";
 import type { AutoRepliesUsageId } from "@/lib/auto-replies/types";
@@ -25,7 +26,6 @@ import {
   OzonApiError,
   parseOzonCredentials,
 } from "@/lib/services/ozon/client";
-import { persistServerMarketplaceSecret } from "@/lib/auto-replies/persist-server-marketplace-secret";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -115,9 +115,12 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Нужен JSON-тело запроса" }, { status: 400 });
   }
 
+  const resolved = await resolveMarketplaceKey(auth.user.id, "ozon", body);
+  if (resolved.error) return NextResponse.json({ success: false, error: resolved.error }, { status: resolved.status });
+
   const credentials = parseOzonCredentials({
     clientId: body.clientId,
-    apiKey: parseApiKey(body.apiKey),
+    apiKey: parseApiKey(resolved.key),
   });
   const tab = body.tab;
   const usage = body.usage;
@@ -141,15 +144,6 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Настройки маркетплейса не переданы" }, { status: 400 });
   }
 
-  const secretPersist = await persistServerMarketplaceSecret(supabase, auth.user.id, {
-    shopId: body.shopId,
-    marketplaceId: "ozon",
-    apiKey: credentials.apiKey,
-    clientId: credentials.clientId,
-  });
-  if (!secretPersist.ok) {
-    console.warn("[ozon/sync-inbox] server secret not saved:", secretPersist.error);
-  }
 
   if (
     mp.connection.verifiedAt &&

@@ -139,6 +139,7 @@ export type ContentEditAction = { type: "content_edit"; field: "title" | "descri
 export type PlanAction = PriceAction | AdsPauseAction | AdsResumeAction | AdsBidAction | AdsCreateTestAction | ContentEditAction | PromoExitAction | AdsRemoveNmAction | AdsAddNmAction | AdsDepositAction | ClubDiscountAction | PromoJoinAction | AdsMinusPhrasesAction | AdsPlacementsAction | AdsDailyLimitAction | CharacteristicsEditAction;
 
 export type StrategyStep = {
+  excluded?: boolean;
   /** Шаг имеет смысл только после выполненного шага цены: предлагается не раньше чем через days дней после него. */
   after?: { step: number; days: number };
   /** Условие-триггер: шаг программы предлагается, только когда наступил его день и условие выполнено по свежим данным («остаток ≤ 14 дней до нуля»). Нет условия: по дню. */
@@ -515,7 +516,7 @@ export function evaluateStrategy(strategy: Strategy, state: StrategyState, facts
   };
   if (guardBroken && elapsedDays >= Math.min(firstCheck, 3)) end("not_worked", "нарушен ограничитель плана: " + strategy.guards.filter((c) => facts[c.metric] != null && !criterionMet(facts, c)).map(describeCriterion).join("; "));
   else if (successMet && elapsedDays >= firstCheck) end("worked");
-  else if (strategy.reviewAfterDays != null && elapsedDays >= strategy.reviewAfterDays && !(elapsedDays < strategy.reviewAfterDays + (strategy.graceDays ?? 0) && strategy.steps.some((s, i) => (s.by === "program" && s.action ? !next.doneSteps?.includes(i) && (!s.after || next.doneSteps?.includes(s.after.step)) : !next.humanSteps?.[String(i)])))) {
+  else if (strategy.reviewAfterDays != null && elapsedDays >= strategy.reviewAfterDays && !(elapsedDays < strategy.reviewAfterDays + (strategy.graceDays ?? 0) && strategy.steps.some((s, i) => !s.excluded && (s.by === "program" && s.action ? !next.doneSteps?.includes(i) && (!s.after || next.doneSteps?.includes(s.after.step)) : !next.humanSteps?.[String(i)])))) {
     if (strategy.success.length === 0) end("observed");
     else end("not_worked", "срок итога вышел, критерии успеха не выполнены");
   }
@@ -549,7 +550,8 @@ export function stepProgress(strategy: Strategy, state: StrategyState, nowMs: nu
   return strategy.steps.map((step, index) => {
     const kind: "program" | "human" = step.by === "program" && step.action ? "program" : "human";
     let status: StepProgress["status"];
-    if (kind === "program") status = state.doneSteps?.includes(index) ? "done" : "upcoming";
+    if (step.excluded) status = "skipped";
+    else if (kind === "program") status = state.doneSteps?.includes(index) ? "done" : "upcoming";
     else status = state.humanSteps?.[String(index)]?.status ?? "upcoming";
     // Шаг с условием-триггером не «ждёт отметки», пока условие не сработало: он наготове.
     if (status === "upcoming" && Number.isFinite(acceptedMs) && nowMs >= acceptedMs + step.day * DAY_MS && !(kind === "program" && (step.onlyIf || step.after))) status = "due";
@@ -577,7 +579,7 @@ export type ProgramStepRef = { index: number; step: StrategyStep & { action: Pla
 export const programSteps = (strategy: Strategy): ProgramStepRef[] =>
   strategy.steps
     .map((step, index) => ({ index, step }))
-    .filter((x): x is ProgramStepRef => x.step.by === "program" && x.step.action != null)
+    .filter((x): x is ProgramStepRef => !x.step.excluded && x.step.by === "program" && x.step.action != null)
     .sort((a, b) => a.step.day - b.step.day || a.index - b.index);
 
 /**
@@ -623,8 +625,8 @@ export function planBrief(strategy: Strategy, campaignName?: (id: string) => str
   const crit = (c: Criterion) => `${METRIC_LABEL[c.metric]} ${c.op === "<=" ? "не выше" : "не ниже"} ${c.value}`;
   return {
     goal: strategy.goal,
-    program: strategy.steps.filter((s) => s.by === "program" && s.action).map((s) => ({ when: s.day === 0 ? "сразу" : s.when || `через ${s.day} дн.`, text: describePlanAction(s.action!, campaignName), condition: s.onlyIf ? describeCondition(s.onlyIf) : null })),
-    humanSteps: strategy.steps.filter((s) => !(s.by === "program" && s.action)).length,
+    program: strategy.steps.filter((s) => !s.excluded && s.by === "program" && s.action).map((s) => ({ when: s.day === 0 ? "сразу" : s.when || `через ${s.day} дн.`, text: describePlanAction(s.action!, campaignName), condition: s.onlyIf ? describeCondition(s.onlyIf) : null })),
+    humanSteps: strategy.steps.filter((s) => !s.excluded && !(s.by === "program" && s.action)).length,
     success: strategy.success.map(crit),
     guards: strategy.guards.map(crit),
     horizonDays: strategy.reviewAfterDays,

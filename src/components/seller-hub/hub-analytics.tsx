@@ -1,5 +1,7 @@
 "use client";
 
+import {jamMode,jamReport} from "@/lib/seller-hub/jam";
+import {JamSearch} from "./hub-jam";
 import { ANALYTICS_TAB_HINT_KEY, ANALYTICS_TABS } from "@/lib/seller-hub/events-actions";
 import { useState } from "react";
 import { Menu } from "lucide-react";
@@ -17,6 +19,7 @@ import { HubAnalyticsSummary } from "./hub-analytics-summary";
 import { LoadingPage, AnalyticsMotion, Card, chartColors, EmptyNote, Segmented, StatBlock } from "./hub-analytics-ui";
 import { useAnalyticsData } from "./use-analytics-data";
 import { useAnalyticsPeriod, type AnalyticsPeriodState } from "./use-analytics-period";
+import { useSellerHubDemo } from "./demo-context";
 import { ANALYTICS_PERIODS, type AnalyticsPeriod } from "@/lib/seller-hub/analytics-periods";
 
 /** Сводка продаж за последние 7 дней по снимку кабинета: прежний экран «Аналитики», теперь блок вкладки «Динамика». */
@@ -72,7 +75,7 @@ function HubAnalyticsDaily({ snapshot }: { snapshot?: SellerCatalogSnapshot }) {
   );
 }
 
-type AnalyticsTab = "summary" | "daily" | "funnel" | "products" | "money" | "stock" | "ads" | "market";
+type AnalyticsTab = "summary" | "daily" | "funnel" | "products" | "money" | "stock" | "ads" | "search" | "market";
 
 const TABS: Array<{ id: AnalyticsTab; label: string }> = [
   { id: "summary", label: "Сводка" },
@@ -100,9 +103,11 @@ export function HubAnalyticsDataTab({ tab, snapshot, period, connected, only }: 
 
 /** Аналитика по личному кабинету: сводка, динамика по дням, воронка, матрица товаров, деньги, остатки, рынок. Все цифры — данные WB по вашему магазину за выбранный период. */
 export function HubAnalytics({ snapshot, connected, onOpenMenu }: { snapshot?: SellerCatalogSnapshot; connected?: boolean; onOpenMenu?: () => void }) {
-  const [tab, setTab] = useState<AnalyticsTab>(() => {
+  const demo = useSellerHubDemo();
+  const [wantedTab, setTab] = useState<AnalyticsTab>(() => {
     // Переход из уведомления («Открыть динамику заказов») открывает нужную вкладку.
-    if (typeof window === "undefined") return "summary";
+    if (demo && snapshot?.jamReport) return "search";
+    if (demo || typeof window === "undefined") return "summary";
     try {
       const wanted = sessionStorage.getItem(ANALYTICS_TAB_HINT_KEY);
       sessionStorage.removeItem(ANALYTICS_TAB_HINT_KEY);
@@ -112,6 +117,8 @@ export function HubAnalytics({ snapshot, connected, onOpenMenu }: { snapshot?: S
     }
   });
   const period = useAnalyticsPeriod(snapshot, connected);
+  const hasJam=!!jamReport(snapshot)||jamMode(snapshot?.jam)==="active";
+  const tab=wantedTab==="search"&&!hasJam?"summary":wantedTab;
   const needsPeriodData = tab === "summary" || tab === "funnel" || tab === "products" || tab === "stock";
   return (
     <HubGlassScope className="space-y-4">
@@ -128,8 +135,8 @@ export function HubAnalytics({ snapshot, connected, onOpenMenu }: { snapshot?: S
           </h1>
         </div>
         <div className="flex min-w-0 max-w-full flex-wrap items-center justify-end gap-3">
-          <Segmented<AnalyticsTab> layoutId="analytics-tabs" label="Разделы аналитики" value={tab} onChange={setTab} options={TABS} />
-          <Segmented<string> layoutId="analytics-period" size="sm" label="Период" value={String(period.days)} onChange={(v) => period.setDays(Number(v) as AnalyticsPeriod)} options={PERIOD_OPTIONS} />
+          <Segmented<AnalyticsTab> layoutId="analytics-tabs" label="Разделы аналитики" value={tab} onChange={setTab} options={hasJam?[...TABS,{id:"search",label:"Поиск и позиции"}]:TABS} />
+          {tab!=="search"&&<Segmented<string> layoutId="analytics-period" size="sm" label="Период" value={String(period.days)} onChange={(v) => period.setDays(Number(v) as AnalyticsPeriod)} options={PERIOD_OPTIONS} />}
         </div>
       </header>
 
@@ -152,14 +159,15 @@ export function HubAnalytics({ snapshot, connected, onOpenMenu }: { snapshot?: S
             {tab === "summary" || tab === "funnel" || tab === "products" ? <HubAnalyticsDataTab tab={tab} snapshot={snapshot} period={period} connected={connected} /> : null}
             {tab === "daily" ? (
               <div className="space-y-3">
-                <HubAnalyticsTrend connected={connected} days={period.days} />
+                {!demo && <HubAnalyticsTrend connected={connected} days={period.days} />}
                 <HubAnalyticsDaily snapshot={snapshot} />
               </div>
             ) : null}
+            {tab==="search"&&<JamSearch snapshot={snapshot}/>}
             {tab === "money" ? <HubAnalyticsMoney snapshot={snapshot} days={period.days} /> : null}
             {tab === "stock" ? <HubAnalyticsStock snapshot={snapshot} stocksReport={period.stocksReport} days={period.days} /> : null}
             {tab === "ads" ? <HubAnalyticsAds snapshot={snapshot} connected={connected} days={period.days} funnel={period.funnel} funnelLoading={period.loading} /> : null}
-            {tab === "market" ? <HubAnalyticsMarket snapshot={snapshot} days={period.days} /> : null}
+            {tab === "market" ? demo ? <Card title="Рынок WB"><EmptyNote title="Данные рынка в демо не загружены">В рабочем кабинете здесь отображается сравнение комиссий по категориям магазина.</EmptyNote></Card> : <HubAnalyticsMarket snapshot={snapshot} days={period.days} /> : null}
           </>
         )}
       </div>

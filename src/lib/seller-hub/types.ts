@@ -694,6 +694,7 @@ export type SellerCatalogSnapshot = {
   ads?: SellerAdsSnapshot;
   /** Подписка продавца «Джем» (отдельный источник фонового сбора). */
   jam?: SellerJamSubscription;
+  jamReport?: import("./jam").JamReport;
   /** Статистика рекламы за последние 7 полных дней: нужна движку задач. Грузится отдельно от списка кампаний. */
   adsStats?: SellerAdsStats;
   /** То же за предыдущие 7 дней: для тренда эффективности рекламы. */
@@ -915,6 +916,7 @@ export function computeCatalogTotals(items: SellerCatalogItem[]): SellerCatalogT
 
 /** Подписка «Джем»: active null, если WB не отдал сведения (метод недоступен для токена): тогда подписку считаем неизвестной. */
 export type SellerJamSubscription = {
+  verifiedBySearch?:boolean;
   loadedAt: string;
   status: "ok" | "unavailable";
   active: boolean | null;

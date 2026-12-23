@@ -1,3 +1,4 @@
+import { resolveMarketplaceKey } from "@/lib/auto-replies/resolve-key";
 import { NextRequest, NextResponse } from "next/server";
 import { parseApiKey, requireAutoRepliesUser } from "@/lib/auto-replies/api-auth";
 import {
@@ -10,7 +11,7 @@ import {
 } from "@/lib/services/yandex/server-cache";
 import { parseYandexCredentials, verifyYandexCredentials, YandexApiError } from "@/lib/services/yandex/client";
 import { createServerClient } from "@/lib/supabase/server";
-import { persistServerMarketplaceSecret, persistServerMarketplaceSecretBestEffort } from "@/lib/auto-replies/persist-server-marketplace-secret";
+import { persistServerMarketplaceSecret } from "@/lib/auto-replies/persist-server-marketplace-secret";
 
 export const runtime = "nodejs";
 export const maxDuration = 30;
@@ -24,13 +25,17 @@ function scheduleYandexSecretPersist(
   shopId?: string
 ) {
   const supabase = createServerClient();
-  void persistServerMarketplaceSecretBestEffort(supabase, userId, {
+  return persistServerMarketplaceSecret(supabase, userId, {
     shopId,
     marketplaceId: "yandex",
     apiKey: parsed.apiKey,
     campaignId: parsed.campaignId,
     businessId: parsed.businessId ?? null,
   });
+}
+
+function saveFailure() {
+  return NextResponse.json({ ok: false, error: "Не удалось сохранить подключение. Повторите попытку." }, { status: 503 });
 }
 
 export async function POST(request: NextRequest) {
@@ -52,8 +57,11 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Нужен JSON-тело запроса" }, { status: 400 });
   }
 
+  const resolved = await resolveMarketplaceKey(auth.user.id, "yandex", body);
+  if (resolved.error) return NextResponse.json({ success: false, error: resolved.error }, { status: resolved.status });
+
   const parsed = parseYandexCredentials({
-    apiKey: parseApiKey(body.apiKey),
+    apiKey: parseApiKey(resolved.key),
     campaignId: body.campaignId,
     businessId: body.businessId,
   });
@@ -82,11 +90,11 @@ export async function POST(request: NextRequest) {
     processedCount: number;
   }>(cacheKey);
   if (cached) {
-    scheduleYandexSecretPersist(
+    if (!resolved.stored && !(await scheduleYandexSecretPersist(
       auth.user.id,
       { apiKey: parsed.apiKey, campaignId: cached.campaignId, businessId: cached.businessId },
       body.shopId
-    );
+    )).ok) return saveFailure();
     return NextResponse.json({
       ok: true,
       ...cached,
@@ -100,16 +108,14 @@ export async function POST(request: NextRequest) {
     setCachedYandexVerify(cacheKey, result, VERIFY_OK_TTL_MS);
 
     const supabase = createServerClient();
-    const persisted = await persistServerMarketplaceSecret(supabase, auth.user.id, {
+    const persisted = resolved.stored ? { ok: true, error: undefined } : await persistServerMarketplaceSecret(supabase, auth.user.id, {
       shopId: body.shopId,
       marketplaceId: "yandex",
       apiKey: parsed.apiKey,
       campaignId: result.campaignId,
       businessId: result.businessId,
     });
-    if (!persisted.ok) {
-      console.warn("[yandex/verify] server secret not saved:", persisted.error);
-    }
+    if (!persisted.ok) return saveFailure();
 
     return NextResponse.json({
       ok: true,

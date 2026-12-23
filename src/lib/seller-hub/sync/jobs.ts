@@ -1,3 +1,4 @@
+import { jamJob } from "./jam-job";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { lastFullDaysRange } from "@/lib/seller-hub/complete-days";
 import { syncSellerHubFeedbacks } from "@/lib/seller-hub/feedbacks/sync";
@@ -234,6 +235,7 @@ export const JOBS: Record<SyncSourceId, Job> = {
   blocked,
   tariffs,
   subscription,
+  jam_search: jamJob,
   news,
   history,
 };

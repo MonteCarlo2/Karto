@@ -1,5 +1,6 @@
 "use client";
 
+import {jamMode,jamReport} from "@/lib/seller-hub/jam";
 import { AnalyticsMotion, LoadingPage } from "./hub-analytics-ui";
 import Link from "next/link";
 import { SellerHubSyncModeContext } from "./sync-mode-context";
@@ -95,6 +96,7 @@ import { HubAnalytics } from "./hub-analytics";
 import { HubCatalog } from "./hub-catalog";
 import { HubDeliveries } from "./hub-deliveries";
 import { HubLogistics } from "./hub-logistics";
+import { requestAccountSection } from "./hub-account-open";
 import { HubAccount } from "./hub-account";
 import { HubOrders } from "./hub-orders";
 import { HubFulfillment } from "./hub-fulfillment";
@@ -167,6 +169,7 @@ export function SellerHubApp() {
   const [priceFocusId, setPriceFocusId] = useState<string | null>(null);
 
   const [area, setArea] = useState<SellerHubAreaId>("overview");
+  const areaChangedByUser = useRef(false);
   const [marketplace, setMarketplace] = useState<SellerHubMarketplaceId>("wildberries");
   const [connection, setConnection] = useState<SellerHubConnection>(() =>
     emptyConnection("wildberries")
@@ -254,18 +257,25 @@ export function SellerHubApp() {
     const localToken = local?.apiKey?.trim() ?? "";
     if (!localToken) {
       const status = await loadSellerHubWbConnectionStatus();
-      if (status.ok && status.connected && local && local.status !== "active") {
+      // Записи в браузере может не быть вовсе (новый компьютер, очищенные данные): сервер всё равно главный.
+      const known = local ?? emptyConnection("wildberries");
+      if (status.ok && status.connected && known.status !== "active") {
         const next = {
-          ...local,
+          ...known,
           status: "active" as const,
-          verifiedAt: local.verifiedAt ?? new Date().toISOString(),
+          verifiedAt: known.verifiedAt ?? new Date().toISOString(),
           apiKey: "",
           ...(status.expiresAt ? { tokenExpiresAt: status.expiresAt } : {}),
         };
         patchSellerHubConnection(uid, "wildberries", next);
         setConnection(next);
+      } else if (status.ok && !status.connected && local?.status === "active") {
+        // Токен удалён на сервере (например, отключили с другого устройства): не показываем «Подключён».
+        const next = { ...local, status: "idle" as const, verifiedAt: undefined, tokenExpiresAt: undefined, apiKey: "" };
+        patchSellerHubConnection(uid, "wildberries", next);
+        setConnection(next);
       }
-      return;
+      return status.ok ? status.connected : null;
     }
     const result = await manageSellerHubWbConnection({ action: "migrate", apiKey: localToken });
     if (!result.ok || !shouldClearLocalApiKeyAfterMigrate(result)) {
@@ -273,7 +283,7 @@ export function SellerHubApp() {
         result.error ??
           "Не удалось подтвердить серверное подключение. Локальный токен сохранён. Если нужен другой ключ — замените токен явно.",
       );
-      return;
+      return null;
     }
     const cleared = localRootAfterWbMigration(root, result);
     const wb = cleared.connections.wildberries;
@@ -296,6 +306,7 @@ export function SellerHubApp() {
           : "Токен перенесён на сервер и убран из браузера.",
       );
     }
+    return true;
   }, []);
 
   // WB не отдаёт порог входа в автоакции через API, поэтому запоминаем цены, при
@@ -323,14 +334,34 @@ export function SellerHubApp() {
       const root = readSellerHubRoot(uid);
       setMarketplace("wildberries");
       const stored = String(root.activeArea);
-      if (stored === "journal") setArea("agents");
+      const entryAgent = new URLSearchParams(window.location.search).get("entry") === "agent";
+      if (entryAgent) setArea("overview");
+      else if (stored === "journal") setArea("agents");
       else if (stored === "stocks") {
         setCatalogView("stocks");
         setArea("catalog");
       } else setArea(root.activeArea);
+      // Вернулись со страницы оплаты или пришли по ссылке из письма: сразу открываем «Использование и оплата».
+      const query = new URLSearchParams(window.location.search);
+      if (query.get("payment") === "tariff" || query.get("payment") === "pack" || query.get("account") === "billing") {
+        requestAccountSection("billing");
+        setArea("integration");
+      } else if (query.get("account") === "notify") {
+        requestAccountSection("notify");
+        setArea("integration");
+      }
       hydrate(uid, "wildberries");
-      void migrateLocalWbToken(uid).catch(() => {
-        // Сервер не ответил вовремя: статус подключения проверится при следующем открытии.
+      void migrateLocalWbToken(uid).then((connected) => {
+        if (!entryAgent || areaChangedByUser.current) return;
+        if (connected === null) {
+          setError("Не удалось проверить подключение магазина. Обновите страницу и попробуйте снова.");
+          return;
+        }
+        if (connected) return;
+        requestAccountSection("connect");
+        setArea("integration");
+      }).catch(() => {
+        setError("Не удалось проверить подключение магазина. Обновите страницу и попробуйте снова.");
       });
       const cached = readSellerHubRoot(uid).catalogs.wildberries;
       if (cached?.items?.length) {
@@ -342,6 +373,7 @@ export function SellerHubApp() {
   }, [hydrate, mergeCostsFromServer, migrateLocalWbToken]);
 
   const changeArea = (next: SellerHubAreaId) => {
+    areaChangedByUser.current = true;
     if (next === "stocks") {
       setCatalogView("stocks");
       setArea("catalog");
@@ -424,11 +456,8 @@ export function SellerHubApp() {
       });
       if (marketplace === "wildberries") setWbTokenDraft("");
 
-      setNotice(
-        result.totalCards != null
-          ? `Токен принят. В кабинете найдено ${formatInt(result.totalCards)} карточек, загружаю каталог.`
-          : "Токен принят, загружаю каталог."
-      );
+      // totalCards от WB — это размер первой страницы (не больше 100), а не весь кабинет, поэтому числом не хвастаемся.
+      setNotice(null);
       // Новое подключение или замена токена: каталог читаем сразу сами, без кнопки «Выгрузить» и без перезагрузки страницы.
       if (mode !== "recheck") {
         setVerifying(false);
@@ -475,7 +504,8 @@ export function SellerHubApp() {
         }
         setNotice("Сервер читает кабинет: обычно это занимает около минуты. Можно перейти в другой раздел, загрузка продолжится.");
         // Читает воркер по своей очереди (учитывая лимиты WB): ждём, пока появится более свежий снимок.
-        const deadline = Date.now() + 120_000;
+        // Большой кабинет читается несколько минут, поэтому ждём долго и не пугаем ошибкой раньше времени.
+        const deadline = Date.now() + 360_000;
         while (Date.now() < deadline) {
           await new Promise((resolve) => setTimeout(resolve, 4_000));
           // Ждём лёгкой проверкой версии; сам снимок скачиваем один раз, когда он действительно обновился.
@@ -496,12 +526,13 @@ export function SellerHubApp() {
         const lastGood = state.ok ? (state.loadedAt.base ?? null) : null;
         const age = describeDataAge(lastGood ?? dataAge?.baseLoadedAt ?? snapshot?.syncedAt, Date.now());
         const reason = state.ok ? state.errors.base : undefined;
-        setPhase("error");
-        setError(
-          reason
-            ? `Сервер пробует обновить данные, но пока не получилось: ${reason} Последнее удачное обновление: ${age.label}. Он повторит попытку сам.`
-            : `Сервер пока не успел обновить данные (последнее обновление: ${age.label}). Фоновый сбор мог быть остановлен.`,
-        );
+        if (reason) {
+          setPhase("error");
+          setError(`Сервер пробует обновить данные, но пока не получилось: ${reason} Последнее удачное обновление: ${age.label}. Он повторит попытку сам.`);
+        } else {
+          setPhase("idle");
+          setNotice(`Загрузка идёт дольше обычного. Товары появятся сами, последнее обновление: ${age.label}.`);
+        }
       } finally {
         setSyncing(false);
       }
@@ -548,7 +579,6 @@ export function SellerHubApp() {
       });
       setNotice(auto ? `Кабинет подключён, каталог загружен: ${formatInt(result.snapshot.totalCount)} SKU.` : `Каталог обновлён: ${formatInt(result.snapshot.totalCount)} SKU.`);
       setPhase("done");
-      if (area === "integration" && !auto) changeArea("catalog");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Ошибка выгрузки каталога.");
       setPhase("error");
@@ -721,7 +751,26 @@ export function SellerHubApp() {
 
   const meta = sellerHubArea(canonicalArea(area) === "orders" ? "orders" : area);
   const isConnected = connection.status === "active" && Boolean(connection.verifiedAt);
-  const visibleSnapshot = isConnected ? snapshot : undefined;
+  const [jamClock,setJamClock]=useState(0);
+  useEffect(()=>{
+    const sub=snapshot?.jam;
+    if(!sub)return;
+    const expiry=sub.verifiedBySearch&&sub.active?Date.parse(sub.loadedAt)+12*3600000:Date.parse(sub.till??"");
+    const cutoff=[expiry,expiry+7*86400000].find(t=>t>Date.now());
+    if(!cutoff)return;
+    const tick=()=>setJamClock(Date.now());
+    const timer=setTimeout(tick,Math.min(2147483000,cutoff-Date.now()+1));
+    document.addEventListener("visibilitychange",tick);
+    return ()=>{clearTimeout(timer);document.removeEventListener("visibilitychange",tick)};
+  },[snapshot?.jam,jamClock]);
+  const visibleSnapshot = useMemo(()=>{
+    if(!isConnected||!snapshot)return undefined;
+    if(!snapshot.jam)return snapshot;
+    const mode=jamMode(snapshot.jam);
+    const report=jamReport(snapshot);
+    if(mode==="active"&&report===snapshot.jamReport)return snapshot;
+    return {...snapshot,jamReport:report};
+  },[isConnected,snapshot,jamClock]);
 
   const refreshEvents = useCallback(() => {
     setEventsAttempt((attempt) => attempt + 1);
@@ -1241,10 +1290,10 @@ export function SellerHubApp() {
       return (
         <HubPanel padded className="text-center">
           <p className="text-[16px] font-semibold" style={{ ...hubSans, color: hub.text }}>
-            Агент пока в разработке
+            Нет доступа к кабинету
           </p>
           <p className="mx-auto mt-2 max-w-md text-[14px] leading-[1.65]" style={{ ...hubSans, color: hub.textMuted }}>
-            Раздел откроется, когда будет готов. Остальные инструменты KARTO работают как обычно.
+            Проверьте вход в аккаунт и повторите попытку. Если ошибка останется, обратитесь в поддержку.
           </p>
         </HubPanel>
       );
@@ -1356,8 +1405,9 @@ export function SellerHubApp() {
         );
       case "integration":
         return (
-          <HubAccount
-            connection={connection}
+          <HubAccount jamSnapshot={visibleSnapshot}
+            // При фоновой загрузке дату последнего обновления знает только серверный снимок.
+            connection={{ ...connection, lastSyncAt: dataAge?.baseLoadedAt ?? connection.lastSyncAt }}
             wbTokenDraft={wbTokenDraft}
             onWbTokenDraftChange={setWbTokenDraft}
             onPatch={persistConnection}
@@ -1522,7 +1572,7 @@ export function SellerHubApp() {
       className={(area === "knowledge" || area === "agents") ? "pb-2 pt-1 lg:hidden" : wideArea ? "pb-6 pt-1" : `shrink-0 py-3 ${area === "catalog" || area === "promotions" ? "px-2 sm:px-3 lg:px-3" : "px-4 sm:px-6 lg:px-8"}`}
       style={{ backgroundColor: hub.canvas }}
     >
-      <div className={`mx-auto flex w-full flex-wrap items-start justify-between gap-4 ${wideArea ? "max-w-none" : area === "catalog" || area === "promotions" ? "max-w-[1680px]" : "max-w-[1440px]"}`}>
+      <div className={`mx-auto flex w-full flex-wrap items-start justify-between gap-4 ${wideArea || area === "catalog" ? "max-w-none" : area === "promotions" ? "max-w-[1680px]" : "max-w-[1440px]"}`}>
         <div className="flex min-w-0 items-start gap-3">
           <button
             type="button"
@@ -1623,7 +1673,7 @@ export function SellerHubApp() {
         <div className="relative flex min-h-0 flex-1 flex-col">
           <div className={`min-h-0 min-w-0 flex-1 overflow-y-auto ${area === "agents" ? "pb-24 xl:p-0!" : area === "overview" ? "pb-24 lg:pb-0" : "pb-24"} ${wideArea ? "px-3 sm:px-4 lg:px-5" : area === "catalog" || area === "promotions" ? "px-2 sm:px-3 lg:px-3" : "px-4 sm:px-6 lg:px-8"} ${area === "overview" || area === "promotions" ? "pt-1" : "py-4 lg:py-5"}`}>
             {wideArea && !ownHeader ? pageHeader : null}
-            <div className={`mx-auto w-full space-y-4 ${area === "agents" ? "pb-4 xl:pb-0" : "pb-4"} ${wideArea ? "max-w-none" : area === "catalog" || area === "promotions" ? "max-w-[1680px]" : "max-w-[1440px]"}`}>
+            <div className={`mx-auto w-full space-y-4 ${area === "agents" ? "pb-4 xl:pb-0" : "pb-4"} ${wideArea || area === "catalog" ? "max-w-none" : area === "promotions" ? "max-w-[1680px]" : "max-w-[1440px]"}`}>
               {error && area !== "integration" ? (
                 <div
                   className="flex flex-wrap items-center justify-between gap-3 rounded-[14px] border px-4 py-3"

@@ -7,11 +7,14 @@ export async function recordVideoCharge(charge: {
   amount: number;
   kind: "balance" | "flow";
   sessionId?: string;
+  /** Сколько из списанного пришло из запаса тарифа и за какой период. */
+  fromTariff?: number;
+  tariffPeriod?: string;
 }): Promise<void> {
   if (charge.amount <= 0) return;
   const { error } = await createServerClient()
     .from("video_task_charges")
-    .insert({ task_id: charge.taskId, user_id: charge.userId, amount: charge.amount, kind: charge.kind, session_id: charge.sessionId ?? null });
+    .insert({ task_id: charge.taskId, user_id: charge.userId, amount: charge.amount, kind: charge.kind, session_id: charge.sessionId ?? null, ...(charge.fromTariff ? { from_tariff: charge.fromTariff, tariff_period: charge.tariffPeriod } : {}) });
   if (error) console.error("[video-charges] не записано списание:", charge.taskId, charge.amount, error.message);
 }
 

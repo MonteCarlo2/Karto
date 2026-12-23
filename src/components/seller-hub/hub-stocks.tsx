@@ -181,10 +181,12 @@ function CopyArticle({ text }: { text: string }) {
 }
 
 export function HubStocks({
+  demo = false,
   snapshot,
   connected,
   onUpdate,
 }: {
+  demo?: boolean;
   snapshot?: SellerCatalogSnapshot;
   connected?: boolean;
   onUpdate?: (items: SellerCatalogItem[]) => void;
@@ -204,13 +206,13 @@ export function HubStocks({
   const items = useMemo(() => snapshot?.items ?? [], [snapshot]);
 
   useEffect(() => {
-    if (!connected) return;
+    if (!connected || demo) return;
     void listSellerHubWarehouses().then((result) => {
       if (!result.ok || !result.warehouses?.length) return;
       setWarehouses(result.warehouses);
       setSelectedWarehouseId((prev) => prev ?? result.warehouses![0].id);
     });
-  }, [connected]);
+  }, [connected, demo]);
 
   const paces = useMemo(() => {
     const map = new Map<string, SupplyPace>();
@@ -276,6 +278,16 @@ export function HubStocks({
 
   const saveEdits = useCallback(async () => {
     if (!connected) return;
+    if (demo) {
+      onUpdate?.(items.map(item => {
+        const raw = fbsDrafts[item.id];
+        const next = Number(raw);
+        return raw != null && Number.isFinite(next) && next >= 0 ? { ...item, stockFbs: next, totalStock: (item.stockFbo ?? 0) + next } : item;
+      }));
+      setToast(makeToast("Остатки сохранены только в демо-магазине", "ok"));
+      discardEdit();
+      return;
+    }
     if (!selectedWarehouseId && warehouses.length === 0) {
       setToast(
         makeToast(
@@ -349,7 +361,7 @@ export function HubStocks({
     } finally {
       setSavingEdit(false);
     }
-  }, [connected, discardEdit, fbsDrafts, items, makeToast, onUpdate, selectedWarehouseId, warehouses.length]);
+  }, [connected, demo, discardEdit, fbsDrafts, items, makeToast, onUpdate, selectedWarehouseId, warehouses.length]);
 
   if (items.length === 0) {
     return (
@@ -427,7 +439,7 @@ export function HubStocks({
                   type="button"
                   disabled={!connected}
                   onClick={beginEdit}
-                  title={connected ? "Изменить остаток FBS и записать его в Wildberries" : "Подключите кабинет"}
+                  title={demo ? "Изменить остаток в демо" : connected ? "Изменить остаток FBS и записать его в Wildberries" : "Подключите кабинет"}
                   className="inline-flex h-[42px] items-center rounded-[11px] border-2 bg-white px-4 text-[14px] font-semibold outline-none hover:bg-[var(--hub-canvas)] disabled:cursor-not-allowed disabled:opacity-45"
                   style={{ ...hubSans, borderColor: hub.ink, color: hub.ink }}
                 >
@@ -466,7 +478,7 @@ export function HubStocks({
               </div>
             ) : (
               <p className="text-[15px]" style={{ ...hubSans, color: hub.textMuted }}>
-                {connected ? "Склад FBS в токене не найден." : "Подключите кабинет, чтобы выбрать склад FBS."}
+                {demo ? "Демонстрационный склад FBS" : connected ? "Склад FBS в токене не найден." : "Подключите кабинет, чтобы выбрать склад FBS."}
               </p>
             )}
           </div>
@@ -732,6 +744,7 @@ export function HubStocks({
 
       {selectedItem ? (
         <HubProductDrawer
+          demo={demo}
           item={selectedItem}
           promotions={snapshot?.promotions}
           connected={connected}

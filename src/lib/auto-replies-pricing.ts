@@ -14,18 +14,16 @@ export function addAutoReplyBillingPeriod(from: Date | string): Date {
   return d;
 }
 
-export function getAutoReplyPeriodEndIso(periodStart: string): string {
-  return addAutoReplyBillingPeriod(periodStart).toISOString();
+/** До какого времени действует пакет ответов. То же правило, что в базе (consume_auto_reply_credits). */
+export function autoReplyPackEndMs(periodStart: string | null | undefined, expiresAt?: string | null): number {
+  const start = Date.parse(periodStart ?? "");
+  const own = Date.parse(expiresAt ?? "");
+  const legacy = Number.isFinite(start) ? start + AUTO_REPLY_PERIOD_DAYS * 86_400_000 : 0;
+  return Number.isFinite(own) ? Math.max(own, legacy) : legacy;
 }
 
-export function isAutoReplyPeriodActive(
-  periodStart: string | null | undefined,
-  nowMs = Date.now()
-): boolean {
-  if (!periodStart) return false;
-  const startedAtMs = new Date(periodStart).getTime();
-  if (!Number.isFinite(startedAtMs)) return false;
-  return addAutoReplyBillingPeriod(new Date(startedAtMs)).getTime() > nowMs;
+export function isAutoReplyPeriodActive(periodStart: string | null | undefined, nowMs = Date.now(), expiresAt?: string | null): boolean {
+  return autoReplyPackEndMs(periodStart, expiresAt) > nowMs;
 }
 
 

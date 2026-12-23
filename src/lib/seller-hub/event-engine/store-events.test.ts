@@ -94,10 +94,11 @@ describe("события по кабинету", () => {
 
   it("заказы FBS: новые и отменённые считаются с прошлого снимка, повтор тех же заказов событий не даёт", () => {
     const prev = empty({ orders: { "1": { canceled: false, price: 100 }, "2": { canceled: false, price: 200 } } });
-    const next = empty({ capturedAt: "2026-10-21T11:00:00Z", orders: { "1": { canceled: true, price: 100 }, "2": { canceled: false, price: 200 }, "3": { canceled: false, price: 300 }, "4": { canceled: false, price: 50 } } });
+    const next = empty({ capturedAt: "2026-10-21T11:00:00Z", orders: { "1": { canceled: true, price: 100 }, "2": { canceled: false, price: 200 }, "3": { canceled: false, price: 300, nmId: "34567" }, "4": { canceled: false, price: 50 } } });
     const out = run(prev, next);
     assert.equal(out.find((e) => e.kind === "orders_new")!.title, "Новых заказов FBS: 2");
     assert.match(out.find((e) => e.kind === "orders_new")!.detail, /350/);
+    assert.match(out.find((e) => e.kind === "orders_new")!.detail, /Товар 34567 · арт. 34567/);
     assert.equal(out.find((e) => e.kind === "orders_canceled")!.title, "Отменено заказов FBS: 1");
     assert.deepEqual(run(next, { ...next, capturedAt: "2026-10-21T11:30:00Z" }), []);
   });

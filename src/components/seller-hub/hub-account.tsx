@@ -1,19 +1,23 @@
 "use client";
 
-import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { Bell, Calculator, CreditCard, ExternalLink, PlugZap, UserRound, type LucideIcon } from "lucide-react";
+import {jamMode} from "@/lib/seller-hub/jam";
+import {JamStatus} from "./hub-jam";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { motion, useReducedMotion } from "framer-motion";
+import { ExternalLink } from "lucide-react";
 import { createBrowserClient } from "@/lib/supabase/client";
 import { autoRepliesAuthorizedFetch } from "@/lib/auto-replies/auto-replies-fetch";
 import type { SellerHubConnection } from "@/lib/seller-hub/types";
 import { hub, HubButton, hubSans } from "./hub-ui";
 import { HubAccountConnect } from "./hub-account-connect";
-import { HubAccountBilling } from "./hub-account-billing";
+import { HubAccountUsage } from "./hub-account-usage";
+import { ACCOUNT_OPEN_EVENT, takeAccountRequest } from "./hub-account-open";
 import { HubAccountNotify } from "./hub-account-notify";
-import { HubAccountData } from "./hub-account-data";
+import { useSellerHubDemo } from "./demo-context";
 
 /**
- * Настройки Seller Hub: простое меню слева и короткие списки настроек справа, как у лучших сервисов.
- * Подключения, тариф и оплата, уведомления, расчёты, аккаунт. Профиль и пароль живут в едином профиле KARTO, здесь только ссылка на него.
+ * Настройки Seller Hub: разделы строкой сверху, под ней содержимое во всю ширину.
+ * Подключения, использование и оплата, уведомления. Профиль и пароль живут в едином профиле KARTO, здесь только ссылка на него.
  */
 
 export type AccountUser = { id: string; email: string; name: string };
@@ -39,10 +43,13 @@ export type AccountCtx = {
   sub: AccountSub | null;
   credits: number | null;
   subReady: boolean;
+  /** Последняя проверка пакетов и карты не удалась. */
+  subFailed: boolean;
   reloadSub: () => Promise<void>;
 };
 
 export type AccountProps = {
+  jamSnapshot?:import("@/lib/seller-hub/types").SellerCatalogSnapshot;
   connection: SellerHubConnection;
   wbTokenDraft: string;
   onWbTokenDraftChange: (value: string) => void;
@@ -60,38 +67,64 @@ export type AccountProps = {
   onOpenCatalog: () => void;
 };
 
-type SectionId = "connect" | "billing" | "notify" | "data" | "account";
+type SectionId = "connect" | "billing" | "notify";
 
-const SECTIONS: Array<{ id: SectionId; label: string; hint: string; icon: LucideIcon }> = [
-  { id: "connect", label: "Подключения", hint: "Wildberries, токен, доступы", icon: PlugZap },
-  { id: "billing", label: "Тариф и оплата", hint: "Баланс, пакеты, автопродление", icon: CreditCard },
-  { id: "notify", label: "Уведомления", hint: "Telegram и события", icon: Bell },
-  { id: "data", label: "Расчёты", hint: "Маржа, налог, данные", icon: Calculator },
+const SECTIONS: Array<{ id: SectionId; label: string }> = [
+  { id: "connect", label: "Подключения" },
+  { id: "billing", label: "Использование и оплата" },
+  { id: "notify", label: "Уведомления" },
 ];
 
 export function HubAccount(props: AccountProps) {
+  const demo = useSellerHubDemo();
   const [section, setSection] = useState<SectionId>("connect");
   const [user, setUser] = useState<AccountUser | null>(null);
   const [sub, setSub] = useState<AccountSub | null>(null);
   const [credits, setCredits] = useState<number | null>(null);
   const [subReady, setSubReady] = useState(false);
+  const [subFailed, setSubFailed] = useState(false);
+
+  // Из меню профиля открывается сразу нужный раздел, и тогда, когда настройки уже открыты.
+  useEffect(() => {
+    if (demo) return;
+    const open = () => {
+      const wanted = takeAccountRequest();
+      if (wanted) setSection(wanted);
+    };
+    open();
+    window.addEventListener(ACCOUNT_OPEN_EVENT, open);
+    return () => window.removeEventListener(ACCOUNT_OPEN_EVENT, open);
+  }, [demo]);
+
+  const still = useReducedMotion();
+  // На узком экране выбранный раздел подтягиваем в видимую часть строки.
+  const tabs = useRef<HTMLUListElement>(null);
+  useEffect(() => {
+    const list = tabs.current;
+    const on = list?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (list && on) list.scrollTo({ left: on.offsetLeft - list.offsetLeft - (list.clientWidth - on.offsetWidth) / 2 });
+  }, [section]);
 
   const reloadSub = useCallback(async () => {
+    if (demo) return;
     try {
       const res = await autoRepliesAuthorizedFetch("/api/subscription", { method: "GET", timeoutMs: 20_000 });
       const data = (await res.json().catch(() => ({}))) as { subscription?: AccountSub | null; creditBalance?: number };
+      setSubFailed(!res.ok);
       if (res.ok) {
         setSub(data.subscription ?? null);
         setCredits(typeof data.creditBalance === "number" ? data.creditBalance : null);
       }
     } catch {
       /* остаются прошлые значения */
+      setSubFailed(true);
     } finally {
       setSubReady(true);
     }
-  }, []);
+  }, [demo]);
 
   useEffect(() => {
+    if (demo) return;
     let off = false;
     void (async () => {
       try {
@@ -109,35 +142,27 @@ export function HubAccount(props: AccountProps) {
     return () => {
       off = true;
     };
-  }, [reloadSub]);
+  }, [reloadSub, demo]);
 
-  const ctx: AccountCtx = { user, sub, credits, subReady, reloadSub };
+  const ctx: AccountCtx = { user, sub, credits, subReady, subFailed, reloadSub };
 
   return (
-    <div className="grid gap-8 pb-8 lg:grid-cols-[280px_minmax(0,1fr)]">
-      <nav aria-label="Разделы настроек" className="lg:sticky lg:top-2 lg:self-start">
-        <ul className="flex gap-1.5 overflow-x-auto pb-1 lg:flex-col lg:overflow-visible lg:pb-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+    <div className="min-w-0 space-y-6 pb-10">
+      <nav aria-label="Разделы настроек" className="min-w-0">
+        <ul ref={tabs} className="relative inline-flex max-w-full gap-1 overflow-x-auto rounded-full bg-[#F0F3F1] p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" style={{ boxShadow: "inset 0 0 0 1px #E6EAE7" }}>
           {SECTIONS.map((s) => {
             const on = s.id === section;
-            const Icon = s.icon;
             return (
               <li key={s.id} className="shrink-0">
                 <button
                   type="button"
                   onClick={() => setSection(s.id)}
                   aria-current={on ? "page" : undefined}
-                  className="group flex w-full items-center gap-3.5 rounded-[16px] px-4 py-3.5 text-left outline-none transition-[background-color,box-shadow] duration-200 hover:bg-[rgba(1,20,8,0.045)] focus-visible:shadow-[0_0_0_2px_var(--hub-lime-ring)]"
-                  style={{ ...hubSans, backgroundColor: on ? "#FFFFFF" : undefined, boxShadow: on ? "0 0 0 1px rgba(1,20,8,0.14), 0 6px 18px -12px rgba(1,20,8,0.35)" : undefined }}
+                  className={`relative flex h-10 items-center whitespace-nowrap rounded-full px-4 text-[14.5px] font-semibold outline-none transition-colors duration-200 focus-visible:shadow-[inset_0_0_0_2px_#011408] ${on ? "text-[#011408]" : "text-[#5F6562] hover:text-[#011408]"}`}
+                  style={hubSans}
                 >
-                  <Icon className="h-[22px] w-[22px] shrink-0 transition-colors" style={{ color: on ? hub.text : hub.textMuted }} strokeWidth={1.7} aria-hidden />
-                  <span className="min-w-0">
-                    <span className="block whitespace-nowrap text-[16.5px] leading-tight" style={{ color: hub.text, fontWeight: on ? 650 : 550 }}>
-                      {s.label}
-                    </span>
-                    <span className="mt-1 hidden truncate text-[13px] lg:block" style={{ color: hub.textSubtle }}>
-                      {s.hint}
-                    </span>
-                  </span>
+                  {on ? <motion.span layoutId="account-tab" aria-hidden className="absolute inset-0 rounded-full bg-white shadow-[0_1px_2px_rgba(1,20,8,0.10),0_6px_14px_-6px_rgba(1,20,8,0.20)]" transition={still ? { duration: 0 } : { type: "spring", duration: 0.4, bounce: 0.15 }} /> : null}
+                  <span className="relative">{s.label}</span>
                 </button>
               </li>
             );
@@ -145,11 +170,10 @@ export function HubAccount(props: AccountProps) {
         </ul>
       </nav>
 
-      <div key={section} className={`hub-fade-in min-w-0 space-y-8 ${section === "connect" ? "max-w-[1180px]" : "max-w-[920px]"}`}>
-        {section === "connect" ? <HubAccountConnect {...props} /> : null}
-        {section === "billing" ? <HubAccountBilling ctx={ctx} /> : null}
-        {section === "notify" ? <HubAccountNotify /> : null}
-        {section === "data" ? <HubAccountData connection={props.connection} /> : null}
+      <div key={section} className="hub-fade-in min-w-0 max-w-[1240px] space-y-8">
+        {section === "connect" ? <><JamStatus snapshot={props.jamSnapshot}/><HubAccountConnect {...props} /></> : null}
+        {section === "billing" ? <HubAccountUsage ctx={ctx} /> : null}
+        {section === "notify" ? <HubAccountNotify search={jamMode(props.jamSnapshot?.jam)==="active"} /> : null}
       </div>
     </div>
   );
@@ -161,13 +185,13 @@ function AccountSection({ ctx, connection }: { ctx: AccountCtx; connection: Sell
     try {
       await createBrowserClient().auth.signOut();
     } finally {
-      window.location.href = "/";
+      window.location.href = "/new";
     }
   };
   return (
     <>
       <section className="flex flex-wrap items-center gap-5 rounded-[22px] border bg-white/60 p-5 sm:p-6" style={{ borderColor: "rgba(1,20,8,0.16)" }}>
-        <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full text-[26px] font-semibold" style={{ ...hubSans, backgroundColor: hub.ink, color: "#fff" }} aria-hidden>
+        <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full text-[28px] font-extrabold" style={{ ...hubSans, backgroundColor: hub.ink, color: "#fff" }} aria-hidden>
           {(user?.name || user?.email || "?").trim().charAt(0).toUpperCase()}
         </span>
         <div className="min-w-0 flex-1">

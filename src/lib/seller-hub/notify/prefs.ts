@@ -1,3 +1,19 @@
+import { EVENT_GROUP, type SellerEventKind } from "../event-engine/types";
+import { hiddenByRubric, parseRubricList } from "../news/analysis";
+
+const topics = {
+  orders_new: "orders", orders_canceled: "cancellations",
+  supply_created: "supplyCreated", supply_closed: "supplyClosed",
+  price_changed: "prices", discount_changed: "prices", promo_price_changed: "prices",
+  search_change:"search", sales_up: "sales", sales_down: "sales", sales_new: "sales",
+  news_item: "news", news_general: "news",
+} as const;
+
+export function eventKind(key?: string): SellerEventKind | undefined {
+  const kind = key?.split(":")[1];
+  return kind && Object.hasOwn(EVENT_GROUP, kind) ? kind as SellerEventKind : undefined;
+}
+
 /**
  * Настройки уведомлений пользователя и правила доставки. Хранятся в seller_hub_user_settings (ключи notify.*), поэтому одинаковы на всех устройствах.
  * Чистые функции: без базы и сети, их проверяют тесты.
@@ -8,6 +24,11 @@ export type NotifyCategory = "event" | "task" | "agent" | "token";
 export type NotifySeverity = "info" | "important" | "critical";
 
 export type NotifyPrefs = {
+  mutedGroups: string[];
+  mutedRubrics: string[];
+  general: boolean;
+  personalOnly: boolean;
+  disabled: string[];
   telegram: boolean;
   events: EventLevel;
   tasks: boolean;
@@ -18,7 +39,7 @@ export type NotifyPrefs = {
   quietTo: number;
 };
 
-export const DEFAULT_NOTIFY_PREFS: NotifyPrefs = { telegram: true, events: "important", tasks: true, agent: true, token: true, quiet: false, quietFrom: 23, quietTo: 8 };
+export const DEFAULT_NOTIFY_PREFS: NotifyPrefs = { mutedGroups: [], mutedRubrics: [], general: false, personalOnly: false, disabled: [], telegram: true, events: "important", tasks: true, agent: true, token: true, quiet: false, quietFrom: 23, quietTo: 8 };
 
 const MSK_OFFSET_H = 3;
 
@@ -33,6 +54,11 @@ export function parseNotifyPrefs(rows: Array<{ setting_key: string; value: unkno
   const level = get.get("notify.tg.events");
   const d = DEFAULT_NOTIFY_PREFS;
   return {
+    mutedGroups: String(get.get("events.mutedGroups") ?? "").split(",").filter(Boolean),
+    mutedRubrics: parseRubricList(String(get.get("events.newsMutedRubrics") ?? "")),
+    general: bool("events.newsGeneral", false),
+    personalOnly: bool("events.newsPersonalOnly", false),
+    disabled: [...new Set(Object.values(topics))].filter(k => !bool("notify.tg." + k, true)),
     telegram: bool("notify.tg", d.telegram),
     events: level === "off" || level === "critical" || level === "important" || level === "all" ? level : d.events,
     tasks: bool("notify.tg.tasks", d.tasks),
@@ -52,14 +78,25 @@ export function isQuietNow(prefs: NotifyPrefs, nowMs: number): boolean {
 }
 
 /** Подходит ли уведомление под настройки (без учёта тихих часов). */
-export function wantsNotification(prefs: NotifyPrefs, item: { category: NotifyCategory; severity: NotifySeverity }): boolean {
+export function wantsNotification(prefs: NotifyPrefs, item: { category: NotifyCategory; severity: NotifySeverity; kind?: SellerEventKind; body?: string; title?: string }): boolean {
   if (!prefs.telegram) return false;
   switch (item.category) {
-    case "event":
+    case "event": {
+      const kind = item.kind;
+      if (kind) {
+        if (kind === "agent_action" && prefs.disabled.includes("prices") && /^Изменение цены или скидки/i.test(item.title ?? "")) return false;
+        if (prefs.mutedGroups.includes(EVENT_GROUP[kind])) return false;
+        if (Object.hasOwn(topics, kind) && prefs.disabled.includes(topics[kind as keyof typeof topics])) return false;
+        const detail = item.body ?? "";
+        if (kind === "news_general" && !prefs.general) return false;
+        if (EVENT_GROUP[kind] === "news" && prefs.personalOnly && !/персональная новость/i.test(detail)) return false;
+        if (hiddenByRubric({ kind, detail, severity: item.severity }, new Set(prefs.mutedRubrics))) return false;
+      }
       if (prefs.events === "off") return false;
       if (prefs.events === "critical") return item.severity === "critical";
       if (prefs.events === "important") return item.severity !== "info";
       return true;
+    }
     case "task":
       return prefs.tasks && item.severity === "critical";
     case "agent":

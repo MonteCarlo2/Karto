@@ -249,7 +249,11 @@ export function HubTasks({
   onOpenQuestions,
   previewTasks,
   previewAiItems,
+  demo = false,
+  onDemoTasksChange,
 }: {
+  demo?: boolean;
+  onDemoTasksChange?: (tasks: SellerTask[]) => void;
   previewAiItems?: AiFeedItem[];
   /** Только для страницы предпросмотра: готовый список вместо загрузки с сервера. */
   previewTasks?: SellerTask[];
@@ -265,22 +269,22 @@ export function HubTasks({
   onOpenReviews: () => void;
   onOpenQuestions: () => void;
 }) {
-  const [tasks, setTasks] = useState<SellerTask[]>(() => TASK_CACHE.get(snapshot?.marketplaceId ?? "") ?? []);
+  const [tasks, setTasks] = useState<SellerTask[]>(() => demo ? previewTasks ?? [] : TASK_CACHE.get(snapshot?.marketplaceId ?? "") ?? []);
   const [loadedKey, setLoadedKey] = useState<string | null>(null);
   const [error, setError] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [lifecycle, setLifecycle] = useState<Lifecycle>("open");
   const [severity, setSeverity] = useState<SeverityFilter>("all");
   const [impact, setImpact] = useState<TaskImpactType | "all">("all");
-  const [category, setCategory] = useState<TaskCategory | "all">(() => peekTaskFocus()?.category ?? "all");
+  const [category, setCategory] = useState<TaskCategory | "all">(() => demo ? "all" : peekTaskFocus()?.category ?? "all");
   const [query, setQuery] = useState("");
   const [onlyAi, setOnlyAi] = useState(false);
   const [productNm, setProductNm] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   /** Переход из другого раздела: категория уже включена, к нужной задаче докручиваем с подсветкой и открываем её. */
-  const [pendingFocus] = useState<TaskFocus | null>(() => peekTaskFocus());
+  const [pendingFocus] = useState<TaskFocus | null>(() => demo ? null : peekTaskFocus());
   const focusDone = useRef(false);
-  useEffect(() => () => clearTaskFocus(), []);
+  useEffect(() => () => { if (!demo) clearTaskFocus(); }, [demo]);
   const [product, setProduct] = useState<SellerCatalogItem | null>(null);
   const [statusNote, setStatusNote] = useState<string | null>(null);
   const [statusSaving, setStatusSaving] = useState(false);
@@ -289,7 +293,7 @@ export function HubTasks({
 
   /** Риски от самого WB (заблокированные карточки): серверный кэш на час, отдельно от движка задач. */
   useEffect(() => {
-    if (!connected) return;
+    if (!connected || demo) return;
     // Фоновый сбор уже положил блокировки в снимок: отдельный запрос к WB не нужен.
     if (snapshot?.blockedCards) {
       setBlocked(snapshot.blockedCards);
@@ -304,7 +308,7 @@ export function HubTasks({
     return () => {
       cancelled = true;
     };
-  }, [connected, snapshot?.blockedCards]);
+  }, [connected, snapshot?.blockedCards, demo]);
 
   /** Воронка, остатки, хранение и реализация догружаются после sync — без них ключ не обновится. */
   const requestKey =
@@ -525,6 +529,10 @@ export function HubTasks({
     patch: { status: "completed" } | { status: "active" } | { status: "snoozed"; snoozeUntil: string },
   ) {
     if (!snapshot || statusSaving) return;
+    if (demo) {
+      const next = tasks.map(row => row.id === task.id ? { ...row, status: patch.status, snoozeUntil: patch.status === "snoozed" ? patch.snoozeUntil : null } : row);
+      setTasks(next); onDemoTasksChange?.(next); setSelectedId(null); return;
+    }
     setStatusSaving(true);
     setStatusNote(null);
     try {
@@ -552,6 +560,11 @@ export function HubTasks({
     next: { baseRub: number; discount: number },
     seen: { price: number | null; discount: number | null } | undefined,
   ): Promise<{ ok: boolean; message: string }> {
+    if (demo) {
+      const target = findItem(items, task);
+      if (target) onItemsUpdate?.(items.map(row => row.id === target.id ? { ...row, price: next.baseRub, discountPercent: next.discount, discountedPrice: Math.round(next.baseRub * (1 - next.discount / 100)) } : row));
+      return { ok: true, message: "Цена изменена только в демо-магазине." };
+    }
     if (!task.nmId || !claimPriceSubmit(priceLock)) return { ok: false, message: "Цена уже отправляется." };
     try {
       const result = await updateSellerHubPrices({
@@ -678,6 +691,7 @@ export function HubTasks({
   /** Не создавать такие задачи по этому товару. Нет — задача магазина или созданная вами из уведомления. */
   function muteHandler(task: SellerTask): (() => void) | undefined {
     if (!task.nmId || task.type === "TASK_FROM_EVENT") return undefined;
+    if (demo) return () => { const next = tasks.filter(row => row.id !== task.id); setTasks(next); onDemoTasksChange?.(next); setSelectedId(null); };
     return () =>
       void muteSellerHubTask(task.nmId!, task.type, true, snapshot!.marketplaceId)
         .then((res) => {
@@ -756,14 +770,14 @@ export function HubTasks({
                   Скачать отчёт (CSV)
                 </HubButton>
               ) : null}
-              <HubButton size="sm" variant="secondary" onClick={() => setSettingsOpen(true)}>
+              {!demo && <HubButton size="sm" variant="secondary" onClick={() => setSettingsOpen(true)}>
                 <SlidersHorizontal className="h-3.5 w-3.5" strokeWidth={1.75} />
                 Настройки задач
-              </HubButton>
+              </HubButton>}
             </div>
           </div>
 
-          {lifecycle === "hidden" && snapshot ? (
+          {lifecycle === "hidden" && snapshot && !demo ? (
             <HubTasksHidden
               marketplaceId={snapshot.marketplaceId}
               items={items}
@@ -903,7 +917,7 @@ export function HubTasks({
         />
       ) : null}
 
-      {settingsOpen ? (
+      {settingsOpen && !demo ? (
         <HubTaskSettings
           marketplaceId={snapshot.marketplaceId}
           items={items}
@@ -914,6 +928,7 @@ export function HubTasks({
 
       {product ? (
         <HubProductDrawer
+          demo={demo}
           item={product}
           promotions={snapshot.promotions}
           connected={connected}

@@ -32,17 +32,8 @@ export async function persistServerMarketplaceSecret(
       },
     ]);
     return { ok: true };
-  } catch (e) {
-    const msg = e instanceof Error ? e.message : String(e);
-    if (/does not exist|auto_reply_marketplace_secrets/i.test(msg)) {
-      return {
-        ok: false,
-        error:
-          "Примените миграцию auto_reply_marketplace_secrets в Supabase (20260531_auto_reply_server_secrets.sql)",
-      };
-    }
-    console.error("[auto-reply] persist server secret failed", entry.marketplaceId, msg);
-    return { ok: false, error: msg };
+  } catch {
+    return { ok: false, error: "Не удалось сохранить подключение. Повторите попытку." };
   }
 }
 

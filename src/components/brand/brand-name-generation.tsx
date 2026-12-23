@@ -1,5 +1,6 @@
 "use client";
 
+import { brandCreation, quotaChanged } from "@/lib/brand/creation-id";
 import { createBrowserClient } from "@/lib/supabase/client";
 import { saveNameIdeas } from "@/lib/workshop/history";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -115,7 +116,7 @@ export function BrandNameGeneration({
     try {
       const res = await fetch("/api/brand/generate-names", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "x-brand-creation": brandCreation() },
         body: JSON.stringify({
           niche,
           description,
@@ -147,6 +148,7 @@ export function BrandNameGeneration({
     } catch {
       setError("Сеть недоступна. Попробуйте ещё раз.");
     } finally {
+      quotaChanged();
       setLoading(false);
     }
   }, [niche, description, nameHints, onSelectedNameChange]);

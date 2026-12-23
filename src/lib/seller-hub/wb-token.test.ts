@@ -79,7 +79,7 @@ describe("seller hub wb token storage (mocked)", () => {
     const result = await connectSellerHubWbToken("user", "token", db, async () => ({ sellerName: "X" }));
     assert.equal(result.ok, false);
     assert.equal(db.rows.size, 0);
-    assert.throws(() => encryptSellerHubWbToken("token"));
+    assert.throws(() => encryptSellerHubWbToken("token", "a"));
   });
 
   it("does not use CRON_SECRET or the built-in dev key for new writes", async () => {
@@ -283,6 +283,23 @@ describe("seller hub wb token storage (mocked)", () => {
     assert.equal(cleared.apiKey, "");
   });
 
+  it("connect works the first time even when the server already holds a token", async () => {
+    process.env.AUTO_REPLY_SECRETS_KEY = "test-seller-hub-secrets-key-32chars!";
+    const db = memoryDb();
+    await connectSellerHubWbToken("user", "old-token", db, async () => ({ sellerName: "Old" }));
+    const rejected = await connectSellerHubWbToken("user", "bad-token", db, async () => {
+      throw new Error("bad token");
+    });
+    assert.equal(rejected.ok, false);
+    const kept = await openSellerHubWbToken("user", db);
+    assert.equal(kept.ok && kept.token, "old-token");
+
+    const again = await connectSellerHubWbToken("user", "new-token", db, async () => ({ sellerName: "New" }));
+    assert.equal(again.ok, true);
+    const opened = await openSellerHubWbToken("user", db);
+    assert.equal(opened.ok && opened.token, "new-token");
+  });
+
   it("keeps the old secret when replace fails and uses the new one after success", async () => {
     process.env.AUTO_REPLY_SECRETS_KEY = "test-seller-hub-secrets-key-32chars!";
     const db = memoryDb();
@@ -324,9 +341,11 @@ describe("seller hub wb token storage (mocked)", () => {
 
   it("encrypts and decrypts with AUTO_REPLY_SECRETS_KEY only", () => {
     process.env.AUTO_REPLY_SECRETS_KEY = "test-seller-hub-secrets-key-32chars!";
-    const cipher = encryptSellerHubWbToken("plain-wb-token");
-    assert.match(cipher, /^[^.]+\.[^.]+\.[^.]+$/);
-    assert.equal(decryptSellerHubWbToken(cipher), "plain-wb-token");
+    const cipher = encryptSellerHubWbToken("plain-wb-token", "a");
+    assert.throws(() => decryptSellerHubWbToken(cipher, "b"));
+    assert.throws(() => decryptSellerHubWbToken(cipher.slice(3), "a"));
+    assert.match(cipher, /^v2\.[^.]+\.[^.]+\.[^.]+$/);
+    assert.equal(decryptSellerHubWbToken(cipher, "a"), "plain-wb-token");
   });
 
   it("all listed WB routes ignore client apiKey and use the server helper", () => {

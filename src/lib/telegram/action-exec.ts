@@ -22,6 +22,7 @@ import { invalidateSources } from "@/lib/seller-hub/sync/invalidate";
 import { fetchPricesByNmIds } from "@/lib/services/wildberries/content-client";
 import { addWbAdMinusPhrases, addWbAdNm, createWbAdCampaign, setWbAdPlacements, changeWbAdBid, depositWbAdBudget, removeWbAdNm, setWbAdDailyLimit, toggleWbAdCampaign } from "@/lib/services/wildberries/ads-write-client";
 import { updateWbClubDiscount, updateWbPrices, waitForWbPriceUpload } from "@/lib/services/wildberries/prices-write-client";
+import { actionTarget, type Reservation, reserveAction } from "@/lib/seller-hub/tariffs/guard";
 
 /**
  * Выполнение действий из Telegram. Те же проверки и те же методы записи, что у кнопок на сайте: разбор и подтверждение запроса, сверка цены с тем, что человек видел,
@@ -255,6 +256,8 @@ export type ExecDeps = {
   /** Создание и удаление поручений: не запись в WB, поэтому тестовый режим и токен не нужны. */
   order: (db: SupabaseClient, userId: string, action: OrderCreateAction | OrderDeleteAction) => Promise<ExecResult>;
   invalidate: (db: SupabaseClient, userId: string, sources: Array<"base" | "ads_stats">) => Promise<unknown>;
+  /** Норма тарифа на изменения цены и рекламы: та же, что у кнопок на сайте. */
+  quota: (db: SupabaseClient, userId: string, action: TgAction) => Promise<Reservation>;
 };
 
 const defaultDeps: ExecDeps = {
@@ -272,7 +275,21 @@ const defaultDeps: ExecDeps = {
   },
   via: "telegram",
   invalidate: (db, userId, sources) => invalidateSources(db, userId, "wildberries", sources),
+  quota: async (db, userId, action) => {
+    const kind = QUOTA_KIND[action.type];
+    if (!kind) return { ok: true, done: async () => undefined };
+    try {
+      const { target, amount } = actionTarget(kind, action);
+      return await reserveAction(db, userId, target, amount);
+    } catch (e) {
+      console.error("[tariffs] проверка нормы не удалась:", e instanceof Error ? e.message : e);
+      return { ok: true, done: async () => undefined };
+    }
+  },
 };
+
+/** Какие действия считаются изменением цены или рекламы; названия совпадают с маршрутами сайта, чтобы отмена узнавалась с обеих сторон. */
+const QUOTA_KIND: Partial<Record<TgAction["type"] | "create_campaign" | "placements", string>> = { price: "price", price_edit: "price", club_discount: "club", pause: "toggle", resume: "toggle", deposit: "deposit", bid: "bid", daily_limit: "daily-limit", remove_nm: "nm", add_nm: "nm", minus_phrases: "minus", create_campaign: "create", placements: "placements" };
 
 /** Поручение: проверка ещё раз (карточка могла устареть), затем создание или удаление. */
 export async function runOrderAction(db: SupabaseClient, userId: string, action: OrderCreateAction | OrderDeleteAction): Promise<ExecResult> {
@@ -296,6 +313,15 @@ export async function runOrderAction(db: SupabaseClient, userId: string, action:
 
 const VIA_NOTE = { telegram: "Выполнено через Telegram по подтверждению владельца", site: "Выполнено из плана по подтверждению владельца", auto: "Агент выполнил шаг плана сам" } as const;
 
+function actionReceipt(action: TgAction, note: string) {
+  if (action.type === "price") return note + ". Цена со скидкой: " + action.currentRub + " → " + action.targetRub + " ₽";
+  if (action.type !== "price_edit") return note;
+  const discount = action.field === "discount";
+  const previous = discount ? action.prevDiscount : action.prevPrice;
+  return note + (discount ? ". Скидка: " : ". Цена: ") +
+    (previous == null ? "" : previous + " → ") + action.value + (discount ? "%" : " ₽");
+}
+
 /** Выполняет подтверждённое действие. Любой сбой превращается в понятное сообщение; наружу не попадают токены. */
 export async function executeTgAction(db: SupabaseClient, userId: string, action: TgAction, deps: Partial<ExecDeps> = {}): Promise<ExecResult> {
   const d = { ...defaultDeps, ...deps };
@@ -313,14 +339,17 @@ export async function executeTgAction(db: SupabaseClient, userId: string, action
   const name = logName(action);
   const targetId = "campaignId" in action ? Number(action.campaignId) : "advertId" in action ? Number(action.advertId) : null;
   const nmId = "nmId" in action ? Number(action.nmId) : null;
+  const quota = await d.quota(db, userId, action);
+  if (!quota.ok) return { ok: false, message: quota.message };
   let res: WbResult;
   try {
     res = await d.run(opened.token, action);
   } catch (e) {
     res = { ok: false, error: e instanceof Error ? safeSellerHubMessage(e.message, opened.token) : "Не удалось выполнить действие" };
   }
+  await quota.done(res.ok).catch(() => undefined);
   const error = res.error ? safeSellerHubMessage(res.error, opened.token) : undefined;
-  await d.log({ userId, agent: name.agent, action: name.action, targetId: Number.isFinite(targetId ?? NaN) ? targetId : null, nmId: Number.isFinite(nmId ?? NaN) ? nmId : null, request: { type: action.type, via: d.via }, result: res.ok ? "ok" : "error", message: res.ok ? VIA_NOTE[d.via] : (error ?? "Ошибка"), initiator: d.via === "auto" ? "agent" : "user" }).catch(() => undefined);
+  await d.log({ userId, agent: name.agent, action: name.action, targetId: Number.isFinite(targetId ?? NaN) ? targetId : null, nmId: Number.isFinite(nmId ?? NaN) ? nmId : null, request: { type: action.type, via: d.via }, result: res.ok ? "ok" : "error", message: res.ok ? actionReceipt(action, VIA_NOTE[d.via]) : (error ?? "Ошибка"), initiator: d.via === "auto" ? "agent" : "user" }).catch(() => undefined);
   // Снимок кабинета устарел и после неудачи тоже: запись могла дойти до WB.
   await d.invalidate(db, userId, sourcesFor(action)).catch(() => undefined);
   return res.ok ? { ok: true, message: "Готово, изменение принято Wildberries." } : { ok: false, message: friendlyWbError(error) };

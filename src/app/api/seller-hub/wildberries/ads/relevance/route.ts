@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { recordUsage } from "@/lib/seller-hub/tariffs/record";
 import { requireSellerHubUser } from "@/lib/seller-hub/access";
 import { shortHash, supabaseCacheStore } from "@/lib/seller-hub/data-cache";
 import { judgeQueryRelevance, RELEVANCE_PROTOCOL_VERSION, type QueryRelevance } from "@/lib/seller-hub/ads-query-relevance";
@@ -39,6 +40,7 @@ export async function POST(request: NextRequest) {
       queries,
     });
     await store.write(key, { results, costUsd }).catch(() => undefined);
+    await recordUsage(auth.user.id, "ads-queries", { costUsd });
     return NextResponse.json({ ok: true, results, reused: false, costUsd });
   } catch (error) {
     return NextResponse.json({ ok: false, error: error instanceof Error ? error.message : "Проверка не получилась" }, { status: 502 });

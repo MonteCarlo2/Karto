@@ -147,6 +147,8 @@ export function Navbar() {
   const isHome = pathname === "/"
   const [homeNavSolid, setHomeNavSolid] = React.useState(false)
   const hideImmersiveStudio =
+    // новая главная со своей шапкой
+    pathname === "/login" || pathname === "/new" || pathname.startsWith("/new/") ||
     pathname === "/studio/free" ||
     pathname.startsWith("/studio/descriptions") ||
     pathname.startsWith("/studio/auto-replies") ||
@@ -227,8 +229,6 @@ export function Navbar() {
           | {
               flowsLimit?: number;
               flowsUsed?: number;
-              demoFlowsLimit?: number;
-              demoFlowsUsed?: number;
               creativeLimit?: number;
               creativeUsed?: number;
               creditBalance?: number;
@@ -239,12 +239,6 @@ export function Navbar() {
           | undefined;
         const autoReplyFromPayload = data.autoReply as { balance?: number } | undefined;
         const labels: string[] = [];
-        if (s && s.demoFlowsLimit && s.demoFlowsLimit > 0) {
-          const left = Math.max(0, s.demoFlowsLimit - (s.demoFlowsUsed ?? 0));
-          if (left > 0) {
-            labels.push(left === 1 ? "1 демо-поток" : `${left} демо-потоков`);
-          }
-        }
         if (s && s.flowsLimit && s.flowsLimit > 0) {
           const left = Math.max(0, s.flowsLimit - (s.flowsUsed ?? 0));
           labels.push(left === 1 ? "1 поток" : `${left} потоков`);

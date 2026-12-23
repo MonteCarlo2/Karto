@@ -1,4 +1,5 @@
 import type { SellerHubMarketplaceId } from "./types";
+import { WB_CATEGORIES } from "./wb-token-info";
 
 export type SellerHubGuideStep = {
   title: string;
@@ -31,83 +32,39 @@ export type SellerHubApiGuide = {
 
 export const SELLER_HUB_API_GUIDE: Record<SellerHubMarketplaceId, SellerHubApiGuide> = {
   wildberries: {
-    apiKeyLabel: "Персональный API-токен Wildberries",
-    apiKeyPlaceholder: "Вставьте JWT-токен из кабинета WB",
+    apiKeyLabel: "API-токен Wildberries",
+    apiKeyPlaceholder: "Вставьте токен целиком: eyJhbGciOi…",
     cabinetName: "личный кабинет seller.wildberries.ru",
-    cabinetUrl: "https://seller.wildberries.ru",
-    scopesHint:
-      "Нужен персональный токен. Минимум — «Контент». Для полного Агента отметьте все категории ниже.",
-    scopes: [
-      {
-        label: "Контент",
-        purpose: "Карточки, артикулы, фото, категории и бренды",
-        required: true,
-      },
-      {
-        label: "Цены и скидки",
-        purpose: "Цена до скидки, скидка продавца и цена для покупателя",
-        required: false,
-      },
-      {
-        label: "Маркетплейс",
-        purpose: "FBS-остатки, заказы, FBS-поставки",
-        required: false,
-      },
-      {
-        label: "Аналитика",
-        purpose: "Остатки FBO, оборот, заказы и выкупы за 7 дней",
-        required: false,
-      },
-      {
-        label: "Поставки",
-        purpose: "FBO-поставки на склады Wildberries",
-        required: false,
-      },
-      {
-        label: "Продвижение",
-        purpose: "Календарь акций, участие SKU и рекламные кампании",
-        required: false,
-      },
-    ],
+    cabinetUrl: "https://seller.wildberries.ru/api-integrations",
+    scopesHint: "Нужен базовый токен. Минимум «Контент», для полной картины отметьте все категории ниже.",
+    scopes: WB_CATEGORIES.map((c) => ({ label: c.label, purpose: c.purpose, required: c.required === true })),
+    // Названия кнопок и порядок действий: документация WB, «Как создать персональный, базовый или тестовый токен».
     steps: [
       {
-        title: "Откройте «Интеграция по API»",
-        description:
-          "В seller.wildberries.ru нажмите иконку профиля в правом верхнем углу и выберите «Интеграция по API».",
+        title: "Откройте «Интеграции по API»",
+        description: "В кабинете продавца нажмите на профиль и выберите «Интеграции по API». Создавать токены может только владелец кабинета.",
       },
       {
         title: "Нажмите «+ Создать токен»",
-        description:
-          "На странице интеграций выберите карточку «Настраивайте интеграции с помощью API» и нажмите «+ Создать токен».",
+        description: "В открывшемся окне перейдите на вкладку «Для интеграции вручную».",
       },
       {
-        title: "Выберите «Персональный токен»",
-        description:
-          "На вкладке «Для интеграции вручную» обязательно выберите тип «Персональный токен» — базовый токен ограничен 5 запросами в час и не подходит для выгрузки каталога.",
+        title: "Выберите «Базовый токен»",
+        description: "Задайте понятное название, например KARTO, и выберите необходимые категории доступа.",
       },
       {
-        title: "Отметьте категории доступа",
-        description:
-          "Чем больше категорий отмечено, тем больше данных Агент подтянет из кабинета. Минимум — «Контент», рекомендуем сразу отметить все из списка ниже.",
-        bullets: [
-          "Контент — обязательно",
-          "Цены и скидки",
-          "Маркетплейс",
-          "Аналитика",
-          "Поставки",
-          "Продвижение",
-          "Уровень доступа: Чтение и запись",
-        ],
+        title: "Отметьте категории и уровень доступа",
+        description: "«Чтение и запись» нужно, чтобы по вашему подтверждению менять цены, рекламу и отвечать покупателям. «Только чтение» безопаснее, но менять мы ничего не сможем.",
+        bullets: WB_CATEGORIES.map((c) => c.label),
       },
       {
-        title: "Скопируйте токен в KARTO",
-        description:
-          "Нажмите «Создать токен», скопируйте значение целиком и вставьте в поле выше. После сохранения WB больше не покажет этот токен — храните его в надёжном месте.",
+        title: "Создайте и скопируйте токен",
+        description: "Нажмите «Создать», затем «Скопировать и закрыть» и вставьте токен в поле на этой странице. Второй раз WB его не покажет. Действует 180 дней.",
       },
     ],
     officialDocs: [
-      { label: "Документация WB API", url: "https://dev.wildberries.ru/openapi/api-information" },
-      { label: "Портал разработчика Wildberries", url: "https://openapi.wildberries.ru/" },
+      { label: "Инструкция Wildberries", url: "https://dev.wildberries.ru/docs/openapi/api-information#tag/authorization/Kak-sozdat-personalnyj-bazovyj-ili-testovyj-token" },
+      { label: "Какой токен выбрать", url: "https://dev.wildberries.ru/knowledge-base/articles/019d49a1-09b1-739f-967b-a804c0c93125" },
     ],
   },
   ozon: {

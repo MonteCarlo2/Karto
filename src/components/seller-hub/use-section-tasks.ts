@@ -6,6 +6,7 @@ import type { SellerTask, TaskCategory } from "@/lib/seller-hub/task-engine/type
 import type { SellerCatalogSnapshot } from "@/lib/seller-hub/types";
 import { TASK_CACHE } from "./task-cache";
 import { registerHubCache } from "./hub-cache-registry";
+import { useSellerHubDemo } from "./demo-context";
 
 const CACHE = registerHubCache(new Map<string, { at: number; tasks: SellerTask[] }>());
 const FRESH_MS = 5 * 60 * 1000;
@@ -16,7 +17,8 @@ const RANK: Record<string, number> = { critical: 0, important: 1, opportunity: 2
  * а «В задачи» ведёт в раздел «Задачи» уже с этой категорией. Кэшируется, чтобы при переходах между вкладками не грузить заново.
  */
 export function useSectionTasks(snapshot: SellerCatalogSnapshot | undefined, connected: boolean | undefined, categories: TaskCategory[], typePrefixes: string[] = []) {
-  const key = connected && snapshot ? `${snapshot.marketplaceId}:${snapshot.syncedAt}` : "";
+  const demo = useSellerHubDemo();
+  const key = !demo && connected && snapshot ? `${snapshot.marketplaceId}:${snapshot.syncedAt}` : "";
   const [state, setState] = useState<{ key: string; tasks: SellerTask[] } | null>(null);
 
   useEffect(() => {

@@ -18,6 +18,7 @@ export type SyncSourceId =
   | "feedbacks"
   | "blocked"
   | "tariffs"
+  | "jam_search"
   | "subscription"
   | "news"
   | "history";
@@ -125,6 +126,10 @@ export const SYNC_SOURCES: readonly SyncSource[] = [
   },
   {
     // Подписка «Джем»: от неё зависят расширенные данные и возможности агента. Меняется редко.
+    id: "jam_search", lane:"slow", title:"Поиск и позиции WB", everyMs: 6 * HOUR, priority: 6,
+    needs:["base","subscription"], endpoints:[{method:"POST",path:"/api/v2/search-report/table/details",calls:n=>2*(Math.floor(n/1000)+1)},{method:"POST",path:"/api/v2/search-report/product/search-texts",calls:()=>1}],
+  },
+  {
     id: "subscription",
     lane: "fast",
     title: "Подписка продавца «Джем»",

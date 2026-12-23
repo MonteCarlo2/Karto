@@ -1,5 +1,6 @@
 "use client";
 
+import { brandCreation, quotaChanged } from "@/lib/brand/creation-id";
 import { startTransition, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { motion } from "framer-motion";
@@ -383,6 +384,7 @@ export function BrandLogoStep({
         headers: {
           Authorization: `Bearer ${session.access_token}`,
           "Content-Type": "application/json",
+          "x-brand-creation": brandCreation(),
         },
         body: JSON.stringify({
           mode,
@@ -429,6 +431,7 @@ export function BrandLogoStep({
       }
       setError(msg);
     } finally {
+      quotaChanged();
       setGenerating(false);
       setSlotPhase("idle");
     }

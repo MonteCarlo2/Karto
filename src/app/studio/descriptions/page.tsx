@@ -1,5 +1,7 @@
 "use client";
 
+import { ToolQuota } from "@/components/tariffs/tool-quota";
+import { quotaChanged } from "@/lib/brand/creation-id";
 import { BackToWorkshop } from "@/components/workshop/back-to-workshop";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AnimatePresence, motion } from "framer-motion";
@@ -370,6 +372,7 @@ export default function SeoDescriptionsPage() {
     } catch {
       setError("Нет связи с сервером. Проверьте интернет и попробуйте ещё раз.");
     } finally {
+      quotaChanged();
       setIsGenerating(false);
     }
   };
@@ -603,6 +606,7 @@ export default function SeoDescriptionsPage() {
                   {isGenerating ? "Собираю…" : hasResults ? "Собрать заново" : "Собрать описание"}
                 </button>
               )}
+              <ToolQuota tool="seo" className="mt-2.5" />
             </div>
           </Panel>
 

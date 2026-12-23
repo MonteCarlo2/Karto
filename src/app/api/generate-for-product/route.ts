@@ -6,7 +6,7 @@ import { generateWithEvolinkGemini } from "@/lib/services/evolink-images";
 import { generateWaveSpeedImage } from "@/lib/services/wavespeed-images";
 import { getPublicUrl, saveBase64Image } from "@/lib/services/image-processing";
 import { CREDIT_PHOTO_4K } from "@/lib/credits-pricing";
-import { addCredits, consumeCredits, getCreditBalance, migrateLegacyCreativeToCredits } from "@/lib/credits";
+import { consumeCredits, getCreditBalance, migrateLegacyCreativeToCredits } from "@/lib/credits";
 
 /**
  * Генерация «Для товара» в Креативе — списание CREDIT_PHOTO_4K кредитов.
@@ -98,7 +98,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const { ok: debited, error: debitErr } = await consumeCredits(
+    const { ok: debited, error: debitErr, refund: giveBack } = await consumeCredits(
       supabase as any,
       user.id,
       CREDIT_PHOTO_4K
@@ -122,7 +122,7 @@ export async function POST(request: NextRequest) {
     refund = async () => {
       if (refunded) return;
       refunded = true;
-      await addCredits(supabase as any, user.id, CREDIT_PHOTO_4K);
+      await giveBack?.();
     };
 
     // Подготовка изображения товара (base64 "data:" или URL)

@@ -1,5 +1,7 @@
 "use client";
 
+import {useSellerHubDemo} from "./demo-context";
+import {jamMode} from "@/lib/seller-hub/jam";
 import { useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { ChevronDown, Lightbulb, Search } from "lucide-react";
@@ -33,18 +35,19 @@ function friendly(message: string): string {
 }
 
 /** Поиск и SEO: по каким запросам находят товар, где вы в выдаче и каких слов не хватает карточке. Только чтение, данные WB. */
-export function HubSeo({ snapshot, connected }: { snapshot?: SellerCatalogSnapshot; connected?: boolean }) {
+export function HubSeo({ snapshot, connected,initialNm }: { initialNm?:string;snapshot?: SellerCatalogSnapshot; connected?: boolean }) {
   const reduce = useReducedMotion();
   const items = useMemo(() => snapshot?.items ?? [], [snapshot]);
   /** Товары в порядке спроса: сначала те, что чаще заказывают. */
   const options = useMemo(() => {
     const orders = (nm: string) => snapshot?.funnel?.byNm?.[nm]?.orders ?? 0;
-    return [...items].sort((a, b) => orders(b.externalId) - orders(a.externalId)).slice(0, 60);
-  }, [items, snapshot?.funnel]);
-  const [nmId, setNmId] = useState<string>("");
+    return (initialNm?items.filter(i=>i.externalId===initialNm):[...items]).sort((a, b) => orders(b.externalId) - orders(a.externalId)).slice(0, 60);
+  }, [items, snapshot?.funnel,initialNm]);
+  const [nmId, setNmId] = useState<string>(initialNm??"");
   const [pickerOpen, setPickerOpen] = useState(false);
   const [pickerSearch, setPickerSearch] = useState("");
-  const selectedNm = nmId || options[0]?.externalId || "";
+  const demo = useSellerHubDemo();
+  const selectedNm = ["off","archive"].includes(jamMode(snapshot?.jam))?"":nmId || options[0]?.externalId || "";
   const selected = items.find((item) => item.externalId === selectedNm) ?? null;
   const [data, setData] = useState<{ nmId: string; texts: SellerSearchTexts; stale?: boolean } | null>(null);
   const [error, setError] = useState<{ nmId: string; message: string } | null>(null);
@@ -53,10 +56,11 @@ export function HubSeo({ snapshot, connected }: { snapshot?: SellerCatalogSnapsh
   const pagedPick = usePagedLimit(pickerSearch, 8, 8);
 
   const nowMs = snapshotTimeMs(snapshot);
-  const range = useMemo(() => lastFullDaysRange(nowMs || Date.parse("2026-01-01"), 7), [nowMs]);
+  const reportPeriod=initialNm?snapshot?.jamReport?.period:undefined;
+  const range = useMemo(() => reportPeriod?{dateFrom:reportPeriod.start,dateTo:reportPeriod.end}:lastFullDaysRange(nowMs || Date.parse("2026-01-01"), 7), [nowMs,reportPeriod]);
 
   useEffect(() => {
-    if (!connected || !selectedNm || !nowMs) return;
+    if (demo || !connected || !selectedNm || !nowMs) return;
     let cancelled = false;
     void loadSellerHubSearchTexts({
       nmId: Number(selectedNm),
@@ -79,9 +83,9 @@ export function HubSeo({ snapshot, connected }: { snapshot?: SellerCatalogSnapsh
     return () => {
       cancelled = true;
     };
-  }, [connected, selectedNm, nowMs, range, refreshKey]);
+  }, [demo, connected, selectedNm, nowMs, range, refreshKey]);
 
-  const shown = data && data.nmId === selectedNm ? data : null;
+  const shown = demo ? {nmId:selectedNm, stale:false, texts:{...range, loadedAt:snapshot?.syncedAt??"",nmId:selectedNm,rows:snapshot?.jamReport?.rows[selectedNm]?.phrases??[]}} : data && data.nmId === selectedNm ? data : null;
   const analysis = useMemo(
     () =>
       shown && selected

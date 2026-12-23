@@ -1,5 +1,7 @@
 /** Ключи синхронизированы с `src/app/brand/page.tsx` */
 
+import { BRAND_CREATION_KEY } from "./creation-id";
+
 export const LEGACY_BRAND_STORAGE_KEY = "karto-brand-draft";
 
 export function brandStorageKey(userId: string | null): string {
@@ -14,4 +16,5 @@ export function clearBrandLocalStorage(userId: string | null): void {
   window.localStorage.removeItem(`${scoped}:meta`);
   window.localStorage.removeItem(LEGACY_BRAND_STORAGE_KEY);
   window.localStorage.removeItem(`${LEGACY_BRAND_STORAGE_KEY}:meta`);
+  window.localStorage.removeItem(BRAND_CREATION_KEY);
 }

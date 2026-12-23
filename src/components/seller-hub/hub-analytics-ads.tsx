@@ -10,6 +10,7 @@ import { formatInt, formatRub, hub, hubNumeric, hubSans } from "./hub-ui";
 import { CompareChart } from "./hub-analytics-charts";
 import { BarRow, Card, chartColors, dayLabel, DeltaChip, EmptyNote, fmtPct, LoadingPage, ProductCell, SourceNote, StatBlock } from "./hub-analytics-ui";
 import { registerHubCache } from "./hub-cache-registry";
+import { useSellerHubDemo } from "./demo-context";
 
 /** WB отдаёт статистику рекламы не больше чем за 31 день за запрос. */
 const MAX_ADS_DAYS = 30;
@@ -26,6 +27,7 @@ const RETRY_PREV_MS = 65_000;
 
 /** Реклама в аналитике: расход, заказы по рекламе, ДРР, динамика, кампании и товары. Статистика WB, период не больше 30 дней. */
 export function HubAnalyticsAds({ snapshot, connected, days, funnel, funnelLoading }: { snapshot?: SellerCatalogSnapshot; connected?: boolean; days: number; funnel?: SellerFunnelSnapshot; funnelLoading?: boolean }) {
+  const demo = useSellerHubDemo();
   const adsDays = Math.min(days, MAX_ADS_DAYS);
   const campaigns = useMemo(() => snapshot?.ads?.campaigns ?? [], [snapshot?.ads]);
   const ids = useMemo(() => campaigns.map((c) => Number(c.id)).filter((id) => Number.isInteger(id) && id > 0), [campaigns]);
@@ -41,7 +43,7 @@ export function HubAnalyticsAds({ snapshot, connected, days, funnel, funnelLoadi
   }, [nowMs, adsDays]);
   const key = `${ids.join(",")}|${range.from}|${range.to}`;
   const [local, setLocal] = useState<Loaded | null>(null);
-  const state = local && local.key === key ? local : (adsCache.get(key)?.v ?? null);
+  const state: Loaded | null = demo ? snapshot?.adsStats ? { key, current: snapshot.adsStats, previous: snapshot.adsStatsPrev ?? null, prevStatus: "ok" } : null : local && local.key === key ? local : (adsCache.get(key)?.v ?? null);
   const setState = (v: Loaded | ((s: Loaded | null) => Loaded | null)) => {
     const next = typeof v === "function" ? v(adsCache.get(key)?.v ?? null) : v;
     if (next) adsCache.set(key, { at: Date.now(), v: next });
@@ -49,7 +51,7 @@ export function HubAnalyticsAds({ snapshot, connected, days, funnel, funnelLoadi
   };
 
   useEffect(() => {
-    if (!connected || ids.length === 0) return;
+    if (demo || !connected || ids.length === 0) return;
     const hit = adsCache.get(key);
     if (hit && Date.now() - hit.at < ADS_FRESH_MS && hit.v.prevStatus !== "loading") return;
     let cancelled = false;
@@ -80,7 +82,7 @@ export function HubAnalyticsAds({ snapshot, connected, days, funnel, funnelLoadi
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [connected, ids, range, key]);
+  }, [connected, ids, range, key, demo]);
 
   const ready = state != null && state.key === key;
   const stats = ready ? state.current : null;

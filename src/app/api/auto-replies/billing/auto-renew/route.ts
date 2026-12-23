@@ -69,8 +69,8 @@ export async function PATCH(request: NextRequest) {
 
   const message = body.autoRenew
     ? cardLabel && renewDateLabel
-      ? `Автопродление включено. С карты ${cardLabel} раз в 30 дней будет списываться ${info.monthlyPriceRub.toLocaleString("ru-RU")} ₽ (${packLine}). Следующее списание — ${renewDateLabel}.`
-      : `Автопродление включено. Списание ${info.monthlyPriceRub.toLocaleString("ru-RU")} ₽ раз в 30 дней (${packLine}).`
+      ? `Автопродление включено. С карты ${cardLabel} раз в месяц будет списываться ${info.monthlyPriceRub.toLocaleString("ru-RU")} ₽ (${packLine}). Следующее списание — ${renewDateLabel}.`
+      : `Автопродление включено. Списание ${info.monthlyPriceRub.toLocaleString("ru-RU")} ₽ раз в месяц (${packLine}).`
     : periodEndLabel
       ? cardLabel
         ? `Автопродление выключено. Карта ${cardLabel} остаётся привязанной. Пакет «Отзывы» действует до ${periodEndLabel} включительно — новых списаний не будет.`

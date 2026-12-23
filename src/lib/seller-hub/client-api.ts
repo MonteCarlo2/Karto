@@ -1,4 +1,5 @@
 import type { AcceptanceRow } from "@/lib/seller-hub/acceptance-slots";
+import type { WbTokenInfo } from "./wb-token-info";
 import { persistGet, persistSet } from "@/lib/seller-hub/persist";
 import type { HistoryPoint } from "@/lib/seller-hub/metric-history";
 import type { VisionResult } from "@/lib/seller-hub/card-vision-score";
@@ -110,6 +111,7 @@ export async function loadSellerHubWbConnectionStatus(): Promise<{
   ok: boolean;
   connected?: boolean;
   expiresAt?: string | null;
+  info?: WbTokenInfo | null;
   error?: string;
 }> {
   const res = await autoRepliesAuthorizedFetch("/api/seller-hub/wildberries/connection", {
@@ -120,12 +122,13 @@ export async function loadSellerHubWbConnectionStatus(): Promise<{
     ok?: boolean;
     connected?: boolean;
     expiresAt?: string | null;
+    info?: WbTokenInfo | null;
     error?: string;
   };
   if (!res.ok || !data.ok) {
     return { ok: false, error: data.error ?? httpErrorText(res.status) };
   }
-  return { ok: true, connected: data.connected === true, expiresAt: data.expiresAt ?? null };
+  return { ok: true, connected: data.connected === true, expiresAt: data.expiresAt ?? null, info: data.info ?? null };
 }
 
 export async function verifySellerHubConnection(input: {
@@ -1744,6 +1747,20 @@ export async function sendSellerHubAiChat(chatId: string | null, message: string
   return { ok: false, lost, error: data.error ?? httpErrorText(res.status) };
 }
 
+export async function clearSellerHubAiChatHistory(): Promise<{ ok: boolean; error?: string }> {
+  try {
+    const response = await autoRepliesAuthorizedFetch("/api/seller-hub/agents/chat", {
+      method: "POST",
+      body: JSON.stringify({ action: "clear-history" }),
+      timeoutMs: 20_000,
+    });
+    const data = await response.json();
+    return response.ok && data.ok ? { ok: true } : { ok: false, error: data.error ?? "Не удалось очистить историю" };
+  } catch {
+    return { ok: false, error: "Не удалось очистить историю. Попробуйте ещё раз." };
+  }
+}
+
 export async function closeSellerHubAiChat(chatId: string): Promise<void> {
   await autoRepliesAuthorizedFetch("/api/seller-hub/agents/chat", { method: "POST", body: JSON.stringify({ chatId, action: "close" }), timeoutMs: 20_000 }).catch(() => undefined);
 }
@@ -1768,7 +1785,7 @@ export async function loadSellerHubAiActivity(): Promise<{ ok: boolean; data?: A
 }
 
 /** Отметить шаг плана, который делает человек: «сделал», «пропустил» или сбросить отметку. */
-export async function markSellerHubPlanStep(id: string, stepIndex: number, status: "done" | "skipped" | "reset"): Promise<{ ok: boolean; error?: string }> {
+export async function markSellerHubPlanStep(id: string, stepIndex: number, status: "exclude" | "done" | "skipped" | "reset"): Promise<{ ok: boolean; error?: string }> {
   const res = await autoRepliesAuthorizedFetch("/api/seller-hub/agents/findings", { method: "POST", body: JSON.stringify({ id, action: "step", stepIndex, status }), timeoutMs: 20_000 });
   const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
   return res.ok && data.ok ? { ok: true } : { ok: false, error: data.error ?? httpErrorText(res.status) };

@@ -24,29 +24,36 @@ export function wbAuthorization(token: string): string {
 
 export function sellerHubSecretsKey(): string | null {
   const raw = process.env.AUTO_REPLY_SECRETS_KEY?.trim();
-  return raw ? raw : null;
+  return raw && raw !== "karto-auto-reply-dev-key" ? raw : null;
 }
 
 function deriveKey(raw: string): Buffer {
   return scryptSync(raw, SALT, 32);
 }
 
-export function encryptSellerHubWbToken(plain: string): string {
+export function encryptSellerHubWbToken(plain: string, userId: string): string {
   const raw = sellerHubSecretsKey();
   if (!raw) throw new SellerHubTokenKeyError();
   const iv = randomBytes(IV_LEN);
   const cipher = createCipheriv(ALGO, deriveKey(raw), iv);
+  cipher.setAAD(Buffer.from(JSON.stringify([SALT, userId])));
   const enc = Buffer.concat([cipher.update(plain, "utf8"), cipher.final()]);
   const tag = cipher.getAuthTag();
-  return `${iv.toString("base64")}.${tag.toString("base64")}.${enc.toString("base64")}`;
+  return `v2.${iv.toString("base64")}.${tag.toString("base64")}.${enc.toString("base64")}`;
 }
 
-export function decryptSellerHubWbToken(ciphertext: string): string {
+export function decryptSellerHubWbToken(ciphertext: string, userId: string): string {
   const raw = sellerHubSecretsKey();
   if (!raw) throw new SellerHubTokenKeyError();
-  const [ivB64, tagB64, dataB64] = ciphertext.split(".");
+
+  const parts = ciphertext.split(".");
+  const bound = parts.length === 4 && parts[0] === "v2";
+  if (bound) parts.shift();
+  if (parts.length !== 3) throw new Error("Invalid ciphertext");
+  const [ivB64, tagB64, dataB64] = parts;
   if (!ivB64 || !tagB64 || !dataB64) throw new Error("Invalid ciphertext");
-  const decipher = createDecipheriv(ALGO, deriveKey(raw), Buffer.from(ivB64, "base64"));
+  const decipher = createDecipheriv(ALGO, deriveKey(raw), Buffer.from(ivB64, "base64"), { authTagLength: 16 });
+  if (bound) decipher.setAAD(Buffer.from(JSON.stringify([SALT, userId])));
   decipher.setAuthTag(Buffer.from(tagB64, "base64"));
   return Buffer.concat([decipher.update(Buffer.from(dataB64, "base64")), decipher.final()]).toString("utf8");
 }
@@ -67,6 +74,7 @@ export function logSellerHubTokenIssue(kind: "missing" | "unavailable" | "unread
 }
 
 export type SellerHubSecretDb = {
+  upgradeHub?(userId: string, previous: string, next: string): Promise<void>;
   findHub(userId: string): Promise<{ ciphertext: string } | null>;
   upsertHub(userId: string, ciphertext: string): Promise<void>;
   deleteHub(userId: string): Promise<void>;
@@ -87,8 +95,11 @@ export async function openSellerHubWbToken(userId: string, db: SellerHubSecretDb
   }
   if (!row?.ciphertext) return { ok: false, reason: "missing" };
   try {
-    const token = decryptSellerHubWbToken(row.ciphertext);
+    const token = decryptSellerHubWbToken(row.ciphertext, userId);
     if (!token.trim()) return { ok: false, reason: "unreadable" };
+    if (process.env.MARKETPLACE_UPGRADE_ON_READ === "1" && db.upgradeHub && !row.ciphertext.startsWith("v2.")) {
+      await db.upgradeHub(userId, row.ciphertext, encryptSellerHubWbToken(token, userId)).catch(() => logSellerHubTokenIssue("unavailable"));
+    }
     return { ok: true, token };
   } catch (error) {
     if (error instanceof SellerHubTokenKeyError) return { ok: false, reason: "unavailable" };
@@ -161,7 +172,7 @@ function publicFailure(error: unknown, token: string, fallback: string): string 
 async function confirmStored(userId: string, db: SellerHubSecretDb, token: string): Promise<boolean> {
   const row = await db.findHub(userId);
   if (!row) return false;
-  return decryptSellerHubWbToken(row.ciphertext) === token;
+  return decryptSellerHubWbToken(row.ciphertext, userId) === token;
 }
 
 export async function connectSellerHubWbToken(
@@ -174,10 +185,10 @@ export async function connectSellerHubWbToken(
   if (!trimmed) return { ok: false, error: "Укажите API-токен Wildberries", keepLocal: true };
   if (!sellerHubSecretsKey()) return { ok: false, error: SAVE_ERROR, keepLocal: true };
   const existing = await openSellerHubWbToken(userId, db);
-  if (existing.ok) {
-    return { ok: false, error: "Кабинет уже подключён. Замена токена — отдельное действие.", keepLocal: true };
-  }
-  if (existing.reason !== "missing") return { ok: false, error: READ_ERROR, keepLocal: true };
+  if (existing.ok === false && existing.reason === "unavailable") return { ok: false, error: READ_ERROR, keepLocal: true };
+  // Токен на сервере уже есть (или не читается): человек вставил ключ сам, значит хочет именно его.
+  // Замена сначала проверяет новый токен и при неудаче оставляет прежний, поэтому ничего не теряется.
+  if (existing.ok || existing.reason !== "missing") return replaceSellerHubWbToken(userId, trimmed, db, verify);
   let checked: WbTokenCheck;
   try {
     checked = await verify(trimmed);
@@ -185,7 +196,7 @@ export async function connectSellerHubWbToken(
     return { ok: false, error: publicFailure(error, trimmed, VERIFY_ERROR), keepLocal: true };
   }
   try {
-    await db.upsertHub(userId, encryptSellerHubWbToken(trimmed));
+    await db.upsertHub(userId, encryptSellerHubWbToken(trimmed, userId));
     if (!(await confirmStored(userId, db, trimmed))) throw new Error("confirm");
   } catch {
     try {
@@ -264,7 +275,7 @@ export async function replaceSellerHubWbToken(
   } catch (error) {
     return { ok: false, error: publicFailure(error, trimmed, VERIFY_ERROR), keepLocal: true };
   }
-  const nextCipher = encryptSellerHubWbToken(trimmed);
+  const nextCipher = encryptSellerHubWbToken(trimmed, userId);
   try {
     await db.upsertHub(userId, nextCipher);
     if (!(await confirmStored(userId, db, trimmed))) {

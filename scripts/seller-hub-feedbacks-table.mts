@@ -46,7 +46,7 @@ if (error || !data?.api_key_ciphertext || typeof data.user_id !== "string") {
   process.exit(1);
 }
 
-const token = decryptSellerHubWbToken(data.api_key_ciphertext);
+const token = decryptSellerHubWbToken(data.api_key_ciphertext, data.user_id);
 const userId = data.user_id;
 
 console.error("[feedbacks-table] funnel…");

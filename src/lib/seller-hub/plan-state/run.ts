@@ -21,6 +21,8 @@ import { planProducts, type OwnerLimits, type PlanProduct } from "./from-snapsho
 import { renderPlanText } from "./render";
 import { toStrategy } from "./to-strategy";
 import { PLAN_VERSION, writePlan, type PlanAsk, type WrittenPlan } from "./write";
+import { ensureTariff } from "@/lib/seller-hub/tariffs/guard";
+import { tariffProducts } from "@/lib/seller-hub/tariffs/products";
 
 const MARKETPLACE = "wildberries";
 /** Сколько планов пишется за один проход: пересчёт не должен надолго задерживаться, остальные дождутся следующего. */
@@ -133,7 +135,10 @@ export async function runPlans(input: { db: SupabaseClient; userId: string; snap
   busy.add(userId);
   try {
     const ask = input.ask ?? planAsk;
-    const products = planProducts(snapshot, input.tasks, await ownerLimits(db, userId), await loadCardQuality(db, userId, snapshot.items));
+    // По тарифу планы только для самых продающихся товаров, на «Старте» лишь по нескольким самым денежным.
+    const plan = await ensureTariff(db, userId);
+    const allowed = plan ? tariffProducts(snapshot, plan.planProducts ?? plan.products) : null;
+    const products = planProducts(snapshot, input.tasks, await ownerLimits(db, userId), await loadCardQuality(db, userId, snapshot.items)).filter((p) => !allowed || allowed.has(p.nmId));
     const nowIso = new Date(nowMs).toISOString();
 
     const { data: rows, error } = await db.from("seller_hub_ai_findings").select("id, task_id, signal_fp, status, owner_accepted, strategy_state, last_seen_at, algorithm_view").eq("user_id", userId).eq("marketplace_id", MARKETPLACE).eq("origin", "signal");

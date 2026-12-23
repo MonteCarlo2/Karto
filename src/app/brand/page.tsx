@@ -10,6 +10,7 @@ import { BrandLogoStep } from "@/components/brand/brand-logo-step";
 import { BrandDescriptionInput } from "@/components/brand/brand-description-input";
 import { BrandNameGeneration } from "@/components/brand/brand-name-generation";
 import { BrandNameHeroInput } from "@/components/brand/brand-name-hero-input";
+import { ToolQuota } from "@/components/tariffs/tool-quota";
 import { createBrowserClient } from "@/lib/supabase/client";
 import { mergePersistedIntoBrandDraft } from "@/lib/brand/merge-brand-draft";
 import {
@@ -891,7 +892,7 @@ export default function BrandPage() {
           }`}
         >
           {showNameGen ? (
-            <div className="flex w-full min-h-0 flex-1 flex-col pb-8">
+            <div className="flex w-full min-h-0 flex-1 flex-col pb-8 lg:pl-[150px]">
               <BrandNameGeneration
                 niche={draft.niche}
                 description={draft.description}
@@ -1165,6 +1166,12 @@ export default function BrandPage() {
           )}
         </motion.div>
       </main>
+
+      {showNameGen || (activeStep === 6 && draft.logoMode === "generate") ? (
+        <div className="pointer-events-none absolute inset-x-4 bottom-[92px] z-20 flex justify-center md:bottom-8">
+          <ToolQuota tool="brand" className="pointer-events-auto max-w-[600px] text-center" />
+        </div>
+      ) : null}
 
       <div className="absolute bottom-7 left-6 right-6 z-20 flex flex-wrap items-center justify-between gap-3 md:left-auto md:right-9">
         <button

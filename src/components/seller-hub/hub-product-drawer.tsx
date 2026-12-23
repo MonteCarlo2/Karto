@@ -46,6 +46,7 @@ export function HubProductDrawer({
   onOpenPrices,
   onPatched,
   connected,
+  demo = false,
 }: {
   item: SellerCatalogItem;
   promotions?: SellerPromotionRow[];
@@ -53,6 +54,7 @@ export function HubProductDrawer({
   onOpenPrices?: (itemId: string) => void;
   onPatched?: (patch: Partial<SellerCatalogItem> & { id: string }) => void;
   connected?: boolean;
+  demo?: boolean;
 }) {
   const photos = useMemo(() => {
     const raw = item.imageUrls?.length ? item.imageUrls : item.imageUrl ? [item.imageUrl] : [];
@@ -118,7 +120,7 @@ export function HubProductDrawer({
   }, [item.externalId]);
 
   useEffect(() => {
-    if (!connected) return;
+    if (!connected || demo) return;
     const nmId = Number(item.externalId);
     if (!Number.isFinite(nmId)) return;
     let cancelled = false;
@@ -153,7 +155,7 @@ export function HubProductDrawer({
     };
     // Читаем карточку один раз на артикул. onPatched обновляет таблицу и не должен запускать повторный запрос.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [connected, item.externalId]);
+  }, [connected, item.externalId, demo]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -176,7 +178,7 @@ export function HubProductDrawer({
   }, [menuOpen]);
 
   useEffect(() => {
-    if (!editing || !categoryOpen || !connected) return;
+    if (!editing || !categoryOpen || !connected || demo) return;
     const query = category.trim().replace(/ё/gi, "е");
     const timer = window.setTimeout(() => {
       setSubjectsNote("Ищу предметы WB…");
@@ -192,9 +194,14 @@ export function HubProductDrawer({
       });
     }, 250);
     return () => window.clearTimeout(timer);
-  }, [editing, categoryOpen, category, connected]);
+  }, [editing, categoryOpen, category, connected, demo]);
 
   async function sendPhoto(file: File, photoNumber: number, index: number | null) {
+    if (demo) {
+      const url = URL.createObjectURL(file);
+      setGallery(current => index == null ? [...current, url] : current.map((src, i) => i === index ? url : src));
+      setPriceNote("Фото изменено только в демо-магазине."); setMenuOpen(false); return;
+    }
     const nmId = Number(item.externalId);
     if (!connected || !Number.isFinite(nmId)) {
       setPriceNote("Кабинет не подключён.");
@@ -214,6 +221,10 @@ export function HubProductDrawer({
   }
 
   async function removePhoto() {
+    if (demo) {
+      if (gallery.length <= 1) { setPriceNote("Последнее фото не удаляю."); return; }
+      setGallery(current => current.filter((_, i) => i !== photoIndex)); setPhotoIndex(0); setMenuOpen(false); setPriceNote("Фото убрано только в демо-магазине."); return;
+    }
     const nmId = Number(item.externalId);
     const keep = gallery.filter((url, i) => i !== photoIndex && url.startsWith("http"));
     if (!connected || !Number.isFinite(nmId)) {
@@ -243,6 +254,7 @@ export function HubProductDrawer({
   }
 
   async function persistOrder(nextPhotos: string[]) {
+    if (demo) { onPatched?.({ id: item.id, imageUrl: nextPhotos[0], imageUrls: nextPhotos }); setPriceNote("Порядок изменён только в демо-магазине."); return true; }
     const nmId = Number(item.externalId);
     if (!connected || !Number.isFinite(nmId)) {
       setPriceNote("Кабинет не подключён.");
@@ -281,6 +293,7 @@ export function HubProductDrawer({
   }
 
   async function sendVideo(file: File) {
+    if (demo) { setVideoUrl(URL.createObjectURL(file)); setPriceNote("Видео добавлено только в демо-магазине."); return; }
     const nmId = Number(item.externalId);
     if (!connected || !Number.isFinite(nmId)) {
       setPriceNote("Кабинет не подключён.");
@@ -463,7 +476,7 @@ export function HubProductDrawer({
           <input ref={addRef} type="file" accept="image/jpeg,image/png,image/webp,image/bmp,image/gif" className="sr-only" onChange={(event) => { const file = event.target.files?.[0]; if (file) void sendPhoto(file, gallery.length + 1, null); event.target.value = ""; }} />
           <input ref={videoRef} type="file" accept="video/mp4,video/quicktime,.mp4,.mov" className="sr-only" onChange={(event) => { const file = event.target.files?.[0]; if (file) void sendVideo(file); event.target.value = ""; }} />
 
-          <div className="mt-4 flex flex-wrap gap-2">
+          {!demo && <div className="mt-4 flex flex-wrap gap-2">
             <a
               href="/studio/visual"
               onClick={() =>
@@ -490,7 +503,7 @@ export function HubProductDrawer({
             >
               <span className="inline-flex min-h-[36px] items-center rounded-[4px] border bg-white px-3.5 text-[13px] font-semibold" style={{ borderColor: hub.ink, color: hub.ink }}>Собрать описание</span>
             </a>
-          </div>
+          </div>}
           {editing ? (
             <div className="mt-4 grid grid-cols-2 gap-3">
               <label className="rounded-[4px] border bg-white px-3.5 py-2.5" style={{ borderColor: hub.ink }}>
@@ -586,7 +599,7 @@ export function HubProductDrawer({
             ) : (
               <>
               <DescriptionView text={description} />
-              <CardSellability
+              {!demo && <CardSellability
                 title={title}
                 description={description}
                 brand={item.brand}
@@ -598,7 +611,7 @@ export function HubProductDrawer({
                     ? `${item.dimensions?.length}×${item.dimensions?.width}×${item.dimensions?.height} см`
                     : null
                 }
-              />
+              />}
               </>
             )}
           </div>
@@ -715,6 +728,9 @@ export function HubProductDrawer({
                     if (dimsBroken || dimCleared) {
                       notes.push(dimsBroken ? "Габариты — это числа в сантиметрах." : "Пустое поле не стирает габарит на WB. Впишите число или нажмите «Выйти».");
                       failed = true;
+                    } else if (demo) {
+                      onPatched?.({ id: item.id, title: title.trim(), description, vendorCode: vendorCode.trim(), dimensions: { length: nextLength, width: nextWidth, height: nextHeight }, price: nextPrice, discountPercent: nextDiscount, discountedPrice: Math.round(nextPrice * (1 - nextDiscount / 100)), stockFbs: fbsChanged ? nextFbs : item.stockFbs, totalStock: fbsChanged ? (item.stockFbo ?? 0) + nextFbs : item.totalStock });
+                      notes.push("Изменения сохранены только в демо-магазине.");
                     } else if (!connected || !Number.isFinite(nmId)) {
                       if (cardChanged || priceChanged || fbsChanged) {
                         notes.push("Кабинет не подключён.");

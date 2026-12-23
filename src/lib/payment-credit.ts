@@ -1,6 +1,8 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { clearDemoFlowIfHasPaid } from "@/lib/demo-flow-server";
+import { addMonths } from "@/lib/seller-hub/tariffs/checkout";
+import { PACK_MONTHS } from "@/lib/subscription";
 
 export type PlanType = "flow" | "creative";
 
@@ -15,6 +17,7 @@ export async function creditSubscription(
   addVolume: number
 ): Promise<{ ok: boolean; error?: string }> {
   const now = new Date().toISOString();
+  const until = new Date(addMonths(Date.parse(now), PACK_MONTHS)).toISOString();
   const { data: row } = await supabase
     .from("user_subscriptions")
     .select("id, plan_volume")
@@ -26,7 +29,7 @@ export async function creditSubscription(
     const newVolume = (row.plan_volume ?? 0) + addVolume;
     const { error } = await supabase
       .from("user_subscriptions")
-      .update({ plan_volume: newVolume, period_start: now })
+      .update({ plan_volume: newVolume, period_start: now, expires_at: until })
       .eq("user_id", userId)
       .eq("plan_type", planType);
     if (error) {
@@ -45,6 +48,7 @@ export async function creditSubscription(
     plan_type: planType,
     plan_volume: addVolume,
     period_start: now,
+    expires_at: until,
     flows_used: 0,
     creative_used: 0,
   });

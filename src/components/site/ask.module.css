@@ -1,0 +1,41 @@
+.dlg { margin: auto; padding: 0; border: 0; background: transparent; max-width: calc(100vw - 24px); overflow: visible; }
+.dlg::backdrop { background: rgba(8, 24, 16, .42); backdrop-filter: blur(6px); animation: fade .35s var(--ease, ease); }
+.card { width: min(560px, calc(100vw - 24px)); border-radius: 32px; background: #FBFAF6; box-shadow: 0 40px 90px -30px rgba(3, 30, 18, .6), 0 0 0 1px rgba(10, 10, 10, .06); animation: rise .5s var(--ease, ease); overflow: hidden; }
+.head { position: relative; display: grid; justify-items: center; gap: 4px; padding: 30px 28px 24px; text-align: center; background: linear-gradient(180deg, #E4F8B4 0%, #F3F9DC 70%, #FBFAF6 100%); }
+.head h2 { margin-top: 10px; font-family: var(--display); font-size: 28px; font-weight: 400; letter-spacing: -.045em; line-height: 1.1; }
+.head p { font-size: 15.5px; line-height: 23px; color: var(--muted); max-width: 400px; }
+.steps { display: flex; gap: 6px; margin-top: 14px; list-style: none; }
+.steps li { width: 34px; height: 5px; border-radius: 3px; background: rgba(3, 69, 42, .16); transition: background-color .5s var(--ease, ease); }
+.steps li.on { background: var(--deep); }
+.x { position: absolute; right: 16px; top: 16px; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; color: var(--deep); transition: background-color .3s; }
+.x:hover { background: rgba(3, 69, 42, .1); }
+.body { display: grid; gap: 18px; padding: 24px 28px 28px; }
+.field { display: grid; gap: 8px; }
+.field > span { font-size: 14px; font-weight: 650; }
+.field small { font-size: 13px; color: var(--muted); }
+.field textarea, .mail, .codeIn { width: 100%; border-radius: 18px; background: #fff; box-shadow: inset 0 0 0 1.5px rgba(10, 10, 10, .12); font-size: 16px; line-height: 24px; transition: box-shadow .3s; }
+.field textarea { padding: 14px 16px; resize: none; }
+.mail { display: flex; align-items: center; gap: 10px; padding: 0 16px; height: 54px; color: var(--muted); }
+.mail input { flex: 1; min-width: 0; height: 100%; font-size: 16px; color: var(--ink); background: transparent; outline: 0; }
+.field textarea:focus, .mail:focus-within, .codeIn:focus { outline: 0; box-shadow: inset 0 0 0 2px var(--deep); }
+.codeIn { height: 62px; text-align: center; font-size: 28px; font-weight: 700; letter-spacing: .5em; font-variant-numeric: tabular-nums; padding-left: .5em; }
+.lead { font-size: 16px; line-height: 25px; color: var(--muted); }
+.lead b { color: var(--ink); }
+.trap { position: absolute; left: -9999px; width: 1px; height: 1px; opacity: 0; }
+.err { padding: 12px 14px; border-radius: 14px; background: #FDECEA; color: #A3261B; font-size: 14.5px; line-height: 21px; }
+.go { display: flex; align-items: center; justify-content: center; gap: 10px; height: 60px; border-radius: 999px; background: var(--lime); border: 1.5px solid var(--lime-edge); color: var(--deep); font-size: 17.5px; font-weight: 700; box-shadow: 0 20px 32px -18px rgba(120, 190, 20, .95); transition: transform .4s var(--ease, ease), opacity .3s; }
+.go:hover:not(:disabled) { transform: translateY(-2px); }
+.go:disabled { opacity: .5; cursor: default; }
+.links { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.links button { font-size: 14.5px; font-weight: 600; color: var(--deep); text-decoration: underline; text-underline-offset: 4px; }
+.links button:disabled { color: var(--subtle); text-decoration: none; cursor: default; }
+.done { justify-items: center; text-align: center; padding: 40px 32px 36px; }
+.ok { display: grid; place-items: center; width: 68px; height: 68px; border-radius: 50%; background: var(--lime); color: var(--deep); }
+.done p { max-width: 380px; font-size: 16px; line-height: 25px; color: var(--muted); }
+.done .go { width: 100%; }
+.spin { animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes fade { from { opacity: 0; } }
+@keyframes rise { from { opacity: 0; transform: translateY(18px) scale(.98); } }
+@media (prefers-reduced-motion: reduce) { .card, .dlg::backdrop { animation: none; } }
+.mail input:focus, .mail input:focus-visible { outline: none; box-shadow: none; }

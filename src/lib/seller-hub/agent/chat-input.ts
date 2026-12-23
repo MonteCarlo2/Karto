@@ -1,3 +1,4 @@
+import {jamReport,searchSummary} from "../jam";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { listOrders } from "@/lib/seller-hub/orders/repository";
 import { orderSummary, scheduleText } from "@/lib/seller-hub/orders/types";
@@ -12,6 +13,8 @@ import { SyncStore } from "@/lib/seller-hub/sync/store";
 import { listSellerHubTasks } from "@/lib/seller-hub/task-engine/repository";
 import type { SellerCatalogSnapshot } from "@/lib/seller-hub/types";
 import type { runChatTurn } from "./chat-run";
+import { ensureTariff } from "@/lib/seller-hub/tariffs/guard";
+import { tariffProducts } from "@/lib/seller-hub/tariffs/products";
 
 const MARKETPLACE = "wildberries";
 
@@ -26,7 +29,10 @@ export async function buildChatInput(db: SupabaseClient, userId: string): Promis
   const built = await composeSnapshot(new SyncStore(db), db, { userId: userId, marketplaceId: MARKETPLACE });
   if (!built) return null;
   const nowMs = Date.now();
-  const [products, tasks] = await Promise.all([loadScenarioProducts(db, userId, built.snapshot, nowMs), listSellerHubTasks(userId, MARKETPLACE)]);
+  const [everyProduct, tasks, plan] = await Promise.all([loadScenarioProducts(db, userId, built.snapshot, nowMs), listSellerHubTasks(userId, MARKETPLACE), ensureTariff(db, userId)]);
+  // По тарифу агент разбирает самые продающиеся товары; список названий остаётся полным.
+  const allowed = plan ? tariffProducts(built.snapshot, plan.products) : null;
+  const products = allowed ? everyProduct.filter((p) => allowed.has(p.nmId)) : everyProduct;
   const tasksByNm = new Map<string, string[]>();
   for (const t of tasks) {
     if (!t.nmId || (t.status !== "active" && t.status !== "in_progress")) continue;
@@ -84,6 +90,21 @@ export async function buildChatInput(db: SupabaseClient, userId: string): Promis
   const cabinetExtra = {
     // Поручения владельца: чтобы агент мог ответить «что у меня запланировано» и не создавал дубли.
     standing_orders: ordersForChat,
+    search_wb:(()=>{
+      const report=jamReport(snap,Date.now(),true);
+      if(!report)return undefined;
+      const rows=Object.entries(report.rows);
+      const named=new Map(snap.items.map(item=>[item.externalId,item.title]));
+      const comparable=rows.filter(([id,r])=>(!allowed||allowed.has(id))&&r.position!=null);
+      const describe=([nmId,r]:typeof comparable[number])=>({nmId,title:named.get(nmId)?.slice(0,80),
+        position:r.position,previous:r.previous?.position,visibility:r.visibility,orders:r.orders,previous_orders:r.previous?.orders});
+      const loss=(r:typeof comparable[number][1])=>r.previous?.position && r.position ? r.position-r.previous.position : 0;
+      return {leaders:comparable.filter(([,r])=>r.position!<=10).sort((a,b)=>a[1].position!-b[1].position!).slice(0,10).map(describe),
+        largest_drops:comparable.filter(([,r])=>loss(r)>0).sort((a,b)=>loss(b[1])-loss(a[1])).slice(0,10).map(describe),
+        period:report.period,previous:report.prior,...searchSummary(report.rows),
+        top10:rows.filter(([,r])=>r.position&&r.position<=10).length,top100:rows.filter(([,r])=>r.position&&r.position<=100).length,
+        query_examples:rows.filter(([id,r])=>(!allowed||allowed.has(id))&&r.phrases?.length).slice(0,25).map(([nmId,r])=>({nmId,terms:r.phrases!.slice(0,3).map(p=>({query:p.text.slice(0,100),position:p.avgPosition,orders:p.orders}))}))};
+    })(),
     orders_by_day: dailySeries,
     // Та же сумма, что «Зависший капитал» в разделе «Товары»: закупка штук сверх темпа продаж за 28 дней.
     frozen_capital_rub_by_cost: frozenPurchase(snap.items, snap.realization ?? null),

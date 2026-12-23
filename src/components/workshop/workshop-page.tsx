@@ -7,6 +7,8 @@ import { AnimatePresence } from "framer-motion";
 import { ArrowRight, Check, HelpCircle, Package } from "lucide-react";
 import { createBrowserClient } from "@/lib/supabase/client";
 import { GalleryProxiedImg } from "@/components/media/gallery-proxied-img";
+import { Fragment } from "react";
+import { useSellerHubDemo } from "@/components/seller-hub/demo-context";
 import { AgentShell } from "@/components/agent/agent-shell";
 import { hubSerif } from "@/components/seller-hub/hub-ui";
 import { fetchUserBrandOnboarding } from "@/lib/brand/user-brand-onboarding-db";
@@ -98,7 +100,7 @@ function flowPhoto(p: Project): string | null {
   return loadFlowSessionPhoto(p.id) || p.photoUrl || p.previewUrl || null;
 }
 
-function useWorkshopData() {
+function useWorkshopData(demo: boolean) {
   const [flows, setFlows] = useState<Load<Project[]>>({ state: "loading", data: [] });
   const [seo, setSeo] = useState<SeoHistoryItem[]>([]);
   const [names, setNames] = useState<NameIdea[]>([]);
@@ -165,8 +167,8 @@ function useWorkshopData() {
   }, []);
 
   useEffect(() => {
-    void load();
-  }, [load]);
+    if (!demo) void load();
+  }, [load, demo]);
 
   return { flows, seo, names, brand, reload: load };
 }
@@ -195,12 +197,13 @@ function Tool({
   children?: ReactNode;
   className?: string;
 }) {
+  const demo = useSellerHubDemo();
   const about = TOOL_ABOUT[id];
   return (
     <section className={`flex min-w-0 flex-col overflow-hidden rounded-[30px] border border-[rgba(1,20,8,0.18)] bg-white transition-[border-color,box-shadow] duration-300 hover:border-[rgba(1,20,8,0.34)] hover:shadow-[0_30px_60px_-44px_rgba(1,20,8,0.45)] ${className}`}>
-      <Link href={href} tabIndex={-1} aria-hidden className="m-2 block flex-1 overflow-hidden rounded-[24px] p-4 sm:p-6" style={{ background: tint }}>
+      {demo ? <div aria-hidden className="m-2 flex-1 overflow-hidden rounded-[24px] p-4 sm:p-6" style={{ background: tint }}><div className={previewHeight}>{preview}</div></div> : <Link href={href} tabIndex={-1} aria-hidden className="m-2 block flex-1 overflow-hidden rounded-[24px] p-4 sm:p-6" style={{ background: tint }}>
         <div className={`h-full ${previewHeight}`}>{preview}</div>
-      </Link>
+      </Link>}
       <div className="px-5 pb-5 pt-3 sm:px-6">
         <div className="flex items-center gap-2.5">
           <h2 className="text-[28px] font-semibold leading-tight tracking-tight text-[#011408]" style={hubSerif}>
@@ -212,7 +215,7 @@ function Tool({
         </div>
         <div className="mt-1.5 flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
           <p className="min-w-[240px] max-w-[56ch] flex-1 text-[15px] leading-relaxed text-[#45564C]">{about.short}</p>
-          <Link
+          {demo ? <button disabled className="h-12 rounded-full bg-[#eef0eb] px-6 text-sm font-medium text-[#526159]">Только просмотр</button> : <Link
             href={href}
             className={`group/btn inline-flex h-12 shrink-0 items-center gap-2 rounded-full px-6 text-[15px] font-bold outline-none transition-colors focus-visible:ring-2 focus-visible:ring-[#579400] ${
               primary ? "bg-[#B9FF4B] !text-[#011408] hover:bg-[#A8F032]" : "border border-[rgba(1,20,8,0.2)] hover:border-[#011408]"
@@ -220,10 +223,10 @@ function Tool({
           >
             {action}
             <ArrowRight className="h-4 w-4 transition-transform group-hover/btn:translate-x-0.5" />
-          </Link>
+          </Link>}
         </div>
       </div>
-      {children ? <div className="border-t border-[rgba(1,20,8,0.1)] bg-[#FBFCF9] px-5 py-4 sm:px-6">{children}</div> : null}
+      {!demo && children ? <div className="border-t border-[rgba(1,20,8,0.1)] bg-[#FBFCF9] px-5 py-4 sm:px-6">{children}</div> : null}
     </section>
   );
 }
@@ -409,7 +412,9 @@ type DialogId = { kind: "flows" | "seo" | "brand" } | { kind: "about"; tool: Too
 
 export function WorkshopPage() {
   const router = useRouter();
-  const { flows, seo, names, brand, reload } = useWorkshopData();
+  const demo = useSellerHubDemo();
+  const Shell = demo ? Fragment : AgentShell;
+  const { flows, seo, names, brand, reload } = useWorkshopData(demo);
   const [dialog, setDialog] = useState<DialogId | null>(null);
   const close = useCallback(() => setDialog(null), []);
   const about = useCallback((tool: ToolId) => setDialog({ kind: "about", tool }), []);
@@ -426,7 +431,7 @@ export function WorkshopPage() {
   const aboutTool = dialog?.kind === "about" ? TOOL_ABOUT[dialog.tool] : null;
 
   return (
-    <AgentShell>
+    <Shell>
       <PreviewMotion />
       <div className="relative w-full px-4 pb-16 sm:px-8">
         <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-[200px] [background-image:radial-gradient(rgba(1,20,8,0.13)_1px,transparent_1px)] [background-size:22px_22px] [mask-image:linear-gradient(to_bottom,black,transparent)]" />
@@ -435,7 +440,7 @@ export function WorkshopPage() {
           <h1 className="text-[clamp(2.25rem,4vw,3.25rem)] font-semibold leading-none tracking-tight text-[#011408]" style={hubSerif}>
             Мастерская
           </h1>
-          <p className="mt-2 text-[15.5px] leading-relaxed text-[#45564C]">Дополнительные инструменты: создают контент и считают, когда это нужно вашему магазину.</p>
+          <p className="mt-2 text-[15.5px] leading-relaxed text-[#45564C]">{demo ? "В демо можно посмотреть примеры и описания. Чтобы запустить инструмент, откройте свой кабинет." : "Дополнительные инструменты: создают контент и считают, когда это нужно вашему магазину."}</p>
         </header>
 
         <div className="relative grid grid-cols-1 gap-5 xl:grid-cols-12">
@@ -535,6 +540,6 @@ export function WorkshopPage() {
           </WorkshopDialog>
         ) : null}
       </AnimatePresence>
-    </AgentShell>
+    </Shell>
   );
 }

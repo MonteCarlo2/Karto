@@ -115,7 +115,7 @@ export const SELLER_HUB_AREAS: SellerHubAreaMeta[] = [
     id: "integration",
     label: "Кабинет и API",
     title: "Кабинет и API",
-    description: "Подключения, тариф и оплата, уведомления и расчёты.",
+    description: "Подключения, использование и оплата, уведомления.",
   },
 ];
 

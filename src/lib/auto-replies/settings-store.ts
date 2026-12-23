@@ -1,3 +1,4 @@
+import { stripApiSecretsFromSettingsRoot, mergeApiSecretsIntoSettingsRoot, extractApiSecretsFromSettingsRoot } from "./settings-sanitize";
 import type { AutoRepliesMarketplaceId, AutoRepliesUsageId } from "./types";
 import {
   defaultStarRulesByUsage,
@@ -140,6 +141,11 @@ function mpKey(shopId: string, mp: AutoRepliesMarketplaceId) {
   return `${shopId}:${mp}`;
 }
 
+let transientKeys: Record<string, string> = {};
+export function clearTransientKeys() {
+  transientKeys = {};
+}
+
 function readRoot(): AutoRepliesSettingsRoot {
   if (typeof window === "undefined") {
     return { version: 1, shops: {}, marketplaces: {} };
@@ -148,11 +154,11 @@ function readRoot(): AutoRepliesSettingsRoot {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return { version: 1, shops: {}, marketplaces: {} };
     const data = JSON.parse(raw) as AutoRepliesSettingsRoot;
-    return {
+    return mergeApiSecretsIntoSettingsRoot(stripApiSecretsFromSettingsRoot({
       version: 1,
       shops: data.shops ?? {},
       marketplaces: data.marketplaces ?? {},
-    };
+    }), transientKeys);
   } catch {
     return { version: 1, shops: {}, marketplaces: {} };
   }
@@ -161,7 +167,8 @@ function readRoot(): AutoRepliesSettingsRoot {
 function writeRoot(root: AutoRepliesSettingsRoot) {
   if (typeof window === "undefined") return;
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(root));
+    transientKeys = extractApiSecretsFromSettingsRoot(root);
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(stripApiSecretsFromSettingsRoot(root)));
     notifySettingsChanged();
   } catch {
     /* noop */

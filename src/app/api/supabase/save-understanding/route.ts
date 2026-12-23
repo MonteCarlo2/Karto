@@ -75,7 +75,7 @@ async function chargeFlowAndCreateSession(
   const sub = await getSubscriptionByUserId(supabase as any, userId);
   if (!sub) {
     return {
-      error: "Выберите тариф «Поток» на главной странице или дождитесь демо-потока",
+      error: "Нет доступных потоков. Оформите пакет «Поток» на главной.",
       status: 403,
     };
   }

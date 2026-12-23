@@ -21,6 +21,24 @@ function fakeWb(current: Record<string, unknown>, reply = "{}") {
   return sent;
 }
 
+it("габариты не меняют описание, название и другие стороны",async()=>{
+  const original = card({title:"Я".repeat(65),description:"Текст   WB"});
+  const sent = fakeWb(original);
+  assert.ok((await writeWbCard("t",{nmId:1,width:15})).ok);
+  assert.deepEqual(sent[0]?.[0]?.dimensions,{...original.dimensions,width:15});
+  assert.equal(sent[0]?.[0]?.title,original.title);
+  assert.equal(sent[0]?.[0]?.description,original.description);
+});
+it("не отправляет неполные и нулевые габариты",async()=>{
+  for (const width of [0,1.6,-1,NaN]) {
+    const sent = fakeWb(card({}));
+    assert.equal((await writeWbCard("t",{nmId:1,width})).ok,false);
+    assert.equal(sent.length,0);
+  }
+  const sent = fakeWb(card({dimensions:{length:10}}));
+  assert.equal((await writeWbCard("t",{nmId:1,width:5})).ok,false);
+  assert.equal(sent.length,0);
+});
 const patch = { nmId: 1, characteristics: [{ id: 9, value: 16, numeric: true }] };
 const missing = { overallVerdict: { status: 2, reason: "documents_missing" }, excludeDocuments: false };
 

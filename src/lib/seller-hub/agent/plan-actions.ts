@@ -73,6 +73,7 @@ export async function preparePlanStep(db: SupabaseClient, userId: string, id: st
   if (!plan || !plan.owner_accepted || state?.status !== "running") return { ok: false, error: "План сейчас не идёт: сначала примите его." };
   if (state.pausedAt) return { ok: false, error: "План на паузе. Нажмите «Продолжить план»." };
   if (!step?.action) return { ok: false, error: "Этот шаг делаете вы." };
+  if (step.excluded) return { ok:false, error:"Шаг убран из плана." };
   if (state.doneSteps?.includes(stepIndex)) return { ok: false, error: "Этот шаг уже выполнен." };
   if (step.after && !state.doneSteps?.includes(step.after.step)) return { ok: false, error: `Сначала нужно выполнить шаг ${step.after.step + 1}: этот опирается на него.` };
 

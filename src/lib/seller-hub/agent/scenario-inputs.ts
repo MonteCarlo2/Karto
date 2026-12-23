@@ -1,4 +1,5 @@
 import { loadMissingDocs } from "@/lib/seller-hub/card-documents-cache";
+import {jamReport,jamMode} from "../jam";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { moscowDateKey } from "@/lib/seller-hub/complete-days";
 import { taskFactsFromSnapshot } from "@/lib/seller-hub/task-engine/facts";
@@ -7,6 +8,13 @@ import type { PlaybookState } from "./playbooks";
 import { loadOwnerPriceGuard } from "./owner-rules";
 import { buildScenarioProposals, type AdCampaignInfo, type ScenarioProduct, type ScenarioRow, type ScenarioRunResult, type ScenarioScope } from "./scenario-run";
 import { loadFeedbackRatings, loadOrdersByNm, playbookSignals } from "./signals";
+
+function searchFacts(snapshot:SellerCatalogSnapshot,id:string):Record<string,number|null> {
+  const row=jamReport(snapshot,Date.now(),true)?.rows[id];
+  if(!row)return {};
+  return {search_position_7d:row.position,search_visibility_pct_7d:row.visibility,search_opens_7d:row.opens,search_orders_7d:row.orders,search_carts_7d:row.carts,
+    search_position_prev_7d:row.previous?.position??null,search_opens_prev_7d:row.previous?.opens??null,search_orders_prev_7d:row.previous?.orders??null,search_visibility_prev_pct:row.previous?.visibility??null};
+}
 
 /**
  * Сбор входных данных для сценариев цен из снимка кабинета и нашей базы, затем сборка предложений.
@@ -135,7 +143,8 @@ export async function loadScenarioProducts(db: SupabaseClient, userId: string, s
               negative_recent: signals.recentNegative == null ? null : signals.recentNegative ? 1 : 0,
               margin_pct: fact.marginPercent,
               ...adFactsFor(snapshot.adsStats, fact.nmId),
-              jam_data: snapshot.jam?.active === true ? 1 : snapshot.jam?.active === false ? 0 : null,
+              jam_data: jamMode(snapshot.jam)==="active" ? 1 : jamMode(snapshot.jam)==="unknown" ? null : 0,
+              ...searchFacts(snapshot, fact.nmId),
             },
             snippets: snippets.get(fact.nmId) ?? [],
           }

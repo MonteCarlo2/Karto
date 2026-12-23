@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireSellerHubUser } from "@/lib/seller-hub/access";
+import { recordUsage } from "@/lib/seller-hub/tariffs/record";
 import { supabaseCacheStore } from "@/lib/seller-hub/data-cache";
 import { evaluateCardTextCached } from "@/lib/seller-hub/card-text";
 import type { TextResult } from "@/lib/seller-hub/card-text-score";
@@ -74,6 +75,7 @@ export async function POST(request: NextRequest) {
     if (!reused) {
       usage.set(auth.user.id, [...(usage.get(auth.user.id) ?? []), Date.now()]);
       await store.write(cacheKey(nmId), result).catch(() => undefined);
+      await recordUsage(auth.user.id, "card-text", { costUsd: result.costUsd });
     }
     return NextResponse.json({ ok: true, result, reused });
   } catch (error) {

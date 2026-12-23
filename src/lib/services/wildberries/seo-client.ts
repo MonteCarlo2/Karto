@@ -31,7 +31,7 @@ const cur = (metric: Metric): number | null => (typeof metric?.current === "numb
 /** Топ поисковых запросов по одному товару за период и предыдущий период для сравнения (до 30 запросов). */
 export async function fetchWbSearchTexts(
   token: string,
-  nmId: number,
+  nmId: number | number[],
   period: { dateFrom: string; dateTo: string },
   pastPeriod: { dateFrom: string; dateTo: string }
 ): Promise<SellerSearchTexts> {
@@ -49,7 +49,7 @@ export async function fetchWbSearchTexts(
       body: JSON.stringify({
         currentPeriod: { start: period.dateFrom, end: period.dateTo },
         pastPeriod: { start: pastPeriod.dateFrom, end: pastPeriod.dateTo },
-        nmIds: [nmId],
+        nmIds: Array.isArray(nmId)?nmId:[nmId],
         topOrderBy: "orders",
         includeSubstitutedSKUs: false,
         includeSearchTexts: true,
@@ -91,7 +91,7 @@ export async function fetchWbSearchTexts(
         ? [
             {
               text: item.text,
-              nmId: String(item.nmId ?? nmId),
+              nmId: String(item.nmId ?? (Array.isArray(nmId)?"":nmId)),
               frequency: cur(item.frequency),
               avgPosition: cur(item.avgPosition),
               avgPositionDynamics: typeof item.avgPosition?.dynamics === "number" ? item.avgPosition.dynamics : null,

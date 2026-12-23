@@ -7,6 +7,12 @@ import { isChangeRequest } from "./assistant-ai";
 import { strictIntent } from "./assistant-text";
 import { TELEGRAM_TEXT_LIMIT } from "./format";
 
+  it("отличает вопрос о возможностях Telegram от списка и составления плана", () => {
+    assert.equal(strictIntent("я не могу в телеграмме создавать тут планы?"), "planHelp");
+    assert.equal(strictIntent("🧭 Планы"), "plans");
+    assert.equal(isChangeRequest("Составь план по основе для кашпо 16л, 5шт"), true);
+  });
+
 const NOW = Date.parse("2026-11-20T12:00:00Z");
 
 const snapshot = {

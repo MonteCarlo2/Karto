@@ -6,6 +6,7 @@ import {
   accountDeletionBlockedMessageRu,
   getAccountDeletionStatus,
 } from "@/lib/account/deletion-policy";
+import { removeAvatarFiles } from "@/lib/account/avatar-storage";
 import { preserveDemoFlowEmailUsageOnAccountDeletion } from "@/lib/demo-flow/email-usage";
 import { preserveWelcomePerkDeviceClaimOnAccountDeletion } from "@/lib/welcome-perks/device-claims-persist";
 import { createServerClient } from "@/lib/supabase/server";
@@ -100,6 +101,8 @@ export async function POST(request: NextRequest) {
 
     await preserveWelcomePerkDeviceClaimOnAccountDeletion(supabase, user.id);
     await preserveDemoFlowEmailUsageOnAccountDeletion(supabase, user.id, user.email);
+
+    await removeAvatarFiles(supabase, user.id);
 
     const { error: deleteError } = await supabase.auth.admin.deleteUser(user.id);
 

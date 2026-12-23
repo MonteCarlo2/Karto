@@ -10,6 +10,7 @@ import {
   SIGNUP_CODE_TTL_MS,
 } from "@/lib/auth/signup-verification";
 import { sendSignupVerificationEmail } from "@/lib/send-signup-verification-email";
+import { allowSignupRequest } from "@/lib/auth/signup-rate-limit";
 import { rollbackPendingSignup } from "@/lib/auth/signup-rollback";
 
 export async function POST(request: NextRequest) {
@@ -20,7 +21,7 @@ export async function POST(request: NextRequest) {
     const name = typeof body.name === "string" ? body.name.trim() : "";
     const emailMarketingOptIn = body.emailMarketingOptIn === true;
 
-    if (!emailRaw || !emailRaw.includes("@")) {
+    if (emailRaw.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailRaw)) {
       return NextResponse.json({ success: false, error: "Введите корректный email" }, { status: 400 });
     }
     const pwdCheck = validatePasswordForAuth(password);
@@ -33,6 +34,9 @@ export async function POST(request: NextRequest) {
     }
 
     const email = emailRaw.toLowerCase();
+    if (!allowSignupRequest(request, email)) {
+      return NextResponse.json({ success: false, error: "Слишком много попыток. Попробуйте через несколько минут." }, { status: 429 });
+    }
     const attr = readAttributionCookie(request.cookies.get(ATTR_COOKIE_NAME)?.value ?? null);
     const attributionFields =
       attr && isAttributionActive(attr)
@@ -75,7 +79,7 @@ export async function POST(request: NextRequest) {
       if (!duplicate) {
         console.error("[register-send-code] createUser:", createErr);
         return NextResponse.json(
-          { success: false, error: createErr?.message || "Не удалось создать аккаунт" },
+          { success: false, error: "Не удалось создать аккаунт. Проверьте данные и попробуйте ещё раз." },
           { status: 400 }
         );
       }
@@ -109,7 +113,7 @@ export async function POST(request: NextRequest) {
       });
       if (updErr) {
         console.error("[register-send-code] updateUser:", updErr);
-        return NextResponse.json({ success: false, error: updErr.message }, { status: 400 });
+        return NextResponse.json({ success: false, error: "Не удалось продолжить регистрацию. Попробуйте ещё раз." }, { status: 400 });
       }
       userId = existing.id;
       await supabase.from("signup_email_verification").delete().eq("user_id", userId);
@@ -180,7 +184,7 @@ export async function POST(request: NextRequest) {
   } catch (e) {
     console.error("[register-send-code]", e);
     return NextResponse.json(
-      { success: false, error: e instanceof Error ? e.message : "Ошибка сервера" },
+      { success: false, error: "Не удалось зарегистрироваться. Попробуйте ещё раз позже." },
       { status: 500 }
     );
   }

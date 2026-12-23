@@ -18,7 +18,7 @@ export async function sendSignupVerificationEmail(options: {
     return { ok: false, error: "Некорректный email" };
   }
 
-  const firstName = name?.trim()?.split(/\s+/)[0] || "друг";
+  const firstName = (name?.trim()?.split(/\s+/)[0] || "друг").replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char] ?? char);
   const subject = "Код подтверждения KARTO";
 
   const html = `
@@ -29,14 +29,14 @@ export async function sendSignupVerificationEmail(options: {
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>${subject}</title>
 </head>
-<body style="margin:0; padding:0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; background-color: #f5f3ef;">
+<body style="margin:0; padding:0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; background-color: #f2f5ef;">
   <table width="100%" cellpadding="0" cellspacing="0" style="background-color: #f5f3ef; padding: 40px 20px;">
     <tr>
       <td align="center">
-        <table width="100%" cellpadding="0" cellspacing="0" style="max-width: 560px; background: #ffffff; border-radius: 16px; box-shadow: 0 4px 24px rgba(0,0,0,0.08); overflow: hidden;">
+        <table width="100%" cellpadding="0" cellspacing="0" style="max-width: 560px; background: #ffffff; border: 1px solid #dce8d8; border-radius: 20px; box-shadow: 0 4px 24px rgba(0,0,0,0.08); overflow: hidden;">
           <tr>
             <td style="padding: 40px 32px 16px; text-align: center;">
-              <h1 style="margin: 0 0 8px; font-size: 24px; font-weight: 700; color: #111827;">KARTO</h1>
+              <h1 style="margin: 0 0 8px; font-size: 25px; letter-spacing: -.03em; font-weight: 800; color: #174b35;">KARTO</h1>
               <p style="margin: 0; font-size: 14px; color: #6b7280;">Подтверждение email</p>
             </td>
           </tr>
@@ -47,7 +47,7 @@ export async function sendSignupVerificationEmail(options: {
                 Введите этот <strong>четырёхзначный код</strong> на странице регистрации в поле подтверждения:
               </p>
               <div style="text-align: center; margin: 32px 0;">
-                <span style="display: inline-block; font-size: 42px; font-weight: 800; letter-spacing: 0.35em; color: #111827; font-family: ui-monospace, 'SF Mono', Menlo, monospace; padding: 20px 28px; background: #f9fafb; border-radius: 16px; border: 2px solid #e5e7eb;">
+                <span style="display: inline-block; font-size: 42px; font-weight: 800; letter-spacing: 0.35em; color: #174b35; font-family: ui-monospace, 'SF Mono', Menlo, monospace; padding: 20px 28px; background: #eaf7dc; border-radius: 16px; border: 1px solid #c8e5b8;">
                   ${code}
                 </span>
               </div>
@@ -57,7 +57,7 @@ export async function sendSignupVerificationEmail(options: {
             </td>
           </tr>
           <tr>
-            <td style="padding: 24px 32px; background: #f9fafb; font-size: 12px; color: #9ca3af; text-align: center;">
+            <td style="padding: 24px 32px; background: #f6f9f3; font-size: 12px; color: #667a6b; text-align: center;">
               Письмо отправлено сервисом KARTO
             </td>
           </tr>

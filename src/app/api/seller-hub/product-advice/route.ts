@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { recordUsage } from "@/lib/seller-hub/tariffs/record";
 import { requireSellerHubUser } from "@/lib/seller-hub/access";
 import { shortHash, supabaseCacheStore } from "@/lib/seller-hub/data-cache";
 import { PRODUCT_ADVICE_PROTOCOL_VERSION, type ProductAdvice, type ProductFacts } from "@/lib/seller-hub/product-advice";
@@ -35,6 +36,7 @@ export async function POST(request: NextRequest) {
     const budget = takeAiBudget(auth.user.id, "product-advice", 40);
     if (!budget.ok) return NextResponse.json({ ok: false, error: budget.error }, { status: 429 });
     const { advice, costUsd } = await adviseProductsWithAi(facts);
+    await recordUsage(auth.user.id, "product-advice", { costUsd });
     await store.write(key, { advice, costUsd }).catch(() => undefined);
     return NextResponse.json({ ok: true, advice, reused: false, costUsd });
   } catch (error) {

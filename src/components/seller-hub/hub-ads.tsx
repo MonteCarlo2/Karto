@@ -1,5 +1,7 @@
 "use client";
 
+import {jamMode,jamReport} from "@/lib/seller-hub/jam";
+import {JamSearch} from "./hub-jam";
 import { useMemo, useState, type ReactNode } from "react";
 import { snapshotTimeMs } from "@/lib/seller-hub/complete-days";
 import { taskFactsFromSnapshot } from "@/lib/seller-hub/task-engine/facts";
@@ -29,6 +31,7 @@ import { HubToast, useHubToast, type HubToastState } from "./hub-toast";
 import { formatRub, hub, HubButton, HubEmptyState, hubSans, hubSerif, hubType } from "./hub-ui";
 import { useSectionTasks } from "./use-section-tasks";
 import { useAdsReview } from "./use-ads-review";
+import { useSellerHubDemo } from "./demo-context";
 
 type AdsTab = "overview" | "campaigns" | "queries" | "sources" | "seo" | "reputation" | "cards" | "promotions";
 type AdsGroup = "overview" | "campaigns" | "buyers" | "seo" | "promotions";
@@ -108,6 +111,7 @@ export function HubAds({
   /** Открыть раздел «Задачи»: на категории или сразу на конкретной задаче. */
   onOpenTasks?: (category: TaskCategory, task?: SellerTask) => void;
 }) {
+  const demo = useSellerHubDemo();
   const [tab, setTab] = useState<AdsTab>("overview");
   const [lastInGroup, setLastInGroup] = useState<Partial<Record<AdsGroup, AdsTab>>>({});
   const activeGroup = AD_GROUPS.find((g) => g.tabs.includes(tab)) ?? AD_GROUPS[0]!;
@@ -143,6 +147,7 @@ export function HubAds({
   async function pauseCampaign(campaignId: string) {
     const row = rows.find((r) => r.id === campaignId);
     if (!row || !connected) return;
+    if (demo) { onUpdate?.(rows.map(r => r.id === campaignId ? { ...r, status: 4, statusLabel: "На паузе" } : r)); setToast(makeToast("Кампания приостановлена только в демо", "ok")); return; }
     const result = await toggleSellerHubAd({ campaignId: Number(campaignId), action: "pause" });
     if (!result.ok) {
       setToast(makeToast(result.error ?? "Ошибка управления кампанией", "error"));
@@ -153,6 +158,7 @@ export function HubAds({
   }
 
   async function removeNm(campaignId: string, nmId: string) {
+    if (demo) { onUpdate?.(rows.map(row => row.id === campaignId ? { ...row, bids: (row.bids ?? []).filter(bid => bid.nmId !== nmId) } : row)); setToast(makeToast("Товар убран только в демо", "ok")); return; }
     const result = await removeSellerHubAdNm({ advertId: Number(campaignId), nmId: Number(nmId) });
     if (!result.ok) {
       setToast(makeToast(result.error ?? "Не удалось убрать товар из кампании", "error"));
@@ -315,7 +321,7 @@ export function HubAds({
           {tab === "sources" ? <HubAdsSources snapshot={snapshot} data={data} photos={photos} /> : null}
           {tab === "cards" ? <HubAdsCards snapshot={snapshot} adsByNm={adsByNm} campaigns={rows} onCampaignsUpdate={(updated) => onUpdate?.(updated)} onGoTab={(next) => setTab(next)} /> : null}
           {tab === "reputation" ? <HubAdsReputation snapshot={snapshot} titles={data.titles} photos={photos} /> : null}
-          {tab === "seo" ? <HubSeo snapshot={snapshot} connected={connected} /> : null}
+          {tab==="seo" && (jamReport(snapshot)?<JamSearch snapshot={snapshot} ads={adsByNm}/>:jamMode(snapshot?.jam)==="archive"?<p>Нет сохранённых отчётов поиска. Для обновления продлите «Джем» на WB.</p>:jamMode(snapshot?.jam)==="off"?<p>Поиск по фразам доступен с подпиской «Джем» на WB.</p>:<HubSeo snapshot={snapshot} connected={connected}/>)}
           {tab === "promotions" ? promotions : null}
 
           {showPeriod && !noCampaigns ? (

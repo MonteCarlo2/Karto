@@ -1,9 +1,7 @@
 import { createHash } from "crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { AUTO_REPLY_PACKAGES, formatAutoReplyVolume } from "@/lib/auto-replies-pricing";
-import {
-  creditAutoReplyFromPayment,
-} from "@/lib/auto-reply-payment-credit";
+import { processPayment } from "@/lib/payments/process";
 
 const YOOKASSA_API = "https://api.yookassa.ru/v3/payments";
 const IDEMPOTENCE_KEY_MAX_LENGTH = 36;
@@ -64,6 +62,7 @@ export async function createAutoReplyRenewalPayment(
       user_id: userId,
       payment_kind: "auto_replies",
       tariffIndex: String(idx),
+      checkout_rub: amountRub.toFixed(2),
       auto_renew: "true",
       auto_renew_renewal: "true",
     },
@@ -136,23 +135,22 @@ export async function processDueAutoReplyRenewals(
       continue;
     }
 
+    // Банк отказал: следующая попытка завтра (с новым номером запроса), а не каждую минуту с тем же отказом.
+    if (result.payment.status === "canceled") {
+      failed += 1;
+      await supabase
+        .from("auto_reply_billing")
+        .update({ next_renew_at: new Date(Date.now() + 86_400_000).toISOString(), updated_at: nowIso })
+        .eq("user_id", row.user_id);
+      continue;
+    }
+
     if (result.immediate && result.payment.status === "succeeded") {
-      const { data: exists } = await supabase
-        .from("payment_processed")
-        .select("payment_id")
-        .eq("payment_id", result.paymentId)
-        .maybeSingle();
-      // Платёж занимаем вставкой в payment_processed: если параллельно его уже обработал другой сервер или вебхук, вставка не пройдёт и ответы второй раз не начисляются.
-      const claim = exists ? { error: { message: "уже обработан" } } : await supabase.from("payment_processed").insert({ payment_id: result.paymentId });
-      if (!claim.error) {
-        const paymentMethodId =
-          result.payment.payment_method?.id ?? row.payment_method_id ?? null;
-        await creditAutoReplyFromPayment(supabase, row.user_id, row.tariff_index, {
-          autoRenew: row.auto_renew,
-          paymentMethodId,
-          billingAnchorIso: row.next_renew_at,
-          isScheduledRenewal: true,
-        });
+      const applied = await processPayment(supabase, result.paymentId, { expectedUserId: row.user_id });
+      if (applied.status !== "done" && applied.status !== "already") {
+        console.warn("[auto-replies-billing] renewal awaits reconciliation", result.paymentId, applied.status);
+        failed += 1;
+        continue;
       }
     }
 

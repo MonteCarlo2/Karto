@@ -1,3 +1,4 @@
+import { clearTransientKeys } from "./settings-store";
 import { createBrowserClient } from "@/lib/supabase/client";
 import type { AutoRepliesMarketplaceId } from "./types";
 import type { AutoRepliesSettingsRoot } from "./settings-types";
@@ -8,13 +9,11 @@ import {
 } from "./settings-store";
 import {
   extractApiSecretsFromSettingsRoot,
-  extractServerSecretEntriesFromSettingsRoot,
   mergeApiSecretsIntoSettingsRoot,
 } from "./settings-sanitize";
 import { autoRepliesAuthorizedFetch } from "@/lib/auto-replies/auto-replies-fetch";
 import {
   mergeSecretsFromSettingsRoot,
-  migrateLegacyGlobalSecretsToUser,
   persistSecretsFromSettingsRoot,
   readAutoReplySecrets,
 } from "./secrets-store";
@@ -87,10 +86,12 @@ export function setAutoRepliesSyncContext(
   email: string | null,
   shopName?: string | null
 ) {
+  if (syncContext?.userId !== userId) { clearTransientKeys(); bootstrapComplete = false; }
   syncContext = { userId, email, shopName: shopName ?? null };
 }
 
 export function clearAutoRepliesSyncContext() {
+  clearTransientKeys();
   syncContext = null;
   bootstrapComplete = false;
   if (syncTimer) clearTimeout(syncTimer);
@@ -221,6 +222,7 @@ export type BootstrapAutoRepliesResult = {
 async function restoreServerSecretsToLocal(userId: string): Promise<void> {
   try {
     const res = await autoRepliesAuthorizedFetch("/api/auto-replies/secrets/load", {
+      expectedUserId: userId,
       timeoutMs: BOOTSTRAP_REMOTE_TIMEOUT_MS,
     });
     const data = (await res.json().catch(() => ({}))) as {
@@ -231,7 +233,7 @@ async function restoreServerSecretsToLocal(userId: string): Promise<void> {
         apiKey?: string;
       }>;
     };
-    if (!res.ok || !data.success || !Array.isArray(data.entries)) return;
+    if (!res.ok || !data.success || !Array.isArray(data.entries) || syncContext?.userId !== userId) return;
 
     const serverTokens: Record<string, string> = {};
     for (const entry of data.entries) {
@@ -241,12 +243,7 @@ async function restoreServerSecretsToLocal(userId: string): Promise<void> {
       if (!marketplaceId || !apiKey) continue;
       serverTokens[`${shopId}:${marketplaceId}`] = apiKey;
     }
-    if (Object.keys(serverTokens).length === 0) return;
-
-    persistSecretsFromSettingsRoot(userId, {
-      ...serverTokens,
-      ...readAutoReplySecrets(userId).tokens,
-    });
+    persistSecretsFromSettingsRoot(userId, serverTokens);
   } catch (e) {
     console.warn("[auto-replies] server secrets restore failed", e);
   }
@@ -320,9 +317,8 @@ export async function bootstrapAutoRepliesFromSupabase(
     }
   }
 
+  if (syncContext?.userId !== userId) return { ok: false, brandName: null };
   const legacyRoot = readLegacyGlobalSettingsRoot();
-  const legacySecrets = legacyRoot ? extractApiSecretsFromSettingsRoot(legacyRoot) : {};
-  migrateLegacyGlobalSecretsToUser(userId, legacySecrets);
 
   const localRoot = exportSettingsRoot();
   const localPrefs = exportWorkspacePrefsSnapshot(userId);
@@ -434,22 +430,6 @@ export async function fetchAutoReplyInboxSnapshotFromApi(input: {
   }
 }
 
-async function pushServerMarketplaceSecrets(userId: string, settings: ReturnType<typeof exportSettingsRoot>) {
-  const localTokens = readAutoReplySecrets(userId).tokens;
-  const entries = extractServerSecretEntriesFromSettingsRoot(settings, localTokens);
-  if (entries.length === 0) return;
-
-  const res = await autoRepliesAuthorizedFetch("/api/auto-replies/secrets/sync", {
-    method: "POST",
-    body: JSON.stringify({ entries }),
-    timeoutMs: 15_000,
-  });
-  const data = (await res.json().catch(() => ({}))) as { success?: boolean; error?: string };
-  if (!res.ok || !data.success) {
-    console.warn("[auto-replies] server secrets sync failed", data.error ?? res.status);
-  }
-}
-
 export async function pushAutoRepliesStateToSupabase(): Promise<void> {
   if (!syncContext || suppressSync || !bootstrapComplete) return;
 
@@ -479,7 +459,7 @@ export async function pushAutoRepliesStateToSupabase(): Promise<void> {
       composeDrafts,
     });
 
-    await pushServerMarketplaceSecrets(ctx.userId, settings);
+    // Credentials are saved only by the verification flow, never by settings autosave.
   })();
 
   try {
@@ -550,6 +530,18 @@ export function syncApiKeyLocally(userId: string, mpKey: string, apiKey: string)
   scheduleAutoRepliesSync();
 }
 
+async function removeStoredConnections(userId: string, shopId: string, markets: readonly AutoRepliesMarketplaceId[]) {
+  if (syncContext?.userId !== userId) throw new Error("Войдите в аккаунт повторно.");
+  if (syncInFlight) await syncInFlight;
+  const res = await autoRepliesAuthorizedFetch("/api/auto-replies/secrets/sync", {
+    method: "POST",
+    expectedUserId: userId,
+    body: JSON.stringify({ entries: markets.map(marketplaceId => ({ shopId, marketplaceId, apiKey: "" })) }),
+    timeoutMs: 15000,
+  });
+  if (!res.ok || !(await res.json()).success) throw new Error("Не удалось отключить магазин. Повторите попытку.");
+}
+
 export async function disconnectMarketplaceCompletely(params: {
   userId: string;
   shopId: string;
@@ -557,6 +549,7 @@ export async function disconnectMarketplaceCompletely(params: {
 }): Promise<AutoRepliesWorkspacePrefs> {
   const mpKey = `${params.shopId}:${params.marketplaceId}`;
 
+  await removeStoredConnections(params.userId, params.shopId, [params.marketplaceId]);
   resetMarketplaceIntegration(params.shopId, params.marketplaceId);
   removeAutoReplySecretToken(params.userId, mpKey);
   clearComposeDraft(params.shopId, params.marketplaceId);
@@ -586,6 +579,7 @@ export async function deleteAutoReplyShopCompletely(params: {
   shopId: string;
 }): Promise<{ nextShopId: string }> {
   const root = exportSettingsRoot();
+  await removeStoredConnections(params.userId, params.shopId, MARKETPLACES);
   const trainingImages = root.shops[params.shopId]?.training?.referenceImages ?? [];
 
   for (const mp of MARKETPLACES) {

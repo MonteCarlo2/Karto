@@ -47,7 +47,7 @@ export const MARKETPLACE_API_GUIDE: Record<AutoRepliesMarketplaceId, Marketplace
     cabinetName: "личный кабинет seller.wildberries.ru",
     cabinetUrl: "https://seller.wildberries.ru",
     scopesHint:
-      "Персональный токен с правами «Чтение и запись» для отзывов, вопросов и чата.",
+      "Для отправки ответов нужен доступ на чтение и запись. Персональный токен передавать нельзя.",
     officialDocs: [
       { label: "Документация WB API", url: "https://dev.wildberries.ru/openapi/api-information" },
       { label: "Портал разработчика Wildberries", url: "https://openapi.wildberries.ru/" },
@@ -68,25 +68,20 @@ export const MARKETPLACE_API_GUIDE: Record<AutoRepliesMarketplaceId, Marketplace
         imageAlt: "Кнопка «Создать токен» в разделе интеграций Wildberries",
       },
       {
-        title: "Выберите «Персональный токен»",
-        description:
-          "На вкладке «Для интеграции вручную» обязательно выберите тип «Персональный токен» — только для своих решений. Без этого KARTO не сможет работать с отзывами и чатом.",
-        imageSrc: `${WB_BASE}/step-3.png`,
-        imageAlt: "Выбор «Персональный токен» при создании API-токена Wildberries",
+        title: "Создайте отдельный базовый токен",
+        description: "Для базового токена Wildberries ограничивает частоту запросов. Включите только нужные категории.",
       },
       {
         title: "Выберите категории и уровень доступа",
         description:
           "Отметьте нужные категории и установите «Чтение и запись», затем нажмите «Создать токен».",
         bullets: [
-          "Контент",
           "Вопросы и отзывы",
-          "Аналитика",
           "Чат с покупателем",
           "Уровень доступа: Чтение и запись",
         ],
         imageSrc: `${WB_BASE}/step-4.png`,
-        imageAlt: "Выбор категорий доступа при создании персонального токена Wildberries",
+        imageAlt: "Выбор категорий доступа при создании токена Wildberries",
       },
       {
         title: "Скопируйте ключ в KARTO",

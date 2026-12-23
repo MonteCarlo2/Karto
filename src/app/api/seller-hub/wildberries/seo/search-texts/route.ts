@@ -1,3 +1,6 @@
+import {SyncStore} from "@/lib/seller-hub/sync/store";
+import {jamMode,resolveJam,type JamReport} from "@/lib/seller-hub/jam";
+import type {SellerJamSubscription} from "@/lib/seller-hub/types";
 import { NextRequest, NextResponse } from "next/server";
 import { requireSellerHubWbToken, wbRouteError } from "@/lib/seller-hub/wb-token-http";
 import { WildberriesApiError } from "@/lib/services/wildberries/client";
@@ -36,6 +39,10 @@ export async function POST(request: NextRequest) {
   const nmId = body.nmId;
 
   try {
+    const sub=await new SyncStore(createServerClient()).readSnapshot<SellerJamSubscription>({userId:access.userId,marketplaceId:"wildberries"},"subscription");
+    const proof=sub?.payload.httpStatus===403?await new SyncStore(createServerClient()).readSnapshot<JamReport>({userId:access.userId,marketplaceId:"wildberries"},"jam_search"):undefined;
+    const mode=jamMode(resolveJam(sub?.payload,proof?.payload,Date.now()));
+    if(mode==="off"||mode==="archive")return NextResponse.json({ok:false,error:"Для новых отчётов нужна действующая подписка «Джем»."},{status:403});
     const result = await cachedFetch({
       store: supabaseCacheStore(createServerClient(), access.userId),
       key: `seo-texts:${nmId}|${dateFrom}|${dateTo}`,

@@ -2,13 +2,19 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { SellerProductEvent } from "@/lib/seller-hub/event-engine/types";
 import type { SellerTask } from "@/lib/seller-hub/task-engine/types";
-import { itemFromEvent, itemFromPlanFinished, itemFromRun, itemFromTask, telegramBlock, telegramMessages, type NotifyItem } from "./compose";
+import { itemFromEvent, itemFromPlanFinished, itemFromRun, itemFromTask, notificationButtons, telegramBlock, telegramMessages, type NotifyItem } from "./compose";
 import { planDelivery, type QueueRow } from "./dispatch";
 import { DEFAULT_NOTIFY_PREFS, heldByQuiet, isQuietNow, parseNotifyPrefs, wantsNotification } from "./prefs";
 import { itemsFromDerive } from "./sources";
 
 const NOW = Date.parse("2026-11-20T12:00:00Z"); // 15:00 по Москве
 const ev = (over: Partial<SellerProductEvent> = {}): SellerProductEvent => ({ id: "e1", createdAt: new Date(NOW - 3_600_000).toISOString(), kind: "stock_out", group: "stock", severity: "important", title: "Товар закончился", detail: "Остаток 0 <шт>", productTitle: "Кашпо & «16л»", vendorCode: null, nmId: "1", itemId: null, ...over });
+
+it("быстрые действия занимают один ряд и сохраняют контекст", () => {
+  assert.deepEqual(notificationButtons(), []);
+  assert.deepEqual(notificationButtons("17"), [[{ text: "Спросить агента", callback_data: "nq:17" }]]);
+  assert.deepEqual(notificationButtons(undefined, "21").map(row => row.map(b => b.callback_data)), [["nl:21", "nb:21"]]);
+});
 
 describe("настройки уведомлений", () => {
   it("значения по умолчанию и разбор настроек", () => {
@@ -66,7 +72,7 @@ describe("оформление уведомлений для Telegram", () => {
     const msgs = telegramMessages(many, "https://karto.pro");
     assert.equal(msgs.length, 1);
     assert.match(msgs[0]!, /Новое в KARTO: 30/);
-    assert.match(msgs[0]!, /И ещё 15/);
+    assert.match(msgs[0]!, /И ещё 20/);
     assert.match(msgs[0]!, /Событие &lt;0&gt;/);
     assert.ok(msgs[0]!.length <= 4096);
     assert.equal(telegramMessages([many[0]!, many[1]!], "https://karto.pro").length, 2);
@@ -126,4 +132,38 @@ describe("план доставки", () => {
     assert.deepEqual(held.hold.map((r) => r.id), [5]);
     assert.deepEqual(held.send.map((r) => r.id), [6]);
   });
+});
+
+it("фильтры ленты и отдельные виды действуют также после тихих часов", () => {
+  const prefs = parseNotifyPrefs(Object.entries({
+    "notify.tg.events": "all", "notify.tg.orders": false, "notify.tg.supplyCreated": false,
+    "events.mutedGroups": "sales,stock", "events.newsMutedRubrics": "Маркетинг|FBS",
+  }).map(([setting_key, value]) => ({ setting_key, value })));
+  const wants = (kind: SellerProductEvent["kind"], detail = "") =>
+    wantsNotification(prefs, itemFromEvent(ev({ kind, detail, severity: "info" })));
+  assert.ok(!wants("orders_new") && wants("orders_canceled"));
+  assert.ok(!wants("supply_created") && wants("supply_closed"));
+  assert.ok(!wants("sales_down") && !wants("news_general"));
+  assert.ok(!wants("news_item", "Рубрика WB: Маркетинг"));
+  prefs.personalOnly = true;
+  assert.ok(!wants("news_item", "Рубрика WB: Комиссии"));
+  assert.ok(wants("news_item", "Почему это вам: персональная новость"));
+  const row: QueueRow = { id: 1, category: "event", dedupe_key: "event:orders_new:store:key", severity: "info",
+    occurred_at: new Date(NOW).toISOString(), created_at: "", title: "Новое", body: "", subject: null, attempts: 0 };
+  assert.equal(planDelivery([row], prefs, 0, NOW).skip.length, 1);
+});
+
+it("показывает товар, артикул и цифры в сводке, а новости — отдельными предложениями", () => {
+  const events = Array.from({ length: 12 }, (_,i) => itemFromEvent(ev({ id: String(i), kind: "sales_down",
+    title: "Продажи снизились", productTitle: "Кашпо " + i, nmId: String(300 + i), detail: "Продано 5 шт." })));
+  const news = itemFromEvent(ev({ kind: "news_item", title: "Акты сверки", detail:
+    "С 1 декабря доступны акты. " + "Уточнение для продавцов. ".repeat(35) + "Проверьте суммы до 15 декабря.\\nРубрика WB: Финансы\\nПочему это вам: персональная новость" }));
+  const [article, digest] = telegramMessages([...events, news], "https://karto.pro");
+  assert.match(article!, /15 декабря\./);
+  assert.match(article!, /Сверьте суммы/);
+  assert.ok(!article!.includes("…"));
+  assert.match(digest!, /Кашпо 9 · арт. 309/);
+  assert.equal(digest!.split("Продажи снизились").length - 1, 1);
+  assert.match(digest!, /Продано 5 шт/);
+  assert.match(digest!, /И ещё 2/);
 });

@@ -293,6 +293,7 @@ export function parseTaskReconcileBody(body: unknown): TaskReconcileBody | null 
       funnelStatus: funnelStatus(row.funnelStatus),
       orders: int(row.orders),
       priorOrders: int(row.priorOrders),
+      searchPosition:int(row.searchPosition), priorSearchPosition:int(row.priorSearchPosition),
       ordersPerDay: pace(row.ordersPerDay),
       priorOrdersPerDay: pace(row.priorOrdersPerDay),
       openCount: int(row.openCount),

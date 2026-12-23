@@ -154,12 +154,13 @@ export async function POST(request: NextRequest) {
       if (promoCheck.discountRub != null) promoDiscountRub = promoCheck.discountRub;
     }
 
+    // Покупка из «Кабинета и API» возвращается туда же. На компьютере разработки возвращаемся на него, а не на боевой адрес.
+    const cabinet = body?.returnTo === "cabinet";
+    const local = ["localhost", "127.0.0.1"].includes(request.nextUrl.hostname);
     const baseUrl =
-      process.env.NEXT_PUBLIC_APP_URL ||
-      (request.headers.get("x-forwarded-proto") && request.headers.get("host")
-        ? `${request.headers.get("x-forwarded-proto")}://${request.headers.get("host")}`
-        : "https://karto.pro");
-    const returnUrl = `${baseUrl.replace(/\/$/, "")}/profile?payment=success`;
+      (local ? request.nextUrl.origin : process.env.NEXT_PUBLIC_APP_URL) ||
+      "https://karto.pro";
+    const returnUrl = `${baseUrl.replace(/\/$/, "")}${cabinet ? "/studio/seller-hub?payment=pack" : "/profile?payment=success"}`;
 
     const autoRenew =
       paymentKind === "auto_replies" ? body?.autoRenew !== false : false;
@@ -171,6 +172,7 @@ export async function POST(request: NextRequest) {
         value: amountRub.toFixed(2),
         currency: "RUB",
       },
+      ...(cabinet ? { capture: true } : {}),
       confirmation: {
         type: "redirect",
         return_url: returnUrl,
@@ -181,6 +183,7 @@ export async function POST(request: NextRequest) {
         mode: paymentKind === "flow" ? "0" : "1",
         payment_kind: paymentKind,
         tariffIndex: String(metadataTariffIndex),
+        checkout_rub: amountRub.toFixed(2),
         blogger_code: bloggerCode || undefined,
         blogger_source: bloggerSource || undefined,
         ...(paymentKind === "auto_replies"
@@ -221,11 +224,9 @@ export async function POST(request: NextRequest) {
       let userMessage = "Не удалось создать платёж. Попробуйте позже.";
       try {
         const errJson = JSON.parse(errText) as { description?: string; code?: string };
-        if (errJson.code === "invalid_credentials") {
-          userMessage =
-            "Неверный Shop ID или секретный ключ ЮKassa. Скопируйте ключ заново из кабинета (Интеграция → Ключи API) для магазина Test, karto.pro и вставьте в .env.local, затем перезапустите npm run dev.";
-        } else if (errJson.description) {
-          userMessage = errJson.description;
+        // Ответ платёжной системы людям не показываем: он про настройки магазина и остаётся в журнале сервера.
+        if (errJson.code !== "invalid_credentials" && res.status === 400 && errJson.description) {
+          userMessage = "Платёжная система не приняла запрос. Напишите нам, мы поможем оплатить.";
         }
       } catch {
         if (res.status === 408 || res.status === 504) userMessage = "Платёжная система не ответила вовремя. Попробуйте ещё раз.";

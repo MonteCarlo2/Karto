@@ -158,20 +158,36 @@ export function matchNames(text: string, names: string[]): string[] {
   return [...new Set(out)];
 }
 
-const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
-
-/** Первые предложения самого текста новости (до ~260 знаков). Нет текста — пусто: заголовок уже есть. */
+/** Сохраняем формулировки WB, выбираем вводное предложение, условия, сроки и действия. */
 export function extractSummary(text: string): string {
-  const flat = text.replace(/\s+/g, " ").trim();
-  if (!flat) return "";
-  // Предложение кончается точкой, за которой пробел и начало нового (заглавная буква, кавычка, цифра): «11.11» не режем.
-  const sentences = flat.split(/(?<=[.!?])\s+(?=[«"A-ZА-ЯЁ0-9])/);
-  let out = "";
-  for (const sentence of sentences) {
-    if (out && (out + " " + sentence).length > 700) break;
-    out = out ? `${out} ${sentence}` : sentence;
+  const parts = text.replace(/\s+/g, " ").trim().split(/(?<=[.!?])\s+(?=[«"A-ZА-ЯЁ0-9])/u)
+    .filter(x => x && !/(?:…|\.{3})$/.test(x) && x.length <= 680)
+    .filter(x => !/^(?:подробно )?об этом мы (?:уже )?(?:рассказывали|писали) в (?:отдельной|прошлой) новости[.!]$/i.test(x));
+  const ranked = parts.map((x, i) => ({
+    x, i, weight: (i === 0 ? 10 : 0) + (/\d/.test(x) ? 2 : 0) +
+      (/нужно|необходимо|проверьте|нажмите|измен|действу|доступ|обязател|не позднее|отмен|больше не|срок/i.test(x) ? 4 : 0),
+  })).sort((a, b) => b.weight - a.weight || a.i - b.i);
+  const chosen: typeof ranked = [];
+  let length = 0;
+  for (const part of ranked) {
+    if (chosen.length >= 4) break;
+    if (length + part.x.length > 680 || chosen.some(p => p.x === part.x)) continue;
+    chosen.push(part);
+    length += part.x.length + 1;
   }
-  return clip(out.trim(), 760);
+  return chosen.sort((a,b) => a.i - b.i).map(p => p.x).join(" ");
+}
+
+export function newsAdvice(title: string, rubric: string): string {
+  const topic = title + " " + rubric;
+  if (/сверк|взаиморасч|удержан/i.test(topic)) return "Сверьте суммы в отчёте WB с выплатами за тот же период. При расхождении сохраните номера операций до подписания акта.";
+  if (/маркиров|честн.{1,4}знак/i.test(topic)) return "Проверьте документы и коды маркировки по ближайшим поставкам до отгрузки.";
+  if (/тариф|комисси|штраф|хранени/i.test(topic)) return "В юнит-экономике пересчитайте маржу с новыми расходами по затронутым товарам.";
+  if (/акци|распродаж|скидк/i.test(topic)) return "В «Продвижении» проверьте сроки акции и сравните цену участия с минимальной ценой для каждого товара.";
+  if (/реклам|продвижен|медиа/i.test(topic)) return "Проверьте настройки активных кампаний и расходы на заказ в «Продвижении».";
+  if (/поставк|склад|отгруз|логистик|FBS|FBW/i.test(topic)) return "Сопоставьте склады и даты из новости с ближайшими отгрузками в разделе «Заказы и логистика».";
+  if (/карточк|контент|фото/i.test(topic)) return "В «Товарах» проверьте карточки затронутых категорий перед следующим обновлением.";
+  return "Сверьте условия новости с вашей категорией и схемой продаж в кабинете WB.";
 }
 
 const MONEY_TOPICS = new Set(["Комиссии", "Штрафы", "Тарифы"]);
@@ -248,7 +264,6 @@ const make = (kind: SellerEventKind, severity: SellerProductEvent["severity"], t
   itemId: null,
 });
 
-const TONE_TEXT: Record<NewsTone, string> = { good: "Скорее хорошая новость для вас (по нашей оценке заголовка)", bad: "Скорее неприятная новость для вас (по нашей оценке заголовка)", neutral: "" };
 
 const ruDays = (n: number) => (n % 10 === 1 && n % 100 !== 11 ? "день" : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? "дня" : "дней");
 const daysBetween = (fromKey: string, toKey: string) => Math.round((Date.parse(`${toKey}T00:00:00Z`) - Date.parse(`${fromKey}T00:00:00Z`)) / 86_400_000);
@@ -272,7 +287,7 @@ export function newsToEvents(items: WbNewsItem[], profile: NewsProfile, todayKey
     if (insight.summary) lines.push(insight.summary);
     lines.push(`Рубрика WB: ${item.types.length > 0 ? item.types.filter((t) => t !== "Персональная новость" && t !== "Важно").join(", ") || insight.topic : insight.topic}`);
     if (insight.reasons.length > 0) lines.push(`Почему это вам: ${insight.reasons.join("; ")}`);
-    if (TONE_TEXT[insight.tone] && insight.relevant) lines.push(TONE_TEXT[insight.tone]);
+    lines.push("Что проверить: " + newsAdvice(item.header, insight.topic));
     const kind: SellerEventKind = insight.relevant ? "news_item" : "news_general";
     out.push(make(kind, insight.attention ? "important" : "info", item.header, lines.join("\n"), item.date, String(item.id)));
 

@@ -9,11 +9,12 @@ export type WildberriesSyncInboxResult = MarketplaceSyncInboxResult;
 
 export async function verifyWildberriesConnection(
   apiKey: string,
-  sellerNameHint?: string | null
+  sellerNameHint?: string | null,
+  shopId?: string
 ) {
   const res = await autoRepliesAuthorizedFetch("/api/auto-replies/wildberries/verify", {
     method: "POST",
-    body: JSON.stringify({ apiKey, sellerNameHint }),
+    body: JSON.stringify({ apiKey, sellerNameHint, shopId }),
     timeoutMs: 25_000,
   });
 

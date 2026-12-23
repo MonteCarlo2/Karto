@@ -5,6 +5,7 @@ import { loadSellerHubAnalyticsPeriod } from "@/lib/seller-hub/client-api";
 import { DEFAULT_ANALYTICS_PERIOD, isAnalyticsPeriod, type AnalyticsPeriod } from "@/lib/seller-hub/analytics-periods";
 import type { SellerCatalogSnapshot, SellerFunnelSnapshot, SellerStocksReportSnapshot } from "@/lib/seller-hub/types";
 import { useUserSetting } from "./use-user-setting";
+import { useSellerHubDemo } from "./demo-context";
 import { registerHubCache } from "./hub-cache-registry";
 
 /** Загруженные периоды живут в памяти 10 минут: переключение туда-обратно не ждёт WB заново. */
@@ -18,6 +19,7 @@ type Loaded = { days: number; funnel: SellerFunnelSnapshot | null; stocksReport:
  * для остальных периодов запрашиваем WB (серверный кэш 30 минут). Выбранный период хранится в настройках пользователя.
  */
 export function useAnalyticsPeriod(snapshot: SellerCatalogSnapshot | undefined, connected: boolean | undefined, forcedDays?: AnalyticsPeriod) {
+  const demo = useSellerHubDemo();
   const [stored, setStored] = useUserSetting<number>("analytics.period", DEFAULT_ANALYTICS_PERIOD);
   // forcedDays: график в чате всегда за тот период, о котором спросили, и не трогает сохранённый выбор раздела «Аналитика».
   const days: AnalyticsPeriod = forcedDays ?? (isAnalyticsPeriod(stored) ? stored : DEFAULT_ANALYTICS_PERIOD);
@@ -26,7 +28,7 @@ export function useAnalyticsPeriod(snapshot: SellerCatalogSnapshot | undefined, 
   /** Принудительное обновление относится только к запросу, вызванному кнопкой «Повторить»; смена периода после неё снова идёт через кэш. */
   const refreshOnce = useRef(false);
 
-  const own = days === 28;
+  const own = demo || days === 28;
   useEffect(() => {
     if (own || !connected) return;
     let cancelled = false;

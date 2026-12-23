@@ -247,7 +247,7 @@ async function fetchCardsPage(
     const wbError = payload?.errorText;
     if (res.status === 401) {
       throw new WildberriesApiError(
-        "Токен не принят. Для каталога нужен персональный токен с категорией «Контент».",
+        "Токен не принят. Проверьте, что он скопирован целиком, не истёк и в нём открыта категория «Контент».",
         401,
         wbError
       );

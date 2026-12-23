@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createServerClient } from "@/lib/supabase/server";
 import { processDueAutoReplyRenewals } from "@/lib/auto-replies-billing";
+import { runTariffBilling } from "@/lib/seller-hub/tariffs/billing-server";
 
 /**
  * GET/POST: продление пакетов автоответов с включённым автопродлением.
@@ -19,7 +20,8 @@ async function handleRenew(request: NextRequest) {
 
   const supabase = createServerClient();
   const result = await processDueAutoReplyRenewals(supabase);
-  return NextResponse.json({ ok: true, ...result });
+  const tariffs = await runTariffBilling(supabase);
+  return NextResponse.json({ ok: true, ...result, tariffs });
 }
 
 export async function GET(request: NextRequest) {

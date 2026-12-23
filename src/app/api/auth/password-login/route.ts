@@ -93,6 +93,10 @@ export async function POST(request: NextRequest) {
 
   try {
     const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+    if (error && (error.status === 0 || (error.status ?? 0) >= 500 || /failed to fetch|network|timeout/i.test(error.message))) {
+      release(allKeys);
+      return NextResponse.json({ ok: false, message: "Сервер входа временно недоступен. Попробуйте ещё раз." }, { status: 503 });
+    }
     if (error || !data.session) {
       return NextResponse.json({
         ok: false,
@@ -108,6 +112,7 @@ export async function POST(request: NextRequest) {
       refresh_token: data.session.refresh_token,
     });
   } catch {
+    release(allKeys);
     return NextResponse.json({ ok: false, message: "Сервер входа временно недоступен. Попробуйте ещё раз." }, { status: 503 });
   }
 }

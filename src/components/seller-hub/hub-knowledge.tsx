@@ -42,6 +42,7 @@ import { KB_ARTICLES, kbArticle, kbArticlesOf, kbBranchArticles, kbCategories, k
 import { KB_FEATURED } from "@/lib/seller-hub/knowledge";
 import { applyKbUpdates, kbCheckedAt } from "@/lib/seller-hub/knowledge/updates";
 import { loadSellerHubKnowledgeUpdates } from "@/lib/seller-hub/client-api";
+import { useSellerHubDemo } from "./demo-context";
 import { KbMock } from "./hub-knowledge-mocks";
 import { KbPalette, KbSnippetRow } from "./hub-knowledge-search";
 import { hub, hubSans } from "./hub-ui";
@@ -617,6 +618,7 @@ function useTypedPlaceholder(active: boolean, questions: string[]): string {
  * Статья: дерево разделов слева, широкий читаемый текст по центру, оглавление с подсветкой справа.
  */
 export function HubKnowledge() {
+  const demo = useSellerHubDemo();
   const [branch, setBranch] = useState<KbBranch>("karto");
   const [view, setView] = useState<View>({ kind: "home" });
   const [query, setQuery] = useState("");
@@ -632,6 +634,7 @@ export function HubKnowledge() {
   // Счётчик нужен только для перерисовки: обновления накладываются на общий список статей в памяти.
   const [, setKbVersion] = useState(0);
   useEffect(() => {
+    if (demo) return;
     let alive = true;
     void loadSellerHubKnowledgeUpdates().then((u) => {
       if (!alive || !u) return;
@@ -640,7 +643,7 @@ export function HubKnowledge() {
     return () => {
       alive = false;
     };
-  }, []);
+  }, [demo]);
   const placeholder = useTypedPlaceholder(!focused && !query, BRANCH_UI[branch].questions);
 
   // Ссылка вида #kb=id открывает статью сразу (адрес читаем один раз при открытии).
@@ -692,6 +695,11 @@ export function HubKnowledge() {
     if (question.length < 3 || asking) return;
     setAsking(true);
     setAnswer(null);
+    if (demo) {
+      setAsking(false);
+      setAnswer({ q: question, text: null, sources: searchArticles(KB_ARTICLES, question, { limit: 3 }).map((r) => r.article.id), notice: "Подобраны подходящие статьи из базы знаний." });
+      return;
+    }
     const res = await askSellerHubKnowledge(question);
     setAsking(false);
     if (res.ok) setAnswer({ q: question, text: res.answer ?? null, sources: res.sources ?? [], notice: res.notice });

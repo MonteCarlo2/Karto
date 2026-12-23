@@ -1,3 +1,4 @@
+import { resolveMarketplaceKey } from "@/lib/auto-replies/resolve-key";
 import { NextRequest, NextResponse } from "next/server";
 import type { AutoRepliesMarketplaceSettings, AutoRepliesShopSettings } from "@/lib/auto-replies/settings-types";
 import type { AutoRepliesUsageId } from "@/lib/auto-replies/types";
@@ -26,7 +27,6 @@ import {
   resolveYandexCampaign,
   YandexApiError,
 } from "@/lib/services/yandex/client";
-import { persistServerMarketplaceSecret } from "@/lib/auto-replies/persist-server-marketplace-secret";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -126,8 +126,11 @@ export async function POST(request: NextRequest) {
   const mp = body.mp ?? body.mpSettings;
   const force = body.force === true;
 
+  const resolved = await resolveMarketplaceKey(auth.user.id, "yandex", body);
+  if (resolved.error) return NextResponse.json({ success: false, error: resolved.error }, { status: resolved.status });
+
   const parsed = parseYandexCredentials({
-    apiKey: parseApiKey(body.apiKey),
+    apiKey: parseApiKey(resolved.key),
     campaignId: body.campaignId ?? mp?.connection.campaignId,
     businessId: body.businessId ?? mp?.connection.businessId,
   });
@@ -165,16 +168,6 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Настройки маркетплейса не переданы" }, { status: 400 });
   }
 
-  const secretPersist = await persistServerMarketplaceSecret(supabase, auth.user.id, {
-    shopId: body.shopId,
-    marketplaceId: "yandex",
-    apiKey: parsed.apiKey,
-    campaignId: parsed.campaignId,
-    businessId,
-  });
-  if (!secretPersist.ok) {
-    console.warn("[yandex/sync-inbox] server secret not saved:", secretPersist.error);
-  }
 
   const credentials = {
     apiKey: parsed.apiKey,

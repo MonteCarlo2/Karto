@@ -48,7 +48,7 @@ export type StoreSignals = {
   buyouts?: Record<string, [number, number]> | null;
   promos: Record<string, { name: string; startAt: string | null; endAt: string | null; participants: string[] | null; inPromo?: number | null; notInPromo?: number | null }> | null;
   /** id заказа FBS → отменён ли. Окно 7 дней, как в снимке. */
-  orders: Record<string, { canceled: boolean; price: number | null }> | null;
+  orders: Record<string, { canceled: boolean; price: number | null; nmId?: string }> | null;
   supplies: Record<string, { name: string; done: boolean }> | null;
   finance: { forWithdraw: number | null; docs: Record<string, string> } | null;
   /** Штрафы и удержания WB за 28 дней по отчёту реализации, ₽. */
@@ -119,7 +119,7 @@ export function signalsFromSnapshot(snapshot: SellerCatalogSnapshot): StoreSigna
       )
     : null;
   const orders = snapshot.orders
-    ? Object.fromEntries(snapshot.orders.orders.map((o) => [String(o.externalId), { canceled: isCanceled(o.supplierStatus, o.wbStatus), price: o.price ?? null }]))
+    ? Object.fromEntries(snapshot.orders.orders.map((o) => [String(o.externalId), { canceled: isCanceled(o.supplierStatus, o.wbStatus), price: o.price ?? null, nmId: o.nmId == null ? undefined : String(o.nmId) }]))
     : null;
   const supplies = snapshot.supplies ? Object.fromEntries(snapshot.supplies.supplies.map((s) => [s.id, { name: s.name?.trim() || s.id, done: s.done }])) : null;
   const finance =
@@ -366,11 +366,18 @@ export function diffStoreSignals(input: { now: string; previous: StoreSignalsBas
   // Заказы FBS: новые и отменённые с прошлого снимка (окно снимка 7 дней).
   const gap = prev.capturedAt ? Date.parse(next.capturedAt || now) - Date.parse(prev.capturedAt) : Number.POSITIVE_INFINITY;
   if (prev.orders && next.orders && gap >= 0 && gap <= ORDERS_MAX_GAP_MS) {
+    const added = new Set<string>(), removed = new Set<string>();
+    const products = (names: Set<string>) => names.size ? "\n" + [...names].join(", ") : "";
     let fresh = 0;
     let freshSum = 0;
     let canceled = 0;
     for (const [id, o] of Object.entries(next.orders)) {
       const before = prev.orders[id];
+      if (!before || (o.canceled && !before.canceled)) {
+        const nm = o.nmId ?? before?.nmId;
+        const label = nm ? [titleOf(nm)?.title, "арт. " + nm].filter(Boolean).join(" · ") : "Заказ №" + id;
+        (o.canceled ? removed : added).add(label);
+      }
       if (!before) {
         if (o.canceled) canceled += 1;
         else {
@@ -379,8 +386,8 @@ export function diffStoreSignals(input: { now: string; previous: StoreSignalsBas
         }
       } else if (o.canceled && !before.canceled) canceled += 1;
     }
-    if (fresh > 0) out.push(make("orders_new", "info", `Новых заказов FBS: ${fresh}`, freshSum > 0 ? `На сумму ${rub(freshSum)}` : "", now, `${tag}:${fresh}`));
-    if (canceled > 0) out.push(make("orders_canceled", "important", `Отменено заказов FBS: ${canceled}`, "Отмена со стороны покупателя или WB", now, `${tag}:${canceled}`));
+    if (fresh > 0) out.push(make("orders_new", "info", `Новых заказов FBS: ${fresh}`, (freshSum > 0 ? `На сумму ${rub(freshSum)}` : "") + products(added), now, `${tag}:${fresh}`));
+    if (canceled > 0) out.push(make("orders_canceled", "important", `Отменено заказов FBS: ${canceled}`, "Отмена со стороны покупателя или WB" + products(removed), now, `${tag}:${canceled}`));
   }
 
   // Поставки: созданные и закрытые.
@@ -390,10 +397,10 @@ export function diffStoreSignals(input: { now: string; previous: StoreSignalsBas
       if (n >= MAX_PER_KIND) break;
       const before = prev.supplies[id];
       if (!before) {
-        out.push(make("supply_created", "info", `Создана поставка «${s.name}»`, "", now, id));
+        out.push(make("supply_created", "info", `Создана поставка «${s.name}»`, "Номер поставки: " + id + ". Проверьте состав и дату отгрузки.", now, id));
         n += 1;
       } else if (!before.done && s.done) {
-        out.push(make("supply_closed", "info", `Поставка «${s.name}» закрыта`, "", now, id));
+        out.push(make("supply_closed", "info", `Поставка «${s.name}» закрыта`, "Номер поставки: " + id, now, id));
         n += 1;
       }
     }
@@ -567,7 +574,7 @@ export function parseStoreSignals(raw: unknown): StoreSignals | null {
           },
         ]),
       ),
-    orders: orders && Object.fromEntries(orders.map(([id, o]) => [id.slice(0, 40), { canceled: o.canceled === true, price: numOrNull(o.price) }])),
+    orders: orders && Object.fromEntries(orders.map(([id, o]) => [id.slice(0, 40), { canceled: o.canceled === true, price: numOrNull(o.price), ...(o.nmId ? { nmId: str(o.nmId, 32) } : {}) }])),
     supplies: supplies && Object.fromEntries(supplies.map(([id, s]) => [id.slice(0, 80), { name: str(s.name, 200), done: s.done === true }])),
     finance,
     penalties: numOrNull(raw.penalties),

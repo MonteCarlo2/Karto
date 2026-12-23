@@ -13,7 +13,10 @@ export const FREE_WELCOME_CREATIVE_LIMIT = 0;
 /** @deprecated */
 export const FREE_WELCOME_VIDEO_TOKENS = 0;
 export { FREE_WELCOME_CREDITS } from "@/lib/credits-pricing";
+/** Столько жили пакеты, купленные до 08.12.2026 (у них пустой expires_at). */
 export const SUBSCRIPTION_PERIOD_DAYS = 30;
+/** Сколько месяцев действует отдельно купленный пакет. */
+export const PACK_MONTHS = 12;
 
 export type PlanType = "flow" | "creative" | "credits" | "video_tokens" | "demo_flow" | "auto_replies";
 
@@ -23,6 +26,8 @@ export interface SubscriptionRow {
   plan_type: PlanType;
   plan_volume: number;
   period_start: string;
+  /** До какого времени действует купленный пакет. */
+  expires_at?: string | null;
   flows_used: number;
   creative_used: number;
   /** Только plan_type = video_tokens: накопленно списано токенов */
@@ -182,8 +187,12 @@ export function subscriptionToState(row: SubscriptionRow): SubscriptionState {
   };
 }
 
+/** Демо-поток отменён (07.12.2026): старые строки в базе не показываются и не расходуются. */
+const withoutDemo = (rows: SubscriptionRow[]) => rows.filter((r) => r.plan_type !== "demo_flow");
+
 /** Объединить несколько строк подписки (flow + demo_flow + creative + video_tokens) в одно состояние. */
-export function mergeSubscriptionRows(rows: SubscriptionRow[]): SubscriptionState {
+export function mergeSubscriptionRows(input: SubscriptionRow[]): SubscriptionState {
+  const rows = withoutDemo(input);
   const flowRow = rows.find((r) => r.plan_type === "flow");
   const demoFlowRow = rows.find((r) => r.plan_type === "demo_flow");
   const creativeRow = rows.find((r) => r.plan_type === "creative");
@@ -233,10 +242,15 @@ export function mergeSubscriptionRows(rows: SubscriptionRow[]): SubscriptionStat
   };
 }
 
-export function getSubscriptionExpiryIso(row: Pick<SubscriptionRow, "period_start">): string {
+/** Кредиты без своего срока не сгорают. */
+const NO_EXPIRY = "9999-12-31T00:00:00.000Z";
+
+export function getSubscriptionExpiryIso(row: Pick<SubscriptionRow, "period_start" | "expires_at"> & { plan_type?: PlanType }): string {
+  const own = Date.parse(row.expires_at ?? "");
+  if (row.plan_type === "credits" || row.plan_type === "video_tokens") return Number.isFinite(own) ? new Date(own).toISOString() : NO_EXPIRY;
   const startedAtMs = new Date(row.period_start).getTime();
-  if (!Number.isFinite(startedAtMs)) return new Date(0).toISOString();
-  return new Date(startedAtMs + SUBSCRIPTION_PERIOD_DAYS * 24 * 60 * 60 * 1000).toISOString();
+  const legacy = Number.isFinite(startedAtMs) ? startedAtMs + SUBSCRIPTION_PERIOD_DAYS * 24 * 60 * 60 * 1000 : 0;
+  return new Date(Number.isFinite(own) ? Math.max(own, legacy) : legacy).toISOString();
 }
 
 const PERIOD_DATE_FMT = new Intl.DateTimeFormat("ru-RU", {
@@ -293,7 +307,7 @@ function enrichWithServicePeriods(
 }
 
 export function isSubscriptionExpired(
-  row: Pick<SubscriptionRow, "period_start" | "plan_type">,
+  row: Pick<SubscriptionRow, "period_start" | "plan_type" | "expires_at">,
   now = new Date()
 ): boolean {
   const expiryMs = new Date(getSubscriptionExpiryIso(row)).getTime();
@@ -301,16 +315,18 @@ export function isSubscriptionExpired(
   return now.getTime() >= expiryMs;
 }
 
-/** Активные строки: не истёк 30-дневный период с period_start (включая video_tokens). */
+/** Активные строки: срок пакета не вышел. */
 export function filterActiveSubscriptionRows(rows: SubscriptionRow[]): SubscriptionRow[] {
   return rows.filter((r) => !isSubscriptionExpired(r));
 }
 
 /** Собрать состояние подписки для UI (в т.ч. когда месячный период истёк). */
 export function buildSubscriptionStateFromRows(
-  rows: SubscriptionRow[],
-  active: SubscriptionRow[]
+  all: SubscriptionRow[],
+  current: SubscriptionRow[]
 ): SubscriptionState {
+  const rows = withoutDemo(all);
+  const active = withoutDemo(current);
   if (active.length > 0) {
     const merged = mergeSubscriptionRows(active);
     const flowRow = rows.find((r) => r.plan_type === "flow");

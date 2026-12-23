@@ -260,6 +260,8 @@ export type TaskFact = {
   /** Источник dailyPace / coverDays, если темп посчитан. */
   paceSource: TaskPaceSource | null;
   funnelStatus: TaskFunnelStatus;
+  searchPosition?: number | null;
+  priorSearchPosition?:number|null;
   orders: number | null;
   priorOrders: number | null;
   ordersPerDay: number | null;

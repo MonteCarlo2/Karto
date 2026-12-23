@@ -29,33 +29,20 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ success: false, error: "Нужен JSON" }, { status: 400 });
   }
 
-  const entries = (body.entries ?? [])
-    .map((e) => ({
-      shopId: String(e.shopId ?? "main").trim() || "main",
-      marketplaceId: e.marketplaceId as AutoRepliesMarketplaceId,
-      apiKey: String(e.apiKey ?? ""),
-      clientId: e.clientId ?? null,
-      campaignId: e.campaignId ?? null,
-      businessId: e.businessId ?? null,
-    }))
-    .filter((e) => VALID_MP.has(e.marketplaceId));
-
-  if (entries.length === 0) {
-    return NextResponse.json({ success: true, stored: 0 });
+  // Saving requires provider verification. This endpoint only disconnects existing shops.
+  if (!Array.isArray(body?.entries) || body.entries.length > 100 ||
+      body.entries.some(e => !e || typeof e.apiKey !== "string" || !VALID_MP.has(e.marketplaceId as AutoRepliesMarketplaceId) || e.apiKey.trim() !== "" || typeof e.shopId !== "string" || !e.shopId.trim() || e.shopId.trim() === "seller-hub")) {
+    return NextResponse.json({ success: false, error: "Проверьте данные подключения." }, { status: 400 });
   }
-
-  const supabase = createServerClient();
+  const entries = body.entries.map(e => ({
+    shopId: e.shopId!.trim(),
+    marketplaceId: e.marketplaceId as AutoRepliesMarketplaceId,
+    apiKey: "",
+  }));
   try {
-    await upsertMarketplaceSecrets(supabase, auth.user.id, entries);
-  } catch (e) {
-    const msg = e instanceof Error ? e.message : String(e);
-    if (/does not exist|auto_reply_marketplace_secrets/i.test(msg)) {
-      return NextResponse.json({
-        success: false,
-        error: "Примените миграцию auto_reply_marketplace_secrets в Supabase (см. supabase/migrations/20260531_auto_reply_server_secrets.sql)",
-      }, { status: 503 });
-    }
-    throw e;
+    await upsertMarketplaceSecrets(createServerClient(), auth.user.id, entries);
+    return NextResponse.json({ success: true, stored: 0 });
+  } catch {
+    return NextResponse.json({ success: false, error: "Не удалось отключить магазин. Повторите попытку." }, { status: 503 });
   }
-  return NextResponse.json({ success: true, stored: entries.filter((e) => e.apiKey.trim()).length });
 }

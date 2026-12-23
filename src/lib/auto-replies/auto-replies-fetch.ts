@@ -20,8 +20,13 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
  */
 export async function autoRepliesAuthorizedFetch(
   path: string,
-  init?: RequestInit & { timeoutMs?: number; retries?: number }
+  init?: RequestInit & { timeoutMs?: number; retries?: number; expectedUserId?: string }
 ): Promise<Response> {
+  // Демо работает в той же вкладке, где может быть открыта настоящая сессия.
+  // Никогда не прикладываем её токен к запросам из демонстрационного кабинета.
+  if (typeof window !== "undefined" && window.location.pathname.startsWith("/demo/agent")) {
+    return new Response(JSON.stringify({ ok: false, error: "Это действие недоступно в демо-режиме." }), { status: 403, headers: { "Content-Type": "application/json" } });
+  }
   const retries = init?.retries ?? (init?.method == null || init.method === "GET" ? 2 : 0);
   let attempt = 0;
   for (;;) {
@@ -47,13 +52,17 @@ export async function autoRepliesAuthorizedFetch(
 
 async function autoRepliesAuthorizedFetchOnce(
   path: string,
-  init?: RequestInit & { timeoutMs?: number; retries?: number }
+  init?: RequestInit & { timeoutMs?: number; retries?: number; expectedUserId?: string }
 ): Promise<Response> {
   const supabase = createBrowserClient();
   const {
     data: { session },
   } = await supabase.auth.getSession();
 
+  if (init?.expectedUserId && session?.user.id !== init.expectedUserId) throw new AutoRepliesFetchError("Войдите в аккаунт KARTO");
+  if (typeof window !== "undefined" && new URL(path, window.location.href).origin !== window.location.origin) {
+    throw new AutoRepliesFetchError("Некорректный адрес запроса.");
+  }
   const headers = new Headers(init?.headers);
   if (init?.body instanceof FormData) headers.delete("Content-Type");
   else headers.set("Content-Type", headers.get("Content-Type") ?? "application/json");
@@ -71,6 +80,7 @@ async function autoRepliesAuthorizedFetchOnce(
     return await fetch(path, {
       ...init,
       headers,
+      redirect: "error",
       signal: controller.signal,
     });
   } catch (e) {
