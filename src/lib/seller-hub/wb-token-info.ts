@@ -83,7 +83,7 @@ export function readWbTokenInfo(token: string): WbTokenInfo | null {
 
 export function wbConnectionError(token: string): string | null {
   const type = readWbTokenInfo(token.trim().replace(/^Bearer\s+/i, ""))?.type;
-  if (type === "personal") return "Wildberries запрещает передавать персональный токен облачным сервисам. Создайте отдельный базовый токен для KARTO.";
+  if (type === "personal") return "Для облачного подключения KARTO создайте отдельный базовый токен в кабинете Wildberries.";
   if (type === "test") return "Тестовый токен подходит только для песочницы Wildberries.";
   return null;
 }

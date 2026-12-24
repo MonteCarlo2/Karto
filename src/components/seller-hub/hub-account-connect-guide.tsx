@@ -186,11 +186,6 @@ export function ConnectGuide({ guide, isWb, onDone }: { guide: SellerHubApiGuide
         <p className="mt-1.5 max-w-[60ch] text-[14.5px] leading-[22px] [text-wrap:pretty] sm:min-h-[66px]" style={{ color: SKIN.muted }}>
           {step.description}
         </p>
-        {isWb && index === 2 && !WB_SERVICE_REGISTERED ? (
-          <p className="mt-2 rounded-[10px] px-3 py-2 text-[12.5px] leading-[18px]" style={{ backgroundColor: SKIN.lowWash, color: SKIN.low }}>
-            Пока KARTO не зарегистрирован в Wildberries как сервис, по базовому токену часть данных обновляется всего несколько раз в час.
-          </p>
-        ) : null}
         {!isWb && step.bullets ? (
           <p className="mt-2 text-[13.5px]" style={{ color: SKIN.ink }}>
             {step.bullets.join(", ")}
@@ -214,7 +209,7 @@ export function ConnectGuide({ guide, isWb, onDone }: { guide: SellerHubApiGuide
 
       {isWb && !WB_SERVICE_REGISTERED && (
         <p className="mt-4 text-[13px] leading-relaxed" style={{ color: SKIN.muted }}>
-          Сейчас для подключения KARTO используйте базовый токен. Мы планируем стать официальным партнёром Wildberries и готовим подключение через сервисный токен.
+          Пока KARTO работает с базовым токеном Wildberries. Готовим переход на сервисный токен. Часть данных с базовым токеном обновляется реже.
         </p>
       )}
       <p className="mt-3 flex flex-wrap gap-x-4 gap-y-1 border-t pt-3" style={{ borderColor: SKIN.line }}>

@@ -8,7 +8,7 @@ import { loadSellerHubWbConnectionStatus } from "@/lib/seller-hub/client-api";
 import { connectError } from "@/lib/seller-hub/connect-errors";
 import { sellerHubMarketplaceMeta } from "@/lib/seller-hub/nav";
 import { tokenDaysLeft, tokenDaysText, tokenExpiryLevel } from "@/lib/seller-hub/token-expiry";
-import { readWbTokenInfo, WB_CATEGORIES, WB_TOKEN_TYPE_NAME, type WbTokenInfo } from "@/lib/seller-hub/wb-token-info";
+import { readWbTokenInfo, WB_CATEGORIES, WB_TOKEN_TYPE_NAME, wbConnectionError, type WbTokenInfo } from "@/lib/seller-hub/wb-token-info";
 import { autoRepliesAuthorizedFetch } from "@/lib/auto-replies/auto-replies-fetch";
 import type { UsageReport } from "@/lib/seller-hub/tariffs/usage";
 import { formatInt, hubSans } from "./hub-ui";
@@ -35,7 +35,7 @@ const PREVIEWS: Array<[Preview, string]> = [["mine", "Как сейчас"], ["o
 
 export function HubAccountConnect({ connection, wbTokenDraft, onWbTokenDraftChange, onPatch, onVerify, onSync, onDisconnect, verifying, syncing, error, notice, phase, onOpenCatalog }: AccountProps) {
   const demoMode = useSellerHubDemo();
-  const [showKey, setShowKey] = useState(true);
+  const [showKey, setShowKey] = useState(false);
   const [pasteMsg, setPasteMsg] = useState<string | null>(null);
   const [saved, setSaved] = useState<WbTokenInfo | null | undefined>(undefined);
   const [preview, setPreview] = useState<Preview>(demoMode ? "ok" : "mine");
@@ -105,7 +105,8 @@ export function HubAccountConnect({ connection, wbTokenDraft, onWbTokenDraftChan
   const glow = !isConnected || tokenExpiryLevel(days) !== "ok";
   /** Идёт подключение: вместо поля показываем ход загрузки. */
   const loadingStage = demo ? (preview === "load" ? "loading" : null) : last === "token" && (phase === "checking" || phase === "loading") ? phase : null;
-  const ready = Boolean(draftKey) && !demo;
+  const draftError = isWb && draftKey ? wbConnectionError(draftKey) : null;
+  const ready = Boolean(draftKey) && !demo && !draftError;
 
   const setDraft = (value: string) => {
     setPasteMsg(null);
@@ -130,6 +131,7 @@ export function HubAccountConnect({ connection, wbTokenDraft, onWbTokenDraftChan
         setPasteMsg("В буфере пусто. Сначала скопируйте токен в кабинете Wildberries.");
         return;
       }
+      setShowKey(false);
       setDraft(text);
     } catch {
       fieldRef.current?.focus();
@@ -138,7 +140,7 @@ export function HubAccountConnect({ connection, wbTokenDraft, onWbTokenDraftChan
   };
 
   const submit = () => {
-    if (!draftKey || busy || demo) return;
+    if (!ready || busy) return;
     setLast("token");
     onVerify(isConnected ? "replace" : "connect");
   };
@@ -219,7 +221,7 @@ export function HubAccountConnect({ connection, wbTokenDraft, onWbTokenDraftChan
                     <Tool onClick={() => setShowKey((v) => !v)} icon={showKey ? <EyeOff /> : <Eye />}>
                       {showKey ? "Скрыть" : "Показать"}
                     </Tool>
-                    <Tool onClick={() => { setDraft(""); fieldRef.current?.focus(); }} disabled={busy} icon={<X />}>
+                    <Tool onClick={() => { setShowKey(false); setDraft(""); fieldRef.current?.focus(); }} disabled={busy} icon={<X />}>
                       Очистить
                     </Tool>
                     <span className="ml-auto pr-1.5 text-[12px] tabular-nums" style={{ color: SKIN.faint }}>
@@ -245,7 +247,7 @@ export function HubAccountConnect({ connection, wbTokenDraft, onWbTokenDraftChan
             </>
           )}
 
-          {toManage || loadingStage ? null : (
+          {toManage || loadingStage || (draftError && last === "token") ? null : (
             <Progress
               phase={shownPhase}
               count={connection.catalogCount}
@@ -339,7 +341,7 @@ function checksOf(draftKey: string, isWb: boolean, nowMs: number): Verdict[] {
   const list: Verdict[] = [];
   const typeText: Record<WbTokenInfo["type"], [Verdict["tone"], string | undefined]> = {
     base: ["ok", undefined],
-    personal: ["bad", "Для подключения KARTO выберите базовый токен."],
+    personal: ["bad", wbConnectionError(draftKey) ?? undefined],
     service: ["warn", "Работает только со своим сервисом. Для KARTO создайте базовый."],
     test: ["bad", "Это песочница, настоящих данных по нему нет."],
     unknown: ["warn", "Проверим при подключении."],
