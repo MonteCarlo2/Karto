@@ -341,8 +341,8 @@ function checksOf(draftKey: string, isWb: boolean, nowMs: number): Verdict[] {
   const list: Verdict[] = [];
   const typeText: Record<WbTokenInfo["type"], [Verdict["tone"], string | undefined]> = {
     base: ["ok", undefined],
-    personal: ["bad", wbConnectionError(draftKey) ?? undefined],
-    service: ["warn", "Работает только со своим сервисом. Для KARTO создайте базовый."],
+    personal: ["ok", undefined],
+    service: ["warn", "Работает только с сервисом, для которого выпущен."],
     test: ["bad", "Это песочница, настоящих данных по нему нет."],
     unknown: ["warn", "Проверим при подключении."],
   };

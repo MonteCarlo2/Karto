@@ -85,8 +85,8 @@ function CreateShot() {
 
 function TypeShot() {
   const options: Array<[string, boolean]> = [
-    ["Базовый токен", true],
-    ["Персональный токен", false],
+    ["Базовый токен", false],
+    ["Персональный токен", true],
     ["Тестовый токен", false],
   ];
   return (
@@ -209,7 +209,7 @@ export function ConnectGuide({ guide, isWb, onDone }: { guide: SellerHubApiGuide
 
       {isWb && !WB_SERVICE_REGISTERED && (
         <p className="mt-4 text-[13px] leading-relaxed" style={{ color: SKIN.muted }}>
-          Пока KARTO работает с базовым токеном Wildberries. Готовим переход на сервисный токен. Часть данных с базовым токеном обновляется реже.
+          Для подключения KARTO временно используйте персональный токен. Мы готовим переход на сервисный токен Wildberries.
         </p>
       )}
       <p className="mt-3 flex flex-wrap gap-x-4 gap-y-1 border-t pt-3" style={{ borderColor: SKIN.line }}>

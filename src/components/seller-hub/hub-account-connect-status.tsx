@@ -111,7 +111,7 @@ export function ConnectStatus({ logo, marketName, sellerName, connected, failed,
           />
           <Fact
             title="Тип токена"
-            tone={info && info.type !== "base" && info.type !== "unknown" ? "low" : "ok"}
+            tone={info && info.type !== "base" && info.type !== "personal" && info.type !== "unknown" ? "low" : "ok"}
             value={info ? WB_TOKEN_TYPE_NAME[info.type] : info === undefined ? "…" : "—"}
             sub={info?.readOnly == null ? (info === undefined ? "проверяем" : null) : info.readOnly ? "только чтение" : "чтение и запись"}
           />

@@ -36,7 +36,7 @@ export const SELLER_HUB_API_GUIDE: Record<SellerHubMarketplaceId, SellerHubApiGu
     apiKeyPlaceholder: "Вставьте токен целиком: eyJhbGciOi…",
     cabinetName: "личный кабинет seller.wildberries.ru",
     cabinetUrl: "https://seller.wildberries.ru/api-integrations",
-    scopesHint: "Нужен базовый токен. Минимум «Контент», для полной картины отметьте все категории ниже.",
+    scopesHint: "Для подключения выберите персональный токен. Для загрузки товаров нужна категория «Контент».",
     scopes: WB_CATEGORIES.map((c) => ({ label: c.label, purpose: c.purpose, required: c.required === true })),
     // Названия кнопок и порядок действий: документация WB, «Как создать персональный, базовый или тестовый токен».
     steps: [
@@ -49,7 +49,7 @@ export const SELLER_HUB_API_GUIDE: Record<SellerHubMarketplaceId, SellerHubApiGu
         description: "В открывшемся окне перейдите на вкладку «Для интеграции вручную».",
       },
       {
-        title: "Выберите «Базовый токен»",
+        title: "Выберите «Персональный токен»",
         description: "Задайте понятное название, например KARTO, и выберите необходимые категории доступа.",
       },
       {
@@ -64,7 +64,7 @@ export const SELLER_HUB_API_GUIDE: Record<SellerHubMarketplaceId, SellerHubApiGu
     ],
     officialDocs: [
       { label: "Инструкция Wildberries", url: "https://dev.wildberries.ru/docs/openapi/api-information#tag/authorization/Kak-sozdat-personalnyj-bazovyj-ili-testovyj-token" },
-      { label: "Какой токен выбрать", url: "https://dev.wildberries.ru/knowledge-base/articles/019d49a1-09b1-739f-967b-a804c0c93125" },
+      { label: "Типы токенов Wildberries", url: "https://dev.wildberries.ru/knowledge-base/articles/019d49a1-09b1-739f-967b-a804c0c93125" },
     ],
   },
   ozon: {

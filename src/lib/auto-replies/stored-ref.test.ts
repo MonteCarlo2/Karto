@@ -11,9 +11,10 @@ it("references cannot change owner, marketplace or address the agent vault", () 
   assert.equal(referencedShop(storedRef("a", "seller-hub", "wildberries"), "a", "wildberries"), null);
 });
 
-it("cloud connection rejects personal and test credentials", () => {
+it("KARTO accepts personal and base credentials for verification and rejects test credentials", () => {
   const mock = (acc: number) => "a." + Buffer.from(JSON.stringify({ acc })).toString("base64url") + ".b";
-  assert.ok(wbConnectionError(mock(3)));
+  assert.equal(wbConnectionError(mock(3)), null);
+  assert.equal(wbConnectionError("Bearer " + mock(3)), null);
   assert.ok(wbConnectionError("Bearer " + mock(2)));
   assert.equal(wbConnectionError(mock(1)), null);
 });

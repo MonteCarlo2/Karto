@@ -47,7 +47,7 @@ export const MARKETPLACE_API_GUIDE: Record<AutoRepliesMarketplaceId, Marketplace
     cabinetName: "личный кабинет seller.wildberries.ru",
     cabinetUrl: "https://seller.wildberries.ru",
     scopesHint:
-      "Для отправки ответов нужен доступ на чтение и запись. Персональный токен передавать нельзя.",
+      "Для подключения используйте персональный токен Wildberries. Для отправки ответов нужен доступ на чтение и запись.",
     officialDocs: [
       { label: "Документация WB API", url: "https://dev.wildberries.ru/openapi/api-information" },
       { label: "Портал разработчика Wildberries", url: "https://openapi.wildberries.ru/" },
@@ -68,8 +68,8 @@ export const MARKETPLACE_API_GUIDE: Record<AutoRepliesMarketplaceId, Marketplace
         imageAlt: "Кнопка «Создать токен» в разделе интеграций Wildberries",
       },
       {
-        title: "Создайте отдельный базовый токен",
-        description: "Для базового токена Wildberries ограничивает частоту запросов. Включите только нужные категории.",
+        title: "Создайте отдельный персональный токен",
+        description: "Создайте токен для KARTO и включите только категории, которые нужны для работы с покупателями.",
       },
       {
         title: "Выберите категории и уровень доступа",

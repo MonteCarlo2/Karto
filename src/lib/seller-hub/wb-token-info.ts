@@ -6,7 +6,6 @@
 
 /**
  * Зарегистрирован ли KARTO в Wildberries как сервис (есть сервисный секрет).
- * Пока нет, по «Базовому» токену часть методов отвечает всего несколько раз в час, и мы честно пишем об этом в инструкции.
  * Подробности: docs/seller-hub/wb-token-rules.md.
  */
 export const WB_SERVICE_REGISTERED = false;
@@ -83,7 +82,6 @@ export function readWbTokenInfo(token: string): WbTokenInfo | null {
 
 export function wbConnectionError(token: string): string | null {
   const type = readWbTokenInfo(token.trim().replace(/^Bearer\s+/i, ""))?.type;
-  if (type === "personal") return "Для облачного подключения KARTO создайте отдельный базовый токен в кабинете Wildberries.";
   if (type === "test") return "Тестовый токен подходит только для песочницы Wildberries.";
   return null;
 }
