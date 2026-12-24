@@ -84,10 +84,10 @@ export const metadata: Metadata = {
   icons: {
     icon: [
       // 120×120 — формат, который Яндекс явно рекомендует для выдачи (чётче в результатах поиска)
-      { url: "/favicon-120x120.png", sizes: "120x120", type: "image/png" },
-      { url: "/favicon.svg", type: "image/svg+xml" },
-      { url: "/favicon.ico", sizes: "any", type: "image/x-icon" },
-      { url: "/favicon-32x32.png", sizes: "32x32", type: "image/png" },
+      { url: "/favicon-120x120.png?v=2", sizes: "120x120", type: "image/png" },
+      { url: "/favicon.svg?v=2", type: "image/svg+xml" },
+      { url: "/favicon.ico?v=2", sizes: "any", type: "image/x-icon" },
+      { url: "/favicon-32x32.png?v=2", sizes: "32x32", type: "image/png" },
     ],
     apple: "/apple-touch-icon.png",
   },

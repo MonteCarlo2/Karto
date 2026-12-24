@@ -13,9 +13,9 @@ import { PLAN_FAQ } from "./faq-data";
 import { BRAND_LOGO_TRIES, PLANS as REAL, type PlanId, type TariffPlan } from "@/lib/seller-hub/tariffs/plans";
 import { createBrowserClient } from "@/lib/supabase/client";
 import { autoRepliesAuthorizedFetch } from "@/lib/auto-replies/auto-replies-fetch";
-import { billingBuyPath, showPlusTrial, type BuyIntent } from "@/lib/seller-hub/tariffs/buy-intent";
+import { billingBuyPath, showPlusTrial, trialReasonText, type BuyIntent } from "@/lib/seller-hub/tariffs/buy-intent";
 import { deviceId } from "@/lib/seller-hub/tariffs/billing-device";
-import { TRIAL_DAYS, TRIAL_PRICE_RUB } from "@/lib/seller-hub/tariffs/checkout";
+import { TRIAL_DAYS, TRIAL_PRICE_RUB, type TrialAvailability } from "@/lib/seller-hub/tariffs/checkout";
 import p from "./pricing.module.css";
 
 /* Тарифы: в карточке главное общими словами, полные условия с цифрами по кнопке «Все условия». Источник цифр: plans.ts. */
@@ -113,12 +113,13 @@ export function Price({ standalone = false }: { standalone?: boolean }) {
   const [open, setOpen] = useState(false);
   const calm = useCalm();
   const [userId, setUserId] = useState<string | null | undefined>(undefined);
-  const [trialUserId, setTrialUserId] = useState<string | null>(null);
+  const [offer, setOffer] = useState<{ userId: string; trial: TrialAvailability } | null>(null);
+  const accountTrial = offer?.userId === userId ? offer?.trial : undefined;
 
   useEffect(() => {
     const { data } = createBrowserClient().auth.onAuthStateChange((_event, session) => {
       setUserId(session?.user.id ?? null);
-      if (!session) setTrialUserId(null);
+      if (!session) setOffer(null);
     });
     return () => data.subscription.unsubscribe();
   }, []);
@@ -132,10 +133,10 @@ export function Price({ standalone = false }: { standalone?: boolean }) {
         const response = await autoRepliesAuthorizedFetch("/api/seller-hub/billing?" + query, {
           expectedUserId: accountId, cache: "no-store", timeoutMs: 12_000, retries: 0,
         });
-        const offer = response.ok ? await response.json() : null;
-        if (active) setTrialUserId(offer?.available === true ? accountId : null);
+        const result = response.ok ? await response.json() as TrialAvailability : null;
+        if (active) setOffer({ userId: accountId, trial: result ?? { available: false, reason: "unavailable" } });
       } catch {
-        if (active) setTrialUserId(null);
+        if (active) setOffer({ userId: accountId, trial: { available: false, reason: "unavailable" } });
       }
     }
     void loadOffer(userId);
@@ -160,10 +161,11 @@ export function Price({ standalone = false }: { standalone?: boolean }) {
       </Reveal>
       <div className={p.grid}>
         {PLANS.map((x, i) => {
-          const trial = x.id === "plus" && showPlusTrial(year, userId, trialUserId);
+          const trial = x.id === "plus" && showPlusTrial(year, userId, accountTrial?.available ? userId ?? null : null);
           const cur = trial ? TRIAL_PRICE_RUB : year ? x.year : x.month;
           const period = trial ? `за первые ${TRIAL_DAYS} дней` : x.month === 0 ? "навсегда" : "в месяц";
-          const note = trial ? `Далее ${rub(x.month)} в месяц. Нужен кабинет Wildberries.` : year ? x.noteYear : x.noteMonth;
+          const reason = !year && x.id === "plus" && accountTrial?.available === false ? trialReasonText[accountTrial.reason] : null;
+          const note = trial ? `Далее ${rub(x.month)} в месяц. Нужен кабинет Wildberries.` : year ? x.noteYear : reason ?? x.noteMonth;
           const intent: BuyIntent | null = trial ? "trial" : x.id === "start" ? null : year ? `${x.id}-year` : x.id;
           const cta = trial ? `Попробовать за ${rub(TRIAL_PRICE_RUB)}` : year && x.id === "plus" ? "Подключить Плюс на год" : x.cta;
           const showOld = year && x.month > 0;

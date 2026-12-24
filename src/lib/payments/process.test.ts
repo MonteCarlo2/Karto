@@ -138,6 +138,21 @@ test("тариф выдаётся только за полную сумму", as
   assert.equal(row.auto_renew, true);
 });
 
+test("оплата без автопродления не сохраняет способ оплаты и дату списания", async () => {
+  for (const kind of ["tariff", "trial"]) {
+    const store = fakeDb();
+    const amount = kind === "trial" ? 1 : PLANS.plus.priceRub;
+    const paid = payment({ payment_kind: kind, plan: "plus", interval: "month", auto_renew: "0" }, amount);
+    assert.equal(paid.payment_method?.saved, true);
+    assert.deepEqual(await applyTariffPayment(store.db, paid, NOW), { ok: true });
+    const row = store.tables.seller_hub_tariffs![0]!;
+    assert.equal(row.auto_renew, false);
+    assert.equal(row.payment_method_id, null);
+    assert.equal(row.next_charge_at, null);
+    assert.ok(row.period_end);
+  }
+});
+
 test("проба даётся один раз на карту; повтор своего же платежа пробу не отнимает", async () => {
   const store = fakeDb();
   const p = payment({ payment_kind: "trial", plan: "plus", interval: "month" }, 1);

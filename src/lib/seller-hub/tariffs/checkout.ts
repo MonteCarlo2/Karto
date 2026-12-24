@@ -82,12 +82,15 @@ const ms = (iso?: string | null) => (iso ? Date.parse(iso) : NaN);
 export type PaymentLine = { id: string; title: string; amountRub: number; paidAt: string };
 
 /** Что экран знает об оплате: его отдаёт /api/seller-hub/billing. */
+export type TrialUnavailableReason = "used" | "paying" | "no_cabinet" | "cabinet_used" | "device_used" | "unavailable";
+export type TrialAvailability = { available: true } | { available: false; reason: TrialUnavailableReason };
+
 export type BillingView = {
   /** Оплату тарифа можно начинать. */
   ready: boolean;
   testMode: boolean;
   subscription: { state: TariffState; plan: PlanId; interval: Interval | null; periodEnd: string | null; autoRenew: boolean; method: SavedMethod | null };
-  trial: { available: boolean; reason?: "used" | "paying" | "no_cabinet" };
+  trial: { available: boolean; reason?: TrialUnavailableReason };
   /** null: история не прочиталась. */
   payments: PaymentLine[] | null;
 };

@@ -1,6 +1,5 @@
 "use client";
 
-import { motion, useReducedMotion } from "framer-motion";
 import { ArrowRight, Bell, Check, CreditCard, Image as ImageIcon, Lock, type LucideIcon, MessageSquareReply, Package, PenLine, Sparkles, Zap } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
@@ -59,12 +58,10 @@ const Row = ({ name, value, good }: { name: string; value: string; good?: boolea
 );
 
 export function Checkout({ choice, paying, switching, demo, onClose }: { choice: Choice; paying: boolean; switching: boolean; demo: boolean; onClose: () => void }) {
-  const [agreed, setAgreed] = useState(false);
+  const [autoRenew, setAutoRenew] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [shown, setShown] = useState(false);
-  const [nudge, setNudge] = useState(0);
-  const still = useReducedMotion();
   const [now] = useState(() => Date.now());
 
   const trial = "trial" in choice;
@@ -93,23 +90,25 @@ export function Checkout({ choice, paying, switching, demo, onClose }: { choice:
   // Сколько экономит год по сравнению с двенадцатью помесячными оплатами.
   const saved = interval === "year" ? plan.priceRub * 12 - sum : 0;
 
-  const steps: Step[] = trial
-    ? [
-        { icon: Zap, when: "Сегодня", text: `Спишется ${money(TRIAL_PRICE_RUB)}, всё откроется сразу.` },
-        { icon: Bell, when: "За два дня до конца", text: "Напомним письмом и в Telegram. За подключённый Telegram и первый ответ на отзыв добавим по дню пробы." },
-        { icon: CreditCard, when: nextDate, text: `Спишется ${money(sum)}. Отмените раньше, и списания не будет.` },
-      ]
-    : [
-        { icon: Zap, when: "Сегодня", text: switching ? `Спишется ${money(sum)}. Остаток прошлого тарифа добавим днями.` : `Спишется ${money(sum)}, тариф включится сразу.` },
-        { icon: CreditCard, when: paying ? "Дальше" : nextDate, text: `Продление ${money(sum)} ${every}, пока не отмените.` },
-      ];
+  const steps: Step[] = [
+    {
+      icon: Zap,
+      when: "Сегодня",
+      text: switching ? `Спишется ${money(today)}. Остаток прошлого тарифа добавим днями.` : `Спишется ${money(today)}, доступ откроется сразу.`,
+    },
+  ];
+  if (trial && autoRenew) {
+    steps.push({ icon: Bell, when: "За два дня до конца", text: "Напомним письмом и в Telegram. За подключённый Telegram и первый ответ на отзыв добавим по дню пробы." });
+  }
+  if (autoRenew) {
+    steps.push({
+      icon: CreditCard,
+      when: paying && !trial ? "Дальше" : nextDate,
+      text: `Продление ${money(sum)} ${every}, пока не отмените.`,
+    });
+  }
 
   const pay = async () => {
-    // Без согласия не списываем: кнопка живая, но сначала показывает на галочку.
-    if (!agreed) {
-      setNudge((n) => n + 1);
-      return;
-    }
     if (demo) {
       setShown(true);
       return;
@@ -117,7 +116,7 @@ export function Checkout({ choice, paying, switching, demo, onClose }: { choice:
     setBusy(true);
     setError(null);
     const request: BuyRequest = trial ? { trial: true } : { plan: choice.plan, interval };
-    const failed = await startCheckout(request);
+    const failed = await startCheckout(request, autoRenew);
     if (failed) {
       setError(failed);
       setBusy(false);
@@ -133,15 +132,13 @@ export function Checkout({ choice, paying, switching, demo, onClose }: { choice:
           rows={[
             ["Тариф", trial ? "Проба «Плюса»" : plan.name],
             ["Оплачено", money(today)],
-            [paying && !trial ? "Дальше" : "Следующее списание", paying && !trial ? money(sum) : nextDate],
+            ...(autoRenew ? [[paying && !trial ? "Дальше" : "Следующее списание", paying && !trial ? money(sum) : nextDate] as [string, string]] : []),
           ]}
           onDone={onClose}
         />
       </div>
     );
   }
-
-  const wanted = nudge > 0 && !agreed;
 
   return (
     <div className="hub-fade-in mx-auto grid w-full max-w-[1040px] items-start gap-x-14 gap-y-8 px-4 pb-10 pt-4 sm:px-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,408px)] lg:pt-8">
@@ -188,7 +185,7 @@ export function Checkout({ choice, paying, switching, demo, onClose }: { choice:
           </div>
           <dl className="mt-4 space-y-2.5 border-t pt-4" style={{ borderColor: SKIN.line }}>
             <Row name={trial ? `Проба на ${TRIAL_DAYS} дней` : interval === "year" ? "Подписка на год" : "Подписка на месяц"} value={money(today)} />
-            <Row name={`${nextWhen}, ${every}`} value={money(sum)} />
+            {autoRenew ? <Row name={`${nextWhen}, ${every}`} value={money(sum)} /> : null}
             {saved > 0 ? <Row name="Выгода против помесячной оплаты" value={money(saved)} good /> : null}
           </dl>
           <dl className="mt-5 rounded-[18px] px-5 py-4" style={{ backgroundColor: SKIN.panel }}>
@@ -200,27 +197,27 @@ export function Checkout({ choice, paying, switching, demo, onClose }: { choice:
             </dd>
           </dl>
 
-          <motion.label key={nudge} className="-mx-2 mt-4 flex cursor-pointer items-start gap-3 rounded-[12px] p-2 text-[13px] leading-[18px]" style={{ color: SKIN.muted, boxShadow: wanted ? `inset 0 0 0 1.5px ${SKIN.low}` : undefined }} initial={false} animate={wanted && !still ? { x: [0, -6, 5, -3, 0] } : { x: 0 }} transition={{ duration: 0.35 }}>
+          <label className="-mx-2 mt-4 flex cursor-pointer items-start gap-3 rounded-[12px] p-2 text-[13px] leading-[18px]" style={{ color: SKIN.muted }}>
             <span className="relative mt-px h-[22px] w-[22px] shrink-0">
-              <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} className={`peer h-[22px] w-[22px] cursor-pointer appearance-none rounded-[7px] bg-white shadow-[inset_0_0_0_1.5px_#8B958E] transition-[background-color,box-shadow] checked:bg-[#0D120F] checked:shadow-none ${RING}`} />
+              <input type="checkbox" checked={autoRenew} disabled={busy} onChange={(e) => setAutoRenew(e.target.checked)} className={`peer h-[22px] w-[22px] cursor-pointer appearance-none rounded-[7px] bg-white shadow-[inset_0_0_0_1.5px_#8B958E] transition-[background-color,box-shadow] checked:bg-[#0D120F] checked:shadow-none ${RING}`} />
               <Check aria-hidden className="pointer-events-none absolute left-1 top-1 h-3.5 w-3.5 text-white opacity-0 transition-opacity peer-checked:opacity-100" strokeWidth={3.5} />
             </span>
             <span>
-              Согласен на автосписание {money(sum)} {every} {trial ? `с ${nextDate}` : "с того же способа оплаты"}, пока не отменю, и принимаю{" "}
-              <Link href="/terms" target="_blank" className="underline underline-offset-2">
-                оферту
-              </Link>
-              .
+              <strong className="block font-semibold" style={{ color: SKIN.ink }}>Автопродление</strong>
+              {autoRenew ? `Будем списывать ${money(sum)} ${every} с того же способа оплаты, пока вы не отключите продление.` : "Оплата за один период. Следующего списания не будет."}
             </span>
-          </motion.label>
+          </label>
 
-          <HubButton className="mt-3 w-full !h-[58px] !text-[17px]" onClick={() => void pay()} disabled={busy}>
-            <Lock aria-hidden className="h-[18px] w-[18px]" strokeWidth={2.2} />
-            {busy ? "Открываем ЮKassa…" : `Перейти к оплате ${money(today)}`}
-            <ArrowRight aria-hidden className="h-[18px] w-[18px] transition-transform duration-150 group-hover/btn:translate-x-1" strokeWidth={2.2} />
+          <HubButton className="mt-3 w-full !h-[58px] !text-[16px]" onClick={() => void pay()} disabled={busy}>
+            <Lock aria-hidden className="h-[18px] w-[18px] shrink-0" strokeWidth={2.2} />
+            <span className="min-w-0 leading-tight">
+              {busy ? "Открываем ЮKassa…" : `Оплатить ${money(today)}`}
+              {autoRenew && !busy ? <span className="block text-[12px]">и включить автопродление</span> : null}
+            </span>
+            <ArrowRight aria-hidden className="h-[18px] w-[18px] shrink-0" strokeWidth={2.2} />
           </HubButton>
-          <p role="status" className="text-center text-[12.5px] font-semibold" style={{ color: SKIN.low }}>
-            {wanted ? <span className="mt-2 block">Отметьте согласие выше</span> : null}
+          <p className="mt-2 text-center text-[12px] leading-4" style={{ color: SKIN.muted }}>
+            Нажимая кнопку, вы принимаете <Link href="/terms" target="_blank" className="underline underline-offset-2">оферту</Link>.
           </p>
           {error ? (
             <p role="alert" className="mt-2.5 text-center text-[13.5px] font-medium">

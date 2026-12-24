@@ -14,9 +14,9 @@ const NO_LINK = "Нет связи. Попробуйте ещё раз.";
 export type BillingAction = "cancel" | "resume" | "forget";
 
 /** Начать оплату: при успехе браузер уходит на страницу ЮKassa. Возвращает текст ошибки. */
-export async function startCheckout(request: BuyRequest): Promise<string | null> {
+export async function startCheckout(request: BuyRequest, autoRenew: boolean): Promise<string | null> {
   try {
-    const res = await autoRepliesAuthorizedFetch("/api/seller-hub/billing", { method: "POST", body: JSON.stringify({ ...request, consent: true, device: deviceId() }), timeoutMs: 30_000 });
+    const res = await autoRepliesAuthorizedFetch("/api/seller-hub/billing", { method: "POST", body: JSON.stringify({ ...request, consent: true, autoRenew, device: deviceId() }), timeoutMs: 30_000 });
     const data = (await res.json().catch(() => ({}))) as { ok?: boolean; url?: string; paymentId?: string; error?: string };
     if (!data.ok || !data.url) return data.error ?? "Не получилось начать оплату. Попробуйте ещё раз.";
     if (data.paymentId) document.cookie = `karto_pending_payment_id=${encodeURIComponent(data.paymentId)}; path=/; max-age=600; SameSite=Lax`;

@@ -1,4 +1,4 @@
-import type { BillingView, Interval, PaidPlanId } from "./checkout";
+import type { BillingView, Interval, PaidPlanId, TrialUnavailableReason } from "./checkout";
 
 export type BuyIntent = "trial" | "plus" | "pro" | "plus-year" | "pro-year";
 export type BuyRequest = { trial: true } | { plan: PaidPlanId; interval: Interval };
@@ -28,14 +28,18 @@ export function resolveBuyIntent(intent: BuyIntent | null | undefined, billing: 
   return { plan, interval };
 }
 
+export const trialReasonText: Record<TrialUnavailableReason, string> = {
+  no_cabinet: "Для пробы за 1 ₽ подключите кабинет Wildberries.",
+  paying: "Проба недоступна, пока действует тариф выше «Старта».",
+  used: "Проба уже использована в этом аккаунте.",
+  cabinet_used: "Проба уже использована для этого кабинета Wildberries.",
+  device_used: "Проба уже использована в этом браузере.",
+  unavailable: "Сейчас не удалось проверить доступность пробы. Попробуйте позже.",
+};
+
 export function trialUnavailableMessage(billing: BillingView | null): string | null {
   if (!billing) return null;
-  if (!billing.ready) return "Сейчас не удалось проверить доступность пробы. Попробуйте позже.";
+  if (!billing.ready) return trialReasonText.unavailable;
   if (billing.trial.available) return null;
-  switch (billing.trial.reason) {
-    case "no_cabinet": return "Подключите кабинет Wildberries, чтобы проверить доступность пробы за 1 ₽.";
-    case "paying": return "Проба недоступна, пока действует тариф выше «Старта».";
-    case "used": return "Проба уже использована этим аккаунтом, кабинетом Wildberries или устройством.";
-    default: return "Проба для этого аккаунта сейчас недоступна.";
-  }
+  return billing.trial.reason ? trialReasonText[billing.trial.reason] : "Проба для этого аккаунта сейчас недоступна.";
 }

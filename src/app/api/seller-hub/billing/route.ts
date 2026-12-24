@@ -4,6 +4,7 @@ import { refundClaim } from "@/lib/payments/refund";
 import { requireSellerHubUser } from "@/lib/seller-hub/access";
 import { billingReady, forgetMethod, readTariffRow, setAutoRenew, syncTrialBonus, trialAvailable } from "@/lib/seller-hub/tariffs/billing-server";
 import { chargeRub, effectiveTariff, isInterval, isPaidPlanId, paymentTitle, TRIAL_PRICE_RUB, type BillingView } from "@/lib/seller-hub/tariffs/checkout";
+import { trialReasonText } from "@/lib/seller-hub/tariffs/buy-intent";
 import { isPlanId, PLANS } from "@/lib/seller-hub/tariffs/plans";
 import { createServerClient } from "@/lib/supabase/server";
 import { ATTR_COOKIE_NAME, isAttributionActive, readAttributionCookie } from "@/lib/attribution";
@@ -24,13 +25,14 @@ export async function GET(request: NextRequest) {
   const ready = (await billingReady(db)) && yooConfigured();
   const browserDevice = device(request.nextUrl.searchParams.get("device"));
   if (request.nextUrl.searchParams.get("view") === "offer") {
-    const available = ready && (await trialAvailable(db, userId, row, browserDevice)).ok;
-    return NextResponse.json({ available }, { headers: { "Cache-Control": "private, no-store" } });
+    const trial = ready ? await trialAvailable(db, userId, row, browserDevice) : { ok: false as const, reason: "unavailable" as const };
+    const offer = trial.ok ? { available: true } : { available: false, reason: trial.reason };
+    return NextResponse.json(offer, { headers: { "Cache-Control": "private, no-store" } });
   }
   if (row && ready) row = await syncTrialBonus(db, userId, row);
   const [history, trial] = await Promise.all([
     db.from("influencer_payment_events").select("payment_id, payment_kind, amount_rub, paid_at").eq("user_id", userId).order("paid_at", { ascending: false }).limit(50),
-    ready ? trialAvailable(db, userId, row, browserDevice) : Promise.resolve({ ok: false as const, reason: "used" as const }),
+    ready ? trialAvailable(db, userId, row, browserDevice) : Promise.resolve({ ok: false as const, reason: "unavailable" as const }),
   ]);
   const now = effectiveTariff(row, Date.now());
   const ids = (history.data ?? []).map((p) => p.payment_id as string);
@@ -58,10 +60,11 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   const auth = await requireSellerHubUser(request);
   if (!auth.user) return NextResponse.json({ ok: false, error: auth.error }, { status: auth.status });
-  const body = (await request.json().catch(() => null)) as { plan?: unknown; interval?: unknown; trial?: unknown; consent?: unknown; device?: unknown } | null;
+  const body = (await request.json().catch(() => null)) as { plan?: unknown; interval?: unknown; trial?: unknown; consent?: unknown; autoRenew?: unknown; device?: unknown } | null;
   const fail = (error: string, status = 400) => NextResponse.json({ ok: false, error }, { status });
 
   const trial = body?.trial === true;
+  const autoRenew = body?.autoRenew !== false;
   const plan = trial ? "plus" : body?.plan;
   const interval = trial ? "month" : body?.interval;
   if (!isPaidPlanId(plan) || !isInterval(interval)) return fail("Не выбран тариф.");
@@ -72,7 +75,7 @@ export async function POST(request: NextRequest) {
   const userId = auth.user.id;
   if (trial) {
     const can = await trialAvailable(db, userId, await readTariffRow(db, userId), device(body?.device));
-    if (!can.ok) return fail(can.reason === "no_cabinet" ? "Сначала подключите кабинет Wildberries: проба даётся на кабинет." : can.reason === "paying" ? "У вас уже платный тариф." : "Проба уже использована.", 409);
+    if (!can.ok) return fail(trialReasonText[can.reason], can.reason === "unavailable" ? 503 : 409);
   }
 
   const amount = trial ? TRIAL_PRICE_RUB : chargeRub(plan, interval);
@@ -86,13 +89,13 @@ export async function POST(request: NextRequest) {
     {
       amount: { value: amount.toFixed(2), currency: "RUB" },
       capture: true,
-      save_payment_method: true,
+      save_payment_method: autoRenew,
       confirmation: { type: "redirect", return_url: `${base}/studio/seller-hub?payment=tariff` },
       description: trial ? "KARTO: проба тарифа «Плюс»" : `KARTO: тариф «${PLANS[plan].name}», ${interval === "year" ? "год" : "месяц"}`,
-      metadata: { user_id: userId, payment_kind: trial ? "trial" : "tariff", plan, interval, ...(device(body?.device) ? { device: device(body?.device)! } : {}), ...(blogger ? { blogger_code: blogger } : {}) },
+      metadata: { user_id: userId, payment_kind: trial ? "trial" : "tariff", plan, interval, auto_renew: autoRenew ? "1" : "0", ...(device(body?.device) ? { device: device(body?.device)! } : {}), ...(blogger ? { blogger_code: blogger } : {}) },
     },
     // Повторное нажатие в ту же минуту не создаёт второй платёж.
-    createHash("sha256").update(`${userId}-${plan}-${interval}-${trial}-${Math.floor(Date.now() / 60_000)}`).digest("hex").slice(0, 36),
+    createHash("sha256").update(`${userId}-${plan}-${interval}-${trial}-${autoRenew}-${Math.floor(Date.now() / 60_000)}`).digest("hex").slice(0, 36),
   );
   const url = created.ok ? created.data.confirmation?.confirmation_url : null;
   if (!created.ok || !url) return fail("Платёжная система не ответила. Попробуйте ещё раз.", 502);

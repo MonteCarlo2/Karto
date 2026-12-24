@@ -7,7 +7,7 @@ import { fetchTelegramLinkByTelegramUserId, fetchTelegramLinkByUserId } from "@/
 import { sendHtmlSafe } from "@/lib/telegram/send-safe";
 import { notifyUser, type NotifyDeps } from "./notify";
 import { createPayment, getPayment, refundPayment, type YooPayment } from "@/lib/yookassa";
-import { addDays, addPeriod, cycleAt, cardFingerprint, carryOverMs, CHARGE_ATTEMPTS, chargeRub, historyKind, isInterval, isPaidPlanId, newTrialBonus, TRIAL_DAYS, TRIAL_PRICE_RUB, type Interval, type PaidPlanId, type SavedMethod, type TariffRow } from "./checkout";
+import { addDays, addPeriod, cycleAt, cardFingerprint, carryOverMs, CHARGE_ATTEMPTS, chargeRub, effectiveTariff, historyKind, isInterval, isPaidPlanId, newTrialBonus, TRIAL_DAYS, TRIAL_PRICE_RUB, type Interval, type PaidPlanId, type SavedMethod, type TariffRow, type TrialUnavailableReason } from "./checkout";
 import { PLANS } from "./plans";
 
 /** Оплата тарифа на сервере: выдать оплаченное, продлить, напомнить, отменить. */
@@ -57,13 +57,18 @@ export async function trialKeys(db: SupabaseClient, userId: string, device: stri
 }
 
 /** Можно ли дать пробу: не пользовался сам, его кабинет и это устройство, и сейчас не платит. */
-export async function trialAvailable(db: SupabaseClient, userId: string, row: TariffRow | null, device: string | null): Promise<{ ok: true } | { ok: false; reason: "used" | "paying" | "no_cabinet" }> {
+export async function trialAvailable(db: SupabaseClient, userId: string, row: TariffRow | null, device: string | null): Promise<{ ok: true } | { ok: false; reason: TrialUnavailableReason }> {
   if (row?.trial_started_at) return { ok: false, reason: "used" };
-  if (row && row.plan !== "start" && (!row.period_end || Date.parse(row.period_end) > Date.now())) return { ok: false, reason: "paying" };
+  const current = effectiveTariff(row, Date.now());
+  if (current && current.plan.id !== "start") return { ok: false, reason: "paying" };
   const keys = await trialKeys(db, userId, device);
   if (!keys.some((k) => k.startsWith("cabinet:"))) return { ok: false, reason: "no_cabinet" };
   const { data, error } = await db.from(CLAIMS).select("key").in("key", keys);
-  if (error || (data?.length ?? 0) > 0) return { ok: false, reason: "used" };
+  if (error) return { ok: false, reason: "unavailable" };
+  const usedKeys = new Set((data ?? []).map(({ key }) => String(key)));
+  if (usedKeys.has("user:" + userId)) return { ok: false, reason: "used" };
+  if ([...usedKeys].some((key) => key.startsWith("cabinet:"))) return { ok: false, reason: "cabinet_used" };
+  if (device && usedKeys.has("device:" + device)) return { ok: false, reason: "device_used" };
   return { ok: true };
 }
 
@@ -98,7 +103,7 @@ export async function applyTariffPayment(db: SupabaseClient, payment: YooPayment
   if (amount < (kind === "trial" ? TRIAL_PRICE_RUB : chargeRub(plan, interval))) return { ok: false, reason: "bad_payment" };
 
   const row = await readTariffRow(db, userId);
-  const saved = payment.payment_method?.saved === true && payment.payment_method.id ? payment.payment_method.id : null;
+  const saved = meta.auto_renew !== "0" && payment.payment_method?.saved === true && payment.payment_method.id ? payment.payment_method.id : null;
   // Продление не меняет выбор человека: если за это время он отменил автопродление, оно остаётся отменённым.
   const renewal = kind === "tariff_renewal" && row;
   const autoRenew = renewal ? Boolean(row.auto_renew) : Boolean(saved);
