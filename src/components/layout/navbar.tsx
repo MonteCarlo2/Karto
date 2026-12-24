@@ -1,5 +1,7 @@
 "use client"
 
+import { LEGAL_ROUTES } from "@/lib/legal-routes";
+
 import * as React from "react"
 import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
@@ -148,7 +150,7 @@ export function Navbar() {
   const [homeNavSolid, setHomeNavSolid] = React.useState(false)
   const hideImmersiveStudio =
     // новая главная со своей шапкой
-    pathname === "/login" || pathname === "/new" || pathname.startsWith("/new/") ||
+    LEGAL_ROUTES.includes(pathname) || pathname === "/" || pathname === "/login" || pathname === "/new" || pathname.startsWith("/new/") ||
     pathname === "/studio/free" ||
     pathname.startsWith("/studio/descriptions") ||
     pathname.startsWith("/studio/auto-replies") ||

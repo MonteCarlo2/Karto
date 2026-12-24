@@ -247,7 +247,7 @@ function UserMenu({
     } catch {
       /* всё равно уходим на главную */
     }
-    router.push("/new");
+    router.push("/");
   };
 
   const initial = (info?.name || "?").trim().charAt(0).toUpperCase();
@@ -412,7 +412,7 @@ export function HubSidebar({
       style={{ backgroundColor: hub.railBg, ...hubSans }}
     >
       <div className={`flex shrink-0 justify-center ${collapsed ? "px-3 pb-2 pt-2" : "px-5 pb-4 pt-2"}`}>
-        <Link href="/new" title="На главную KARTO" className="outline-none">
+        <Link href="/" title="На главную KARTO" className="outline-none">
           {collapsed ? <KartoLogoMark size={72} /> : <Logo maxWidth={330} maxHeight={114} className="justify-center" />}
         </Link>
       </div>

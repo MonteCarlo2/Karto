@@ -4,7 +4,8 @@ import { FaqPage } from "@/components/site/faq-page";
 export const metadata: Metadata = {
   title: "KARTO — вопросы и ответы",
   description: "Подключение, безопасность, тарифы и возможности агента: ответы на частые вопросы.",
-  robots: { index: false, follow: false },
+  alternates: { canonical: "/new/faq" },
+  robots: { index: true, follow: true },
 };
 
 export default function Page() {

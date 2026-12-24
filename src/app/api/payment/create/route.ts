@@ -163,7 +163,7 @@ export async function POST(request: NextRequest) {
     const returnUrl = `${baseUrl.replace(/\/$/, "")}${cabinet ? "/studio/seller-hub?payment=pack" : "/profile?payment=success"}`;
 
     const autoRenew =
-      paymentKind === "auto_replies" ? body?.autoRenew !== false : false;
+      paymentKind === "auto_replies" ? body?.autoRenew === true : false;
 
     const idempotenceRaw = `karto-${user.id}-${paymentKind}-${metadataTariffIndex}-${Date.now()}`;
     const idempotenceKey = createHash("sha256").update(idempotenceRaw).digest("hex").slice(0, IDEMPOTENCE_KEY_MAX_LENGTH);

@@ -8,7 +8,8 @@ import styles from "@/components/site/site.module.css";
 export const metadata: Metadata = {
   title: "Тарифы KARTO",
   description: "Тарифы агента KARTO, условия подписки и ответы на вопросы об оплате.",
-  robots: { index: false, follow: false },
+  alternates: { canonical: "/new/pricing" },
+  robots: { index: true, follow: true },
 };
 
 export default function PricingPage() {

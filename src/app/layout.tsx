@@ -1,5 +1,7 @@
+import { SITE_DESCRIPTION as siteDescription, SITE_TITLE as siteTitle } from "@/lib/site-seo";
 import type { Metadata } from "next";
 import { Dancing_Script, Geist, Geist_Mono, Great_Vibes, Inter, Manrope, Playfair_Display, Source_Serif_4 } from "next/font/google";
+import { LegalSiteHeader } from "@/components/site/legal-shell";
 import { Navbar } from "@/components/layout/navbar";
 import { Footer } from "@/components/layout/footer";
 import { ToastProvider } from "@/components/ui/toast";
@@ -73,26 +75,11 @@ const dancingScript = Dancing_Script({
   display: "swap",
 });
 
-const siteTitle =
-  "KARTO — ИИ-помощник продавца: карточки, контент и автоотзывы";
-const siteDescription =
-  "ИИ-помощник для продавцов маркетплейсов: генерация карточек товара, SEO-описаний, фото и видео, автоответы на отзывы Wildberries, Ozon и Яндекс Маркет.";
 const siteUrl = process.env.NEXT_PUBLIC_APP_URL || "https://karto.pro";
 
 export const metadata: Metadata = {
   title: siteTitle,
   description: siteDescription,
-  keywords: [
-    "KARTO",
-    "автоотзывы",
-    "автоответы на отзывы",
-    "генерация карточек товара",
-    "генерация контента для маркетплейсов",
-    "Wildberries",
-    "Ozon",
-    "Яндекс Маркет",
-    "ИИ для продавцов",
-  ],
   metadataBase: new URL(siteUrl),
   icons: {
     icon: [
@@ -167,6 +154,7 @@ export default function RootLayout({
             <ProductTourRunner />
           </Suspense>
           <Navbar />
+          <LegalSiteHeader />
           <main
             className="flex min-h-0 flex-grow flex-col w-full overflow-x-hidden"
             style={{ maxWidth: "100vw" }}

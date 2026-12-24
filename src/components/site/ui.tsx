@@ -48,7 +48,7 @@ export function Tick({ size = 18, stroke = 3, color = "currentColor", delay = 0,
 }
 
 export function Mark({ size = 28 }: { size?: number }) {
-  return <img src="/brand/karto-mark-primary.svg" alt="" width={size} height={size} style={{ width: size, height: size, flex: "none" }} />;
+  return <img src="/karto-assets/karto-mark-primary.svg" alt="" width={size} height={size} style={{ width: size, height: size, flex: "none" }} />;
 }
 
 const NARROW = "(max-width: 860px)";

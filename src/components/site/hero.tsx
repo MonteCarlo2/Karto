@@ -388,7 +388,7 @@ export function Hero() {
   const intro = (
     <div className={b.heroText}>
       <h1>Второй<br />пилот<br />вашего<br />магазина</h1>
-      <p>Агент следит за ценами, рекламой, остатками и отзывами на Wildberries и исправляет после вашего «да».</p>
+      <p>Помощник продавца Wildberries. Следит за ценами, рекламой, остатками и отзывами и вносит изменения после вашего «да».</p>
       <div className={b.heroActs}>
         <Link className={b.cta} href="/login?mode=register">
           <span className={b.ctaIc}><Tick size={20} stroke={3.4} color="#03452A" /></span>

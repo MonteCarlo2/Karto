@@ -490,7 +490,7 @@ export default function SeoDescriptionsPage() {
         <div className="mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-3 border-b border-[rgba(1,20,8,0.1)] pb-3">
           <div className="flex min-w-0 items-center gap-4">
             <Link href="/" aria-label="На главную KARTO" className="shrink-0">
-              <Image src="/brand/karto-logo-primary.svg" alt="KARTO" width={190} height={52} className="h-9 w-auto sm:h-12" unoptimized />
+              <Image src="/karto-assets/karto-logo-primary.svg" alt="KARTO" width={190} height={52} className="h-9 w-auto sm:h-12" unoptimized />
             </Link>
             <span className="h-9 w-px shrink-0 bg-[rgba(1,20,8,0.14)]" aria-hidden />
             <h1 className="text-[clamp(1.35rem,2.4vw,2.25rem)] font-semibold leading-none tracking-tight" style={hubSerif}>

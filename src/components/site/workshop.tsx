@@ -77,7 +77,7 @@ function Win({ crumb, side, children }: { crumb: string; pill?: string; side?: R
   return (
     <div className={w.win}>
       <div className={w.bar}>
-        <img className={w.logoImg} src="/brand/karto-logo-primary.svg" alt="" height={22} />
+        <img className={w.logoImg} src="/karto-assets/karto-logo-primary.svg" alt="" height={22} />
         <i className={w.vl} aria-hidden />
         <b className={w.crumb}>{crumb}</b>
         <span className={w.back}>← Вернуться в мастерскую</span>

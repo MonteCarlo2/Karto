@@ -37,11 +37,11 @@ export default function AIPolicyPage() {
 
         {/* Sub-information */}
         <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 mb-16 text-sm text-gray-600 max-w-3xl mx-auto" suppressHydrationWarning>
-          <p suppressHydrationWarning>Версия 1.1</p>
+          <p suppressHydrationWarning>Проект новой редакции для согласования</p>
           <span className="text-gray-400">•</span>
-          <p suppressHydrationWarning>Дата обновления: 13 февраля 2026 года</p>
+          <p suppressHydrationWarning>Дата вступления в силу будет указана при публикации</p>
           <span className="text-gray-400">•</span>
-          <p suppressHydrationWarning>Оператор: Самозанятый Симонян Эрик Каренович (ИНН 231142064831)</p>
+          <p suppressHydrationWarning>Исполнитель: самозанятый Симонян Эрик Каренович (ИНН 231142064831)</p>
         </div>
 
         {/* Content */}
@@ -54,21 +54,19 @@ export default function AIPolicyPage() {
             <div className="space-y-5" suppressHydrationWarning>
               <div suppressHydrationWarning>
                 <p className="font-semibold text-gray-900 mb-2" suppressHydrationWarning>1.1</p>
-                <p className="text-[15px] leading-6" suppressHydrationWarning>
-                  ИИ-функции KARTO обеспечивают автоматизированное создание контента: генерацию описаний товаров, обработку фотографий (удаление/замена фона), создание инфографики и видеообложек.
-                </p>
+                <p className="text-[15px] leading-6" suppressHydrationWarning>Настоящая Политика определяет правила использования функций искусственного интеллекта (ИИ) на платформе KARTO. Она применяется совместно с Условиями использования KARTO, Политикой конфиденциальности, Политикой по обработке данных пользователей и, для платных функций, Политикой платежей.</p>
               </div>
               <div suppressHydrationWarning>
                 <p className="font-semibold text-gray-900 mb-2" suppressHydrationWarning>1.2</p>
-                <p className="text-[15px] leading-6" suppressHydrationWarning>
-                  Все результаты формируются автоматически на основе вероятностных алгоритмов. Они могут содержать фактические неточности, визуальные артефакты или ошибки.
-                </p>
+                <p className="text-[15px] leading-6" suppressHydrationWarning>Исполнитель предоставляет ИИ-функции для анализа данных магазина, подготовки пояснений, рекомендаций и планов, генерации и обработки текстов, изображений и видео, а также подготовки ответов покупателям. Состав функций зависит от тарифа, настроек, полномочий и доступности интеграций. Демо использует условный магазин, не применяет изменения к реальному кабинету и может ограничивать число запросов.</p>
               </div>
               <div suppressHydrationWarning>
                 <p className="font-semibold text-gray-900 mb-2" suppressHydrationWarning>1.3</p>
-                <p className="text-[15px] leading-6" suppressHydrationWarning>
-                  Пользователь признает ИИ инструментом помощи и обязуется самостоятельно проверять итоговый контент на соответствие реальности.
-                </p>
+                <p className="text-[15px] leading-6" suppressHydrationWarning>Результат ИИ может содержать неточные, неполные, устаревшие или вымышленные сведения. Это относится также к расчётам, выводам из данных маркетплейса, ссылкам, прогнозам и оценкам причин изменений. Рекомендация не подтверждает фактические свойства товара, не является профессиональной консультацией и не гарантирует определённый коммерческий результат.</p>
+              </div>
+              <div suppressHydrationWarning>
+                <p className="font-semibold text-gray-900 mb-2" suppressHydrationWarning>1.4</p>
+                <p className="text-[15px] leading-6" suppressHydrationWarning>Для принятия решения о заказах, ценах, рекламе и иных коммерческих действиях Пользователь сопоставляет ответ ИИ с первичными данными: отчётами площадки, своими документами и настройками магазина. В случае расхождения необходимо проверить источник, дату и период расчёта.</p>
               </div>
             </div>
           </section>
@@ -78,12 +76,20 @@ export default function AIPolicyPage() {
             <h2 className="text-xl font-bold text-gray-900 mb-5" style={{ fontFamily: 'var(--font-playfair), serif' }} suppressHydrationWarning>
               2. Допустимое использование ИИ
             </h2>
-            <p className="mb-2 text-[15px] leading-6" suppressHydrationWarning>
-              Пользователь может применять ИИ-функции KARTO для легальной коммерческой деятельности на маркетплейсах (Wildberries, Ozon, Яндекс.Маркет и др.).
-            </p>
-            <p className="text-[15px] leading-6" suppressHydrationWarning>
-              Разрешается: создание SEO-описаний, генерация визуального контента, рерайт текстов, создание сценариев и инфографики.
-            </p>
+            <div className="space-y-5" suppressHydrationWarning>
+              <div suppressHydrationWarning>
+                <p className="font-semibold text-gray-900 mb-2" suppressHydrationWarning>2.1</p>
+                <p className="text-[15px] leading-6" suppressHydrationWarning>ИИ-функции предназначены для правомерной работы с собственным магазином или магазином, которым Пользователь вправе управлять. Допускается анализ данных, подготовка материалов и ответов от имени продавца, составление планов и настройка доступной автоматизации в пределах правил Сервиса и маркетплейса.</p>
+              </div>
+              <div suppressHydrationWarning>
+                <p className="font-semibold text-gray-900 mb-2" suppressHydrationWarning>2.2</p>
+                <p className="text-[15px] leading-6" suppressHydrationWarning>Пользователь вправе использовать материалы, на обработку которых у него имеются необходимые права и разрешения. Обработка сведений о покупателях, сотрудниках и иных лицах допускается в пределах правового основания, цели операции и полномочий соответствующей стороны.</p>
+              </div>
+              <div suppressHydrationWarning>
+                <p className="font-semibold text-gray-900 mb-2" suppressHydrationWarning>2.3</p>
+                <p className="text-[15px] leading-6" suppressHydrationWarning>Интеграции используются в пределах выданных прав и возможностей публичного интерфейса маркетплейса. Подключение интеграции не предоставляет дополнительных прав на товары, материалы, данные или учётную запись другого лица.</p>
+              </div>
+            </div>
           </section>
 
           {/* Section 3 */}
@@ -94,27 +100,23 @@ export default function AIPolicyPage() {
             <div className="space-y-5" suppressHydrationWarning>
               <div suppressHydrationWarning>
                 <p className="font-semibold text-gray-900 mb-2" suppressHydrationWarning>3.1</p>
-                <p className="text-[15px] leading-6" suppressHydrationWarning>
-                  Запрещена генерация контента для товаров, запрещенных законодательством РФ (наркотические вещества, оружие и др.).
-                </p>
+                <p className="text-[15px] leading-6" suppressHydrationWarning>Запрещается использовать функции ИИ для незаконного оборота товаров, мошенничества, выдачи себя за другое лицо, дискриминации либо создания и распространения материалов, запрещённых законом.</p>
               </div>
               <div suppressHydrationWarning>
                 <p className="font-semibold text-gray-900 mb-2" suppressHydrationWarning>3.2</p>
-                <p className="text-[15px] leading-6" suppressHydrationWarning>
-                  Запрещено намеренное создание контрафакта и использование ИИ для обхода авторских прав третьих лиц.
-                </p>
+                <p className="text-[15px] leading-6" suppressHydrationWarning>Запрещается создавать контрафакт, неправомерно использовать чужие изображения, товарные знаки и иные охраняемые объекты, публиковать реалистичные изображения или голос реального лица без требуемого разрешения либо иного законного основания.</p>
               </div>
               <div suppressHydrationWarning>
                 <p className="font-semibold text-gray-900 mb-2" suppressHydrationWarning>3.3</p>
-                <p className="text-[15px] leading-6" suppressHydrationWarning>
-                  Запрещено создание порнографических материалов (NSFW) и дипфейков реальных людей без их согласия.
-                </p>
+                <p className="text-[15px] leading-6" suppressHydrationWarning>Запрещается формировать отзывы от имени покупателей, создавать фиктивные рейтинги, подделывать документы и заведомо вводить покупателя в заблуждение о товаре, его происхождении, характеристиках, результатах испытаний, сертификации или лечебных свойствах.</p>
               </div>
               <div suppressHydrationWarning>
                 <p className="font-semibold text-gray-900 mb-2" suppressHydrationWarning>3.4</p>
-                <p className="text-[15px] leading-6" suppressHydrationWarning>
-                  Запрещено использование ИИ для генерации заведомо ложных медицинских утверждений или фейковых отзывов.
-                </p>
+                <p className="text-[15px] leading-6" suppressHydrationWarning>Запрещается использовать чужие ключи и учётные данные, обходить ограничения доступа или пытаться получить закрытые сведения и выполнить операции за пределами выданных полномочий.</p>
+              </div>
+              <div suppressHydrationWarning>
+                <p className="font-semibold text-gray-900 mb-2" suppressHydrationWarning>3.5</p>
+                <p className="text-[15px] leading-6" suppressHydrationWarning>При выявлении запроса, противоречащего настоящей Политике, операция может быть заблокирована. Ограничения аккаунта применяются в порядке, предусмотренном Условиями использования и законом. Пользователь может обратиться за разъяснением согласно разделу 7.</p>
               </div>
             </div>
           </section>
@@ -126,22 +128,24 @@ export default function AIPolicyPage() {
             </h2>
             <div className="space-y-5" suppressHydrationWarning>
               <div suppressHydrationWarning>
-                <p className="font-semibold text-gray-900 mb-2" suppressHydrationWarning>4.1. Проверка фактов</p>
-                <p className="text-[15px] leading-6" suppressHydrationWarning>
-                  Ответственность за соответствие описания реальному товару лежит на Пользователе. ИИ может допускать «галлюцинации» в характеристиках.
-                </p>
+                <p className="font-semibold text-gray-900 mb-2" suppressHydrationWarning>4.1. Проверка перед использованием</p>
+                <p className="text-[15px] leading-6" suppressHydrationWarning>Пользователь проверяет фактические характеристики товара, состав, комплектность, размеры, гарантии, обязательные предупреждения и иные сведения, которые могут повлиять на решение покупателя. Перед размещением материалов он также проверяет права на изображения и обозначения, визуальные дефекты и применимые правила рекламы, маркировки и маркетплейса.</p>
               </div>
               <div suppressHydrationWarning>
-                <p className="font-semibold text-gray-900 mb-2" suppressHydrationWarning>4.2. Визуальный контроль</p>
-                <p className="text-[15px] leading-6" suppressHydrationWarning>
-                  Пользователь обязан осмотреть сгенерированное изображение на наличие артефактов перед публикацией.
-                </p>
+                <p className="font-semibold text-gray-900 mb-2" suppressHydrationWarning>4.2. Подтверждение действий Агента</p>
+                <p className="text-[15px] leading-6" suppressHydrationWarning>Ответ, рекомендация и проект плана сами по себе не являются подтверждением записи в магазине. Для операции, требующей подтверждения, Пользователь проверяет целевой кабинет, товар, сумму и другие параметры и подтверждает их через предусмотренный интерфейс. Изменение обрабатывается только при наличии необходимого разрешения, прав API и доступности соответствующей операции.</p>
               </div>
               <div suppressHydrationWarning>
-                <p className="font-semibold text-gray-900 mb-2" suppressHydrationWarning>4.3. Модерация</p>
-                <p className="text-[15px] leading-6" suppressHydrationWarning>
-                  Ответственность за прохождение модерации на маркетплейсах и возможные штрафы площадок за контент несет Пользователь.
-                </p>
+                <p className="font-semibold text-gray-900 mb-2" suppressHydrationWarning>4.3. Автоматизации и поручения</p>
+                <p className="text-[15px] leading-6" suppressHydrationWarning>Если Пользователь отдельно подтвердил и включил доступную автоматизацию, она может выполнять разрешённые операции без отдельного подтверждения каждого запуска в рамках заданных им параметров. Перед включением Пользователь проверяет условия срабатывания, доступные ограничения и последствия. Параметры можно изменить, а выполнение на будущее прекратить через предусмотренные средства управления. Отключение автоматизации само по себе не отменяет уже исполненную операцию.</p>
+              </div>
+              <div suppressHydrationWarning>
+                <p className="font-semibold text-gray-900 mb-2" suppressHydrationWarning>4.4. Проверка результата и обращение</p>
+                <p className="text-[15px] leading-6" suppressHydrationWarning>При расхождении между данными KARTO и площадки Пользователь сверяет фактическое состояние у площадки и при необходимости сообщает об инциденте в поддержку. Если ошибка затрагивает действующую автоматизацию, её можно приостановить на время проверки. Модерация, доступность операции, ранжирование и иные решения, отнесённые к компетенции маркетплейса, регулируются его правилами.</p>
+              </div>
+              <div suppressHydrationWarning>
+                <p className="font-semibold text-gray-900 mb-2" suppressHydrationWarning>4.5. Ответственность сторон</p>
+                <p className="text-[15px] leading-6" suppressHydrationWarning>Обязанность Пользователя проверять материал и параметры операций не освобождает Исполнителя от ответственности за собственные действия и нарушения в случаях, предусмотренных законодательством. Неисполнение оплаченной услуги, ошибочное автоматическое действие и обращение о возврате рассматриваются с учётом обстоятельств, Условий использования, Политики платежей и закона.</p>
               </div>
             </div>
           </section>
@@ -154,21 +158,19 @@ export default function AIPolicyPage() {
             <div className="space-y-5" suppressHydrationWarning>
               <div suppressHydrationWarning>
                 <p className="font-semibold text-gray-900 mb-2" suppressHydrationWarning>5.1</p>
-                <p className="text-[15px] leading-6" suppressHydrationWarning>
-                  Оператор использует технологии компьютерного зрения для анализа загруженных фото товаров.
-                </p>
+                <p className="text-[15px] leading-6" suppressHydrationWarning>Для обработки выбранной задачи могут использоваться запрос, необходимые фрагменты переписки, рабочие материалы, сведения о товаре или магазине и технические параметры операции. В состав сведений могут входить персональные данные, если они содержатся в исходных материалах. Передача поставщику целиком обезличенного запроса не предполагается автоматически.</p>
               </div>
               <div suppressHydrationWarning>
                 <p className="font-semibold text-gray-900 mb-2" suppressHydrationWarning>5.2</p>
-                <p className="text-[15px] leading-6" suppressHydrationWarning>
-                  Локализация: Первоначальный сбор и обработка данных производятся на территории РФ.
-                </p>
+                <p className="text-[15px] leading-6" suppressHydrationWarning>Пароли, ключи API, платёжные реквизиты и иные сведения, не необходимые для решения задачи, не следует включать в запросы и вложения. Учётные данные интеграции вводятся только в предназначенном для неё интерфейсе подключения. Обработка данных регулируется Политикой конфиденциальности и Политикой по обработке данных пользователей.</p>
               </div>
               <div suppressHydrationWarning>
                 <p className="font-semibold text-gray-900 mb-2" suppressHydrationWarning>5.3</p>
-                <p className="text-[15px] leading-6" suppressHydrationWarning>
-                  Для выполнения генерации обезличенные данные могут передаваться техническим партнерам (провайдерам GPU-мощностей). Данные передаются в зашифрованном виде исключительно для выполнения текущей задачи.
-                </p>
+                <p className="text-[15px] leading-6" suppressHydrationWarning>При использовании внешнего поставщика объём запроса, техническое хранение и дальнейшая обработка зависят от выбранной функции и применимых условий обработки. Предоставление сведений для выполнения конкретного запроса отличается от их использования для обучения модели. Для обработки с новой самостоятельной целью необходимо отдельное правовое основание.</p>
+              </div>
+              <div suppressHydrationWarning>
+                <p className="font-semibold text-gray-900 mb-2" suppressHydrationWarning>5.4</p>
+                <p className="text-[15px] leading-6" suppressHydrationWarning>Сведения о категориях получателей, правах субъекта и ограничениях передачи приводятся в документах об обработке данных. Если предполагается решение, основанное исключительно на автоматизированной обработке персональных данных и влекущее юридические последствия для субъекта или иным образом затрагивающее его права и законные интересы, применяются требования статьи 16 Федерального закона № 152-ФЗ.</p>
               </div>
             </div>
           </section>
@@ -181,15 +183,15 @@ export default function AIPolicyPage() {
             <div className="space-y-5" suppressHydrationWarning>
               <div suppressHydrationWarning>
                 <p className="font-semibold text-gray-900 mb-2" suppressHydrationWarning>6.1</p>
-                <p className="text-[15px] leading-6" suppressHydrationWarning>
-                  Оператор передает Пользователю все имущественные права на сгенерированный контент для коммерческого использования.
-                </p>
+                <p className="text-[15px] leading-6" suppressHydrationWarning>Права на исходные материалы сохраняются у их правообладателей. Пользователь предоставляет возможность обработки этих материалов в объёме, необходимом для оказания услуги по Условиям использования. При загрузке объекта Пользователь должен иметь права или разрешения, требуемые для его предоставления и преобразования.</p>
               </div>
               <div suppressHydrationWarning>
                 <p className="font-semibold text-gray-900 mb-2" suppressHydrationWarning>6.2</p>
-                <p className="text-[15px] leading-6" suppressHydrationWarning>
-                  Оператор не гарантирует эксклюзивную защиту сгенерированного ИИ контента от копирования третьими лицами ввиду неопределенности законодательства в этой области.
-                </p>
+                <p className="text-[15px] leading-6" suppressHydrationWarning>Пользователь вправе применять результат в коммерческой деятельности в пределах, допустимых законом, условиями функции и правами третьих лиц. Предоставление результата не является договором об отчуждении исключительного права и не подтверждает, что на результат возникло исключительное право.</p>
+              </div>
+              <div suppressHydrationWarning>
+                <p className="font-semibold text-gray-900 mb-2" suppressHydrationWarning>6.3</p>
+                <p className="text-[15px] leading-6" suppressHydrationWarning>Вопрос об охраноспособности результата, об авторстве человека и об объёме принадлежащих прав решается по применимому законодательству с учётом конкретного творческого вклада и обстоятельств создания. Схожий результат может быть получен другими пользователями. До публикации, использования обозначения или подачи заявки на регистрацию необходимо проверить права третьих лиц и применимость выбранного правового режима.</p>
               </div>
             </div>
           </section>
@@ -199,9 +201,16 @@ export default function AIPolicyPage() {
             <h2 className="text-xl font-bold text-gray-900 mb-5" style={{ fontFamily: 'var(--font-playfair), serif' }} suppressHydrationWarning>
               7. Контакты
             </h2>
-            <p className="text-[15px] leading-6" suppressHydrationWarning>
-              По вопросам некорректной работы алгоритмов или нарушения этических норм обращайтесь: aiora.help@mail.ru.
-            </p>
+            <div className="space-y-5" suppressHydrationWarning>
+              <div suppressHydrationWarning>
+                <p className="font-semibold text-gray-900 mb-2" suppressHydrationWarning>7.1</p>
+                <p className="text-[15px] leading-6" suppressHydrationWarning>О нарушении прав, недостоверном результате или спорном действии Агента можно сообщить на aiora.help@mail.ru. Укажите функцию, дату и время события, соответствующий товар или операцию, ожидаемый и фактический результат. При наличии приложите относящиеся к вопросу сведения без паролей, ключей, полных платёжных реквизитов и лишних персональных данных.</p>
+              </div>
+              <div suppressHydrationWarning>
+                <p className="font-semibold text-gray-900 mb-2" suppressHydrationWarning>7.2</p>
+                <p className="text-[15px] leading-6" suppressHydrationWarning>Исполнитель рассматривает обращение в порядке, предусмотренном Условиями использования и законом. Запросы о персональных данных направляются в порядке, предусмотренном Политикой по обработке данных пользователей.</p>
+              </div>
+            </div>
           </section>
         </div>
       </div>

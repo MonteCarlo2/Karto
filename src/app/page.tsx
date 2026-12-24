@@ -1,11 +1,14 @@
-import { redirect } from "next/navigation";
+import type { Metadata } from "next";
+import { SITE_DESCRIPTION, SITE_TITLE } from "@/lib/site-seo";
+import { SiteHome } from "@/components/site/home";
 
-export default async function Home({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  const params = await searchParams;
-  const query = new URLSearchParams();
-  for (const [key, value] of Object.entries(params)) {
-    for (const item of Array.isArray(value) ? value : value === undefined ? [] : [value]) query.append(key, item);
-  }
-  const suffix = query.toString();
-  redirect(suffix ? `/new?${suffix}` : "/new");
+export const metadata: Metadata = {
+  title: SITE_TITLE,
+  description: SITE_DESCRIPTION,
+  robots: { index: true, follow: true },
+  alternates: { canonical: "/" },
+};
+
+export default function HomePage() {
+  return <SiteHome />;
 }

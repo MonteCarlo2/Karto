@@ -1,18 +1,11 @@
-import type { Metadata } from "next";
-import { SiteHome } from "@/components/site/home";
+import { permanentRedirect } from "next/navigation";
 
-// Черновик новой главной. В поиск не попадает, пока не заменит текущую.
-export const metadata: Metadata = {
-  title: "KARTO — второй пилот вашего магазина на Wildberries",
-  description:
-    "Агент смотрит кабинет Wildberries, находит, где уходят деньги, и исправляет после вашего согласия.",
-  robots: { index: false, follow: false },
-};
-
-export default function NewHomePage() {
-  return (
-    <>
-      <SiteHome />
-    </>
-  );
+export default async function NewHomePage({ searchParams }: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(await searchParams)) {
+    for (const item of Array.isArray(value) ? value : value === undefined ? [] : [value]) query.append(key, item);
+  }
+  return permanentRedirect(query.size ? "/?" + query.toString() : "/");
 }

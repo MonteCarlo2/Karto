@@ -15,6 +15,7 @@ import {
   PRODUCT_TOUR_PENDING_COOKIE,
   PRODUCT_TOUR_PENDING_COOKIE_MAX_AGE_SEC,
 } from "@/lib/onboarding/product-tour-constants";
+import { acceptedRegistrationDocuments, registrationConsentMetadata } from "@/lib/auth/registration-consent";
 import { getYandexRedirectUri } from "@/lib/auth/yandex-redirect-uri";
 import { isSupabaseNetworkError } from "@/lib/supabase/network-error";
 import { resilientFetch } from "@/lib/supabase/resilient-fetch";
@@ -28,7 +29,9 @@ const YANDEX_TOKEN_URL = "https://oauth.yandex.ru/token";
 const YANDEX_USER_INFO_URL = "https://login.yandex.ru/info?format=json";
 
 function loginRedirect(baseUrl: string, message: string): NextResponse {
-  return NextResponse.redirect(`${baseUrl}/login?error=${encodeURIComponent(message)}`);
+  const response = NextResponse.redirect(baseUrl + "/login?error=" + encodeURIComponent(message));
+  response.cookies.set("karto_yandex_oauth", "", { path: "/api/auth", maxAge: 0 });
+  return response;
 }
 
 /**
@@ -40,20 +43,15 @@ export async function GET(request: NextRequest) {
   const code = searchParams.get("code");
   const error = searchParams.get("error");
 
-  const baseUrl = (() => {
-    const fromEnv = (process.env.NEXT_PUBLIC_APP_URL || "").trim().replace(/\/$/, "");
-    const origin = request.nextUrl.origin;
-    if (fromEnv && !fromEnv.includes("localhost")) return fromEnv;
-    if (origin.includes("localhost") && fromEnv) return fromEnv;
-    return origin;
-  })();
-
-  if (process.env.NODE_ENV === "production" && baseUrl.includes("localhost")) {
-    console.error("Yandex callback: baseUrl is localhost in production. Set NEXT_PUBLIC_APP_URL to https://karto.pro on the server.");
-    return loginRedirect(
-      request.nextUrl.origin,
-      "Ошибка настройки: на сервере задайте NEXT_PUBLIC_APP_URL=https://karto.pro"
-    );
+  const configured = process.env.NEXT_PUBLIC_APP_URL?.trim();
+  const baseUrl = process.env.NODE_ENV === "production" && configured
+    ? new URL(configured).origin
+    : request.nextUrl.origin;
+  const raw = request.cookies.get("karto_yandex_oauth")?.value;
+  let attempt: { state?: string; documents?: unknown; expiresAt?: number } | null = null;
+  try { attempt = raw ? JSON.parse(raw) : null; } catch { /* Invalid OAuth attempt. */ }
+  if (!attempt?.state || !attempt.expiresAt || attempt.expiresAt <= Date.now() || attempt.state !== searchParams.get("state")) {
+    return loginRedirect(baseUrl, "yandex_state");
   }
 
   const redirectUri = getYandexRedirectUri(baseUrl);
@@ -117,11 +115,14 @@ export async function GET(request: NextRequest) {
       default_avatar_id?: string;
     };
 
-    const emailRaw = yandexUser.default_email || yandexUser.emails?.[0];
+    const emailRaw = yandexUser.default_email;
     if (!emailRaw) {
       return loginRedirect(baseUrl, "У аккаунта Яндекс нет email");
     }
     const email = emailRaw.trim().toLowerCase();
+    if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return loginRedirect(baseUrl, "yandex_email");
+    }
 
     const fullName = [yandexUser.first_name, yandexUser.last_name]
       .filter(Boolean)
@@ -138,19 +139,25 @@ export async function GET(request: NextRequest) {
     let isExistingUser = Boolean(existingUser?.id);
     let newUserId: string | null = existingUser?.id ?? null;
 
+    if (!existingUser && !acceptedRegistrationDocuments(attempt.documents)) return loginRedirect(baseUrl, "yandex_register");
+    if (existingUser && !existingUser.email_confirmed_at) return loginRedirect(baseUrl, "yandex_unconfirmed");
+
     if (!existingUser) {
+      const consent = registrationConsentMetadata(false);
       const { data: createdData, error: createError } = await withSupabaseRetry(
         "createUser",
         async () => {
           const result = await supabase.auth.admin.createUser({
             email,
             email_confirm: true,
+            app_metadata: { registration_consent: consent },
             user_metadata: {
               full_name: fullName || undefined,
               avatar_url: yandexUser.default_avatar_id
                 ? `https://avatars.yandex.net/get-yapic/${yandexUser.default_avatar_id}/islands-200`
                 : undefined,
               provider: "yandex",
+              ...consent,
             },
           });
           if (result.error && isSupabaseNetworkError(result.error)) {
@@ -177,11 +184,14 @@ export async function GET(request: NextRequest) {
         const again = await withSupabaseRetry("findAuthUserByEmail-after-duplicate", () =>
           findAuthUserByEmail(supabase, email)
         );
-        newUserId = again?.id ?? null;
+        if (!again?.email_confirmed_at) return loginRedirect(baseUrl, "yandex_unconfirmed");
+        newUserId = again.id;
       } else {
         newUserId = createdData?.user?.id ?? null;
       }
     }
+
+    if (!newUserId) return loginRedirect(baseUrl, "yandex_account");
 
     let welcomePerksNotice: string | null = null;
 
@@ -206,6 +216,7 @@ export async function GET(request: NextRequest) {
     const redirectPath = isExistingUser ? "/?welcome_back=1" : "/?tour=pending";
 
     const response = await redirectWithSupabaseSession(request, baseUrl, email, redirectPath);
+    response.cookies.set("karto_yandex_oauth", "", { path: "/api/auth", maxAge: 0 });
     if (welcomePerksNotice) {
       response.cookies.set(WELCOME_PERKS_NOTICE_COOKIE, encodeURIComponent(welcomePerksNotice), {
         path: "/",

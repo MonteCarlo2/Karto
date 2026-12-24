@@ -331,7 +331,8 @@ export async function processDueTariffRenewals(db: SupabaseClient, nowMs = Date.
   for (const row of data as Array<TariffRow & { user_id: string }>) {
     if (!isPaidPlanId(row.plan) || !isInterval(row.billing_interval) || !row.period_end) continue;
     // Занимаем строку до запроса: два сервера одновременно не спишут дважды.
-    const { data: claimed } = await db.from(TABLE).update({ next_charge_at: later(3_600_000) }).eq("user_id", row.user_id).eq("next_charge_at", row.next_charge_at!).eq("auto_renew", true).select("user_id");
+    const reservedUntil = later(3_600_000);
+    const { data: claimed } = await db.from(TABLE).update({ next_charge_at: reservedUntil }).eq("user_id", row.user_id).eq("next_charge_at", row.next_charge_at!).eq("auto_renew", true).select("user_id");
     if (!claimed?.length) continue;
 
     const attempt = (row.charge_attempts ?? 0) + 1;
@@ -357,7 +358,14 @@ export async function processDueTariffRenewals(db: SupabaseClient, nowMs = Date.
     } else {
       failed += 1;
       const last = attempt >= CHARGE_ATTEMPTS;
-      await db.from(TABLE).update({ charge_attempts: attempt, pending_charge_id: null, auto_renew: !last, next_charge_at: last ? null : later(86_400_000) }).eq("user_id", row.user_id);
+      // Не восстанавливаем продление, если человек отменил его во время запроса в ЮKassa.
+      const { data: scheduled } = await db.from(TABLE)
+        .update({ charge_attempts: attempt, pending_charge_id: null, auto_renew: !last, next_charge_at: last ? null : later(86_400_000) })
+        .eq("user_id", row.user_id)
+        .eq("auto_renew", true)
+        .eq("next_charge_at", reservedUntil)
+        .select("user_id");
+      if (!scheduled?.length) continue;
       await notifyUser(db, row.user_id, {
         subject: "Не получилось списать оплату",
         lines: [`Банк не пропустил списание ${rub(chargeRub(row.plan, row.billing_interval))} за тариф «${PLANS[row.plan].name}».`, last ? "Больше не пробуем. Продлить можно в «Кабинете и API», вкладка «Использование и оплата»." : "Повторим завтра. Проверьте, что на карте хватает денег."],

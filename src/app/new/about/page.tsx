@@ -15,7 +15,8 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   title: "О компании KARTO",
   description: "История команды KARTO и наш взгляд на автоматизацию работы продавцов на маркетплейсах.",
-  robots: { index: false, follow: false },
+  alternates: { canonical: "/new/about" },
+  robots: { index: true, follow: true },
 };
 
 const principles = [

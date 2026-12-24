@@ -15,12 +15,12 @@ const LOGO_ASPECT = 1454 / 431; // ширина / высота комплект�
 export type LogoTone = "light" | "dark";
 
 const LOGO_SRC: Record<LogoTone, string> = {
-  light: "/brand/karto-logo-primary.svg",
-  dark: "/brand/karto-logo-ondark.svg",
+  light: "/karto-assets/karto-logo-primary.svg",
+  dark: "/karto-assets/karto-logo-ondark.svg",
 };
 const MARK_SRC: Record<LogoTone, string> = {
-  light: "/brand/karto-mark-primary.svg",
-  dark: "/brand/karto-mark-ondark.svg",
+  light: "/karto-assets/karto-mark-primary.svg",
+  dark: "/karto-assets/karto-mark-ondark.svg",
 };
 
 /** Знак KARTO без слова (для узкой панели и компактных шапок). */

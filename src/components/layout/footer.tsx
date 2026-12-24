@@ -15,7 +15,7 @@ export function Footer() {
   const pathname = usePathname()
   const hideOnImmersiveStudio =
     // новая главная со своим подвалом
-    pathname === "/login" || pathname === "/new" || pathname.startsWith("/new/") ||
+    pathname === "/" || pathname === "/login" || pathname === "/new" || pathname.startsWith("/new/") ||
     pathname === "/studio/free" ||
     pathname.startsWith("/studio/auto-replies") ||
     pathname.startsWith("/studio/unit-economics") ||

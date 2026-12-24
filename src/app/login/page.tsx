@@ -9,6 +9,7 @@ import { createBrowserClient } from "@/lib/supabase/client";
 import Image from "next/image";
 import loginStyles from "./login.module.css";
 import { useNotification } from "@/components/ui/notification";
+import { REGISTRATION_DOCUMENTS } from "@/lib/auth/registration-consent";
 import { validateDisplayName, validatePasswordForAuth } from "@/lib/auth/password-policy";
 import {
   getRegistrationDeviceId,
@@ -62,6 +63,7 @@ function LoginContent() {
   const [showForgotPassword, setShowForgotPassword] = useState(false);
   const [forgotPasswordEmail, setForgotPasswordEmail] = useState("");
   const [isSendingReset, setIsSendingReset] = useState(false);
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [consentPersonalData, setConsentPersonalData] = useState(false);
   /** Добровольное согласие на редкие email с предложениями (отдельно от ПДн). */
   const [consentEmailMarketing, setConsentEmailMarketing] = useState(false);
@@ -127,7 +129,14 @@ function LoginContent() {
   // Ошибка из URL (например после редиректа с /api/auth/yandex/callback)
   useEffect(() => {
     const err = searchParams.get("error");
-    if (err) setError("Не удалось войти. Попробуйте ещё раз.");
+    if (err === "yandex_register") {
+      setIsLogin(false);
+      setError("Для нового аккаунта примите условия и согласие, затем снова выберите Яндекс.");
+    } else if (err === "yandex_unconfirmed") {
+      setError("Сначала подтвердите почту по ссылке или коду, затем войдите через Яндекс.");
+    } else if (err) {
+      setError("Не удалось войти. Попробуйте ещё раз.");
+    }
   }, [searchParams]);
 
   // Птицы загружаются из установленных пакетов и освобождают WebGL при уходе со страницы.
@@ -288,6 +297,7 @@ function LoginContent() {
         email: email.trim(),
         password,
         name: name.trim(),
+        documents: registrationDocuments(),
         emailMarketingOptIn: consentEmailMarketing,
       });
       const regData = await regRes.json().catch(() => ({}));
@@ -447,13 +457,30 @@ function LoginContent() {
     setIsLogin(true);
   };
 
+  function registrationDocuments() {
+    return {
+      terms: acceptedTerms ? REGISTRATION_DOCUMENTS.terms : null,
+      personalData: consentPersonalData ? REGISTRATION_DOCUMENTS.personalData : null,
+    };
+  }
+
   const handleYandexLogin = async () => {
     try {
       await setRegistrationDeviceCookie();
     } catch {
       /* fail-open: OAuth без cookie */
     }
-    window.location.href = "/api/auth/yandex";
+    try {
+      const response = await fetchAuthApi("/api/auth/yandex", { register: !isLogin, documents: registrationDocuments() });
+      const data = await response.json();
+      if (!response.ok || !data.url) {
+        setError(data.error || "Вход через Яндекс сейчас недоступен.");
+        return;
+      }
+      window.location.assign(data.url);
+    } catch {
+      setError("Не удалось открыть вход через Яндекс. Попробуйте ещё раз.");
+    }
   };
 
   const handleForgotPassword = async (e: React.FormEvent) => {
@@ -599,7 +626,7 @@ function LoginContent() {
       
       {/* Стеклянная кнопка "Назад" в левом верхнем углу */}
       <Link
-        href="/new"
+        href="/"
         className="fixed top-6 left-6 z-50 w-12 h-12 rounded-full flex items-center justify-center transition-all hover:scale-110"
         style={{
           background: "rgba(255, 255, 255, 0.7)",
@@ -929,6 +956,14 @@ function LoginContent() {
               </div>
             )}
 
+            {!isLogin && (
+              <label className="flex items-start gap-3 text-sm text-gray-700">
+                <input type="checkbox" checked={acceptedTerms} onChange={(event) => setAcceptedTerms(event.target.checked)}
+                  className="mt-0.5 size-5 shrink-0 rounded accent-[#1F4E3D]" />
+                <span>Я принимаю <Link href="/terms" target="_blank" rel="noopener noreferrer" className="font-medium text-[#1F4E3D] underline">Условия использования KARTO</Link>.</span>
+              </label>
+            )}
+
             {/* Согласие на обработку персональных данных — только для регистрации */}
             {!isLogin && (
               <label className="flex items-start gap-3 cursor-pointer group" suppressHydrationWarning>
@@ -940,7 +975,7 @@ function LoginContent() {
                   suppressHydrationWarning
                 />
                 <span className="text-sm text-gray-700 leading-snug" suppressHydrationWarning>
-                  Даю согласие на обработку моих персональных данных в соответствии с{" "}
+                  Даю отдельное{" "}
                   <Link
                     href="/consent-personal-data"
                     target="_blank"
@@ -948,7 +983,7 @@ function LoginContent() {
                     className="text-[#1F4E3D] font-medium underline underline-offset-2 hover:text-[#2E5A43] transition-colors"
                     onClick={(e) => e.stopPropagation()}
                   >
-                    соглашением
+                    согласие на обработку персональных данных
                   </Link>
                   .
                 </span>
@@ -988,6 +1023,7 @@ function LoginContent() {
                 (!isLogin && (
                   !name ||
                   !confirmPassword ||
+                  !acceptedTerms ||
                   !consentPersonalData ||
                   !isValidEmail(email) ||
                   !passwordRequirements?.minLength ||

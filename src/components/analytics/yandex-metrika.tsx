@@ -2,7 +2,7 @@
 
 import Script from "next/script";
 import { useEffect, useRef, useState } from "react";
-import { usePathname, useSearchParams } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { COOKIE_CONSENT_EVENT, getCookieConsent } from "@/lib/cookie-consent";
 
 type YmFn = (...args: unknown[]) => void;
@@ -17,15 +17,13 @@ const DEFAULT_COUNTER_ID = 107013951;
 
 export function YandexMetrika() {
   const pathname = usePathname();
-  const searchParams = useSearchParams();
   const isFirstRouteEvent = useRef(true);
   const lastUrlRef = useRef<string>("");
   const [analyticsEnabled, setAnalyticsEnabled] = useState(false);
   const [ready, setReady] = useState(false);
 
   const counterId = Number(process.env.NEXT_PUBLIC_YANDEX_METRIKA_ID || DEFAULT_COUNTER_ID);
-  const query = searchParams?.toString();
-  const currentPath = `${pathname}${query ? `?${query}` : ""}`;
+  const currentPath = pathname;
 
   useEffect(() => {
     const syncConsent = () => {
@@ -79,9 +77,9 @@ export function YandexMetrika() {
 
           ym(${counterId}, 'init', {
             ssr: true,
-            webvisor: true,
-            clickmap: true,
-            trackLinks: true,
+            webvisor: false,
+            clickmap: false,
+            trackLinks: false,
             accurateTrackBounce: true
           });
         `}

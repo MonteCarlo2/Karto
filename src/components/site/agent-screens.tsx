@@ -89,7 +89,7 @@ function Win({ on, active, children, shell }: { on: RefObject<HTMLDivElement | n
   return (
     <div ref={on} className={t.win}>
       <aside className={t.rail}>
-        <img src="/brand/karto-logo-primary.svg" alt="KARTO" width={118} height={35} />
+        <img src="/karto-assets/karto-logo-primary.svg" alt="KARTO" width={118} height={35} />
         {NAV.map((g, i) => (
           <div key={i} className={t.grp}>
             {g.group && <small>{g.group}</small>}

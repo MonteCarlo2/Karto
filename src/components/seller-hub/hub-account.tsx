@@ -185,7 +185,7 @@ function AccountSection({ ctx, connection }: { ctx: AccountCtx; connection: Sell
     try {
       await createBrowserClient().auth.signOut();
     } finally {
-      window.location.href = "/new";
+      window.location.href = "/";
     }
   };
   return (

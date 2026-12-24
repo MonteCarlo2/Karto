@@ -128,8 +128,8 @@ export function SiteHeader() {
       <div ref={sentinel} className={s.sentinel} aria-hidden />
       <header className={`${s.top} ${stuck ? s.stuck : ""} ${sheet ? s.opened : ""}`}>
         <div className={s.bar} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) { setDrop(null); setCo(false); setProfileOpen(false); } }} onPointerLeave={closeSoon} onPointerEnter={() => clearTimeout(timer.current)}>
-          <Link className={s.brand} href="/new#top" aria-label="KARTO, на главную" onClick={() => setSheet(false)}>
-            <img src="/brand/karto-logo-primary.svg" alt="KARTO" width={145} height={44} />
+          <Link className={s.brand} href="/#top" aria-label="KARTO, на главную" onClick={() => setSheet(false)}>
+            <img src="/karto-assets/karto-logo-primary.svg" alt="KARTO" width={145} height={44} />
           </Link>
           <nav className={s.menu} aria-label="Разделы сайта">
             {trigger("agent", "Агент")}

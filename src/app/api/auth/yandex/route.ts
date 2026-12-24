@@ -1,41 +1,39 @@
+import { randomUUID } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { getYandexRedirectUri } from "@/lib/auth/yandex-redirect-uri";
+import { acceptedRegistrationDocuments } from "@/lib/auth/registration-consent";
 
-/**
- * Базовый URL сайта. На сервере всегда должен быть продакшен-URL, не localhost.
- * redirect_uri должен ТОЧНО совпадать с Callback URL в настройках приложения в OAuth Яндекса.
- */
-function getBaseUrl(request: NextRequest): string {
-  const fromEnv = (process.env.NEXT_PUBLIC_APP_URL || "").trim().replace(/\/$/, "");
-  const origin = request.nextUrl.origin;
-  // На проде никогда не редиректим на localhost: приоритет у явного URL с сервера
-  if (fromEnv && !fromEnv.includes("localhost")) return fromEnv;
-  if (origin.includes("localhost") && fromEnv) return fromEnv;
-  return origin;
-}
-
-export async function GET(request: NextRequest) {
+async function start(request: NextRequest, documents: unknown) {
+  const configured = process.env.NEXT_PUBLIC_APP_URL?.trim();
+  const base = process.env.NODE_ENV === "production" && configured
+    ? new URL(configured).origin
+    : request.nextUrl.origin;
+  const redirectUri = getYandexRedirectUri(base);
   const clientId = process.env.YANDEX_CLIENT_ID;
-  if (!clientId) {
-    return NextResponse.json(
-      { error: "YANDEX_CLIENT_ID не настроен" },
-      { status: 500 }
-    );
+  if (!clientId || new URL(redirectUri).origin !== base) {
+    return NextResponse.json({ error: "Вход через Яндекс сейчас недоступен." }, { status: 503 });
   }
-
-  const baseUrl = getBaseUrl(request);
-  const redirectUri = getYandexRedirectUri(baseUrl);
-  const state = baseUrl;
-  const scope = "login:email login:info";
-
+  const state = randomUUID();
   const params = new URLSearchParams({
     response_type: "code",
     client_id: clientId,
     redirect_uri: redirectUri,
-    scope,
+    scope: "login:email login:info",
     state,
   });
+  const response = NextResponse.json({ url: "https://oauth.yandex.ru/authorize?" + params });
+  response.cookies.set("karto_yandex_oauth", JSON.stringify({ state, documents, expiresAt: Date.now() + 600_000 }), {
+    httpOnly: true, sameSite: "lax", secure: new URL(base).protocol === "https:",
+    maxAge: 600, path: "/api/auth",
+  });
+  return response;
+}
 
-  const authUrl = `https://oauth.yandex.ru/authorize?${params.toString()}`;
-  return NextResponse.redirect(authUrl);
+export async function POST(request: NextRequest) {
+  const body = await request.json().catch(() => null);
+  const registration = body?.register === true;
+  if (registration && !acceptedRegistrationDocuments(body?.documents)) {
+    return NextResponse.json({ error: "Для регистрации примите условия и подтвердите согласие на обработку данных." }, { status: 400 });
+  }
+  return start(request, registration ? body.documents : null);
 }

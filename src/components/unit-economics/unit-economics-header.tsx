@@ -18,7 +18,7 @@ export function UnitEconomicsHeader({
     <div className="mb-8">
       <div className="mb-6 flex items-center justify-between gap-4 border-b border-[rgba(1,20,8,0.1)] pb-4">
         <Link href="/" aria-label="На главную KARTO">
-          <Image src="/brand/karto-logo-primary.svg" alt="KARTO" width={150} height={40} className="h-9 w-auto" unoptimized />
+          <Image src="/karto-assets/karto-logo-primary.svg" alt="KARTO" width={150} height={40} className="h-9 w-auto" unoptimized />
         </Link>
         <BackToWorkshop />
       </div>

@@ -1,0 +1,92 @@
+.card {
+  position: fixed;
+  z-index: 70;
+  inset-inline: 12px;
+  bottom: max(12px, env(safe-area-inset-bottom));
+  max-width: 440px;
+  padding: 18px;
+  border: 1px solid #d9e2d5;
+  border-radius: 22px;
+  background: #fcfdf9;
+  color: #142b1e;
+  box-shadow: 0 16px 44px rgb(21 54 33 / 13%);
+  font: 400 14px/1.5 "KARTO Text", Inter, system-ui, sans-serif;
+}
+
+.headingRow {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+}
+
+.icon {
+  display: grid;
+  flex: 0 0 35px;
+  width: 35px;
+  height: 35px;
+  place-items: center;
+  border-radius: 11px;
+  background: #eaf5d8;
+  color: #244c33;
+}
+
+.heading {
+  margin: 0;
+  font: inherit;
+  font-size: 18px;
+  font-weight: 650;
+  letter-spacing: -.025em;
+}
+
+.copy {
+  margin: 10px 0 0;
+  color: #41564a;
+}
+
+.link {
+  color: #224c35;
+  text-underline-offset: 3px;
+}
+
+.actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 15px;
+}
+
+.action {
+  min-height: 42px;
+  padding: 7px 8px;
+  border: 1px solid #cddacb;
+  border-radius: 11px;
+  background: #fff;
+  color: #173c27;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.action:hover {
+  background: #edf5e9;
+}
+
+.action:focus-visible,
+.link:focus-visible {
+  outline: 2px solid #255638;
+  outline-offset: 3px;
+}
+
+.error {
+  margin: 9px 0 0;
+  color: #9a2b22;
+}
+
+@media (max-width: 355px) {
+  .actions { grid-template-columns: 1fr; }
+}
+
+@media (min-width: 640px) {
+  .card { inset-inline: 24px auto; bottom: 24px; padding: 20px; }
+}

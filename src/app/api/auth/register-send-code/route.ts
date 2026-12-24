@@ -1,3 +1,4 @@
+import { acceptedRegistrationDocuments, registrationConsentMetadata } from "@/lib/auth/registration-consent";
 import { NextRequest, NextResponse } from "next/server";
 import { createServerClient } from "@/lib/supabase/server";
 import { findAuthUserByEmail } from "@/lib/auth/find-auth-user-by-email";
@@ -19,7 +20,10 @@ export async function POST(request: NextRequest) {
     const emailRaw = typeof body.email === "string" ? body.email.trim() : "";
     const password = typeof body.password === "string" ? body.password : "";
     const name = typeof body.name === "string" ? body.name.trim() : "";
-    const emailMarketingOptIn = body.emailMarketingOptIn === true;
+    if (!acceptedRegistrationDocuments(body?.documents)) {
+      return NextResponse.json({ success: false, error: "Примите действующие условия и отдельно подтвердите согласие на обработку данных." }, { status: 400 });
+    }
+    const consent = registrationConsentMetadata(body.emailMarketingOptIn === true);
 
     if (emailRaw.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailRaw)) {
       return NextResponse.json({ success: false, error: "Введите корректный email" }, { status: 400 });
@@ -56,14 +60,10 @@ export async function POST(request: NextRequest) {
       email,
       password,
       email_confirm: false,
+      app_metadata: { registration_consent: consent },
       user_metadata: {
         name,
-        consent_personal_data: true,
-        consent_personal_data_at: new Date().toISOString(),
-        email_marketing_opt_in: emailMarketingOptIn,
-        ...(emailMarketingOptIn
-          ? { email_marketing_opt_in_at: new Date().toISOString() }
-          : {}),
+        ...consent,
         ...attributionFields,
       },
     });
@@ -100,14 +100,10 @@ export async function POST(request: NextRequest) {
 
       const { error: updErr } = await supabase.auth.admin.updateUserById(existing.id, {
         password,
+        app_metadata: { registration_consent: consent },
         user_metadata: {
           name,
-          consent_personal_data: true,
-          consent_personal_data_at: new Date().toISOString(),
-          email_marketing_opt_in: emailMarketingOptIn,
-          ...(emailMarketingOptIn
-            ? { email_marketing_opt_in_at: new Date().toISOString() }
-            : {}),
+          ...consent,
           ...attributionFields,
         },
       });
