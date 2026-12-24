@@ -13,7 +13,7 @@ import { PLAN_FAQ } from "./faq-data";
 import { BRAND_LOGO_TRIES, PLANS as REAL, type PlanId, type TariffPlan } from "@/lib/seller-hub/tariffs/plans";
 import { createBrowserClient } from "@/lib/supabase/client";
 import { autoRepliesAuthorizedFetch } from "@/lib/auto-replies/auto-replies-fetch";
-import { billingBuyPath, type BuyIntent } from "@/lib/seller-hub/tariffs/buy-intent";
+import { billingBuyPath, showPlusTrial, type BuyIntent } from "@/lib/seller-hub/tariffs/buy-intent";
 import { deviceId } from "@/lib/seller-hub/tariffs/billing-device";
 import { TRIAL_DAYS, TRIAL_PRICE_RUB } from "@/lib/seller-hub/tariffs/checkout";
 import p from "./pricing.module.css";
@@ -112,7 +112,7 @@ export function Price({ standalone = false }: { standalone?: boolean }) {
   const [year, setYear] = useState(false);
   const [open, setOpen] = useState(false);
   const calm = useCalm();
-  const [userId, setUserId] = useState<string | null>(null);
+  const [userId, setUserId] = useState<string | null | undefined>(undefined);
   const [trialUserId, setTrialUserId] = useState<string | null>(null);
 
   useEffect(() => {
@@ -160,10 +160,10 @@ export function Price({ standalone = false }: { standalone?: boolean }) {
       </Reveal>
       <div className={p.grid}>
         {PLANS.map((x, i) => {
-          const trial = x.id === "plus" && !year && userId !== null && trialUserId === userId;
+          const trial = x.id === "plus" && showPlusTrial(year, userId, trialUserId);
           const cur = trial ? TRIAL_PRICE_RUB : year ? x.year : x.month;
           const period = trial ? `за первые ${TRIAL_DAYS} дней` : x.month === 0 ? "навсегда" : "в месяц";
-          const note = trial ? `Далее ${rub(x.month)} в месяц. Отмена в кабинете.` : year ? x.noteYear : x.noteMonth;
+          const note = trial ? `Далее ${rub(x.month)} в месяц. Нужен кабинет Wildberries.` : year ? x.noteYear : x.noteMonth;
           const intent: BuyIntent | null = trial ? "trial" : x.id === "start" ? null : year ? `${x.id}-year` : x.id;
           const cta = trial ? `Попробовать за ${rub(TRIAL_PRICE_RUB)}` : year && x.id === "plus" ? "Подключить Плюс на год" : x.cta;
           const showOld = year && x.month > 0;
@@ -195,7 +195,7 @@ export function Price({ standalone = false }: { standalone?: boolean }) {
                   </AnimatePresence>
                 </div>
               </div>
-              <Link href={buyHref(intent, userId !== null)} className={p.cta}>{cta}<ArrowRight size={20} strokeWidth={2.4} aria-hidden /></Link>
+              <Link href={buyHref(intent, Boolean(userId))} className={p.cta}>{cta}<ArrowRight size={20} strokeWidth={2.4} aria-hidden /></Link>
               <div className={p.incl}>
                 <div className={p.cap}><b>{x.cap[0]}</b><span>{x.cap[1]}</span></div>
                 <h5>{x.lead}</h5>

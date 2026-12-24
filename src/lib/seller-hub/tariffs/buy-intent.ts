@@ -13,6 +13,10 @@ export function billingBuyPath(intent: BuyIntent): string {
   return "/studio/seller-hub?account=billing&buy=" + intent;
 }
 
+export function showPlusTrial(year: boolean, userId: string | null | undefined, eligibleUserId: string | null): boolean {
+  return !year && (userId === null || (userId !== undefined && userId === eligibleUserId));
+}
+
 export function resolveBuyIntent(intent: BuyIntent | null | undefined, billing: BillingView | null): BuyRequest | null {
   if (!intent || !billing?.ready) return null;
   if (intent === "trial") return billing.trial.available ? { trial: true } : null;

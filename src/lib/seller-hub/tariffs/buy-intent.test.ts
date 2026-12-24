@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { billingBuyPath, parseBuy, resolveBuyIntent } from "./buy-intent";
+import { billingBuyPath, parseBuy, resolveBuyIntent, showPlusTrial } from "./buy-intent";
 import { TRIAL_PRICE_RUB, chargeRub, type BillingView } from "./checkout";
 
 const eligible: BillingView = {
@@ -10,6 +10,17 @@ const eligible: BillingView = {
   trial: { available: true },
   payments: [],
 };
+
+test("the monthly Plus trial is advertised to guests and eligible accounts", () => {
+  assert.equal(showPlusTrial(false, null, null), true);
+  assert.equal(showPlusTrial(false, "eligible", "eligible"), true);
+  assert.equal(showPlusTrial(false, "used", null), false);
+  assert.equal(showPlusTrial(false, "already-plus", null), false);
+  assert.equal(showPlusTrial(false, "other-account", "eligible"), false);
+  assert.equal(showPlusTrial(false, undefined, null), false);
+  assert.equal(showPlusTrial(true, null, null), false);
+  assert.equal(showPlusTrial(true, "eligible", "eligible"), false);
+});
 
 test("eligible trial opens the 1 RUB checkout", () => {
   assert.deepEqual(resolveBuyIntent("trial", eligible), { trial: true });
