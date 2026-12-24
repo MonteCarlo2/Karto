@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { addPeriod, carryOverMs, chargeRub, effectiveTariff, TRIAL_PLAN } from "@/lib/seller-hub/tariffs/checkout";
-import { applyTariffPayment, processDueTariffRenewals } from "@/lib/seller-hub/tariffs/billing-server";
+import { applyTariffPayment, processDueTariffRenewals, trialAvailable } from "@/lib/seller-hub/tariffs/billing-server";
 import { PLANS } from "@/lib/seller-hub/tariffs/plans";
 import type { YooPayment } from "@/lib/yookassa";
 import { processPayment } from "./process";
@@ -151,6 +151,20 @@ test("оплата без автопродления не сохраняет с�
     assert.equal(row.next_charge_at, null);
     assert.ok(row.period_end);
   }
+});
+
+test("новый аккаунт может начать семидневную пробу до подключения Wildberries", async () => {
+  const store = fakeDb();
+  const device = "browser-example";
+  assert.deepEqual(await trialAvailable(store.db, USER, null, device), { ok: true });
+
+  const paid = payment({ payment_kind: "trial", plan: "plus", interval: "month", device }, 1);
+  assert.deepEqual(await applyTariffPayment(store.db, paid, NOW), { ok: true });
+  const row = store.tables.seller_hub_tariffs![0]!;
+  assert.equal(row.trial_ends_at, "2026-12-14T09:00:00.000Z");
+  assert.deepEqual(await trialAvailable(store.db, USER, row as never, device), { ok: false, reason: "used" });
+  assert.deepEqual(await trialAvailable(store.db, OTHER, null, device), { ok: false, reason: "device_used" });
+  assert.deepEqual(await trialAvailable(store.db, OTHER, { plan: "plus" } as never, null), { ok: false, reason: "paying" });
 });
 
 test("проба даётся один раз на карту; повтор своего же платежа пробу не отнимает", async () => {

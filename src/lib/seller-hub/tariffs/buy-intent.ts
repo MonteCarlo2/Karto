@@ -29,7 +29,6 @@ export function resolveBuyIntent(intent: BuyIntent | null | undefined, billing: 
 }
 
 export const trialReasonText: Record<TrialUnavailableReason, string> = {
-  no_cabinet: "Для пробы за 1 ₽ подключите кабинет Wildberries.",
   paying: "Проба недоступна, пока действует тариф выше «Старта».",
   used: "Проба уже использована в этом аккаунте.",
   cabinet_used: "Проба уже использована для этого кабинета Wildberries.",

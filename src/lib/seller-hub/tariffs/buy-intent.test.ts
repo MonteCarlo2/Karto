@@ -28,7 +28,7 @@ test("eligible trial opens the 1 RUB checkout", () => {
 });
 
 test("unavailable trial never opens paid checkout", () => {
-  for (const reason of ["no_cabinet", "used", "paying"] as const) {
+  for (const reason of ["used", "paying", "cabinet_used", "device_used", "unavailable"] as const) {
     assert.equal(resolveBuyIntent("trial", { ...eligible, trial: { available: false, reason } }), null);
   }
   assert.equal(resolveBuyIntent("trial", { ...eligible, ready: false }), null);

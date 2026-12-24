@@ -3,7 +3,6 @@
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { ArrowLeft, Check, Minus, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { requestAccountSection } from "./hub-account-open";
 import { resolveBuyIntent, trialUnavailableMessage, type BuyIntent } from "@/lib/seller-hub/tariffs/buy-intent";
 import { type BillingView, type Interval, TRIAL_PRICE_RUB } from "@/lib/seller-hub/tariffs/checkout";
 import { BRAND_LOGO_TRIES, PLAN_ORDER, PLANS, type PlanId, type TariffPlan } from "@/lib/seller-hub/tariffs/plans";
@@ -163,15 +162,9 @@ export function PlansDialog({ current, billing, demo, onClose, intent }: { curre
               <Term value={interval} onChange={setInterval} />
             </div>
           ) : null}
-          {trialNote && (intent === "trial" || billing?.trial.reason === "no_cabinet") ? (
+          {trialNote && intent === "trial" ? (
             <div role="status" className="mx-4 mt-4 rounded-xl border border-[#d9e3d5] bg-[#f3f8ed] px-4 py-3 text-[13px] sm:mx-6">
               <p>{trialNote}</p>
-              {billing?.ready && billing.trial.reason === "no_cabinet" ? (
-                <button type="button" className="mt-1 font-semibold underline underline-offset-2" onClick={() => {
-                  ref.current?.close();
-                  requestAccountSection("connect");
-                }}>Подключить кабинет</button>
-              ) : null}
             </div>
           ) : null}
           <ul className="hub-fade-in grid gap-3 p-4 sm:grid-cols-3 sm:p-6 sm:pt-5">

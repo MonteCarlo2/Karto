@@ -82,7 +82,7 @@ const ms = (iso?: string | null) => (iso ? Date.parse(iso) : NaN);
 export type PaymentLine = { id: string; title: string; amountRub: number; paidAt: string };
 
 /** Что экран знает об оплате: его отдаёт /api/seller-hub/billing. */
-export type TrialUnavailableReason = "used" | "paying" | "no_cabinet" | "cabinet_used" | "device_used" | "unavailable";
+export type TrialUnavailableReason = "used" | "paying" | "cabinet_used" | "device_used" | "unavailable";
 export type TrialAvailability = { available: true } | { available: false; reason: TrialUnavailableReason };
 
 export type BillingView = {

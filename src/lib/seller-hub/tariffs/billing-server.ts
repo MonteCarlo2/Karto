@@ -62,7 +62,6 @@ export async function trialAvailable(db: SupabaseClient, userId: string, row: Ta
   const current = effectiveTariff(row, Date.now());
   if (current && current.plan.id !== "start") return { ok: false, reason: "paying" };
   const keys = await trialKeys(db, userId, device);
-  if (!keys.some((k) => k.startsWith("cabinet:"))) return { ok: false, reason: "no_cabinet" };
   const { data, error } = await db.from(CLAIMS).select("key").in("key", keys);
   if (error) return { ok: false, reason: "unavailable" };
   const usedKeys = new Set((data ?? []).map(({ key }) => String(key)));

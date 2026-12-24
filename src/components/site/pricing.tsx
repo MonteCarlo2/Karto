@@ -165,7 +165,7 @@ export function Price({ standalone = false }: { standalone?: boolean }) {
           const cur = trial ? TRIAL_PRICE_RUB : year ? x.year : x.month;
           const period = trial ? `за первые ${TRIAL_DAYS} дней` : x.month === 0 ? "навсегда" : "в месяц";
           const reason = !year && x.id === "plus" && accountTrial?.available === false ? trialReasonText[accountTrial.reason] : null;
-          const note = trial ? `Далее ${rub(x.month)} в месяц. Нужен кабинет Wildberries.` : year ? x.noteYear : reason ?? x.noteMonth;
+          const note = trial ? `Далее ${rub(x.month)} в месяц. Магазин можно подключить позже.` : year ? x.noteYear : reason ?? x.noteMonth;
           const intent: BuyIntent | null = trial ? "trial" : x.id === "start" ? null : year ? `${x.id}-year` : x.id;
           const cta = trial ? `Попробовать за ${rub(TRIAL_PRICE_RUB)}` : year && x.id === "plus" ? "Подключить Плюс на год" : x.cta;
           const showOld = year && x.month > 0;
