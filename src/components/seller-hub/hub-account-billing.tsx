@@ -10,7 +10,8 @@ import { formatInt, HubButton, hubSans, hubSerif } from "./hub-ui";
 import type { BillingAction } from "./hub-account-billing-data";
 import { dayMonth, FRAMED, FRAMED_STYLE, plural } from "./hub-account-usage-hero";
 import { Help } from "./hub-account-usage-bits";
-import { PlansDialog, parseBuy, type BuyIntent } from "./hub-account-usage-plans";
+import { PlansDialog } from "./hub-account-usage-plans";
+import { parseBuy, type BuyIntent } from "@/lib/seller-hub/tariffs/buy-intent";
 import { ConfirmSheet, type MethodId, PayLogos, SavedCard } from "./hub-account-pay-ui";
 import { RING, SKIN } from "./hub-account-usage-skin";
 import type { AccountCtx } from "./hub-account";
@@ -151,14 +152,14 @@ export function HubAccountPlan({ report, billing, demo, onAction, onCancelTrial 
   useEffect(() => {
     const url = new URL(window.location.href);
     const want = parseBuy(url.searchParams.get("buy"));
-    if (!want || !billing?.ready) return;
+    if (!want || !billing) return;
     url.searchParams.delete("buy");
     window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
     // Адрес читается один раз после загрузки данных, поэтому состояние выставляем здесь.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setIntent(want);
     setPlans(true);
-  }, [billing?.ready]);
+  }, [billing]);
   const [openedAt] = useState(() => Date.now());
   const tariff = PLANS[report.plan];
   const start = report.plan === "start";

@@ -3,7 +3,9 @@
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { ArrowLeft, Check, Minus, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { type BillingView, type Interval, TRIAL_DAYS, TRIAL_PRICE_RUB } from "@/lib/seller-hub/tariffs/checkout";
+import { requestAccountSection } from "./hub-account-open";
+import { resolveBuyIntent, trialUnavailableMessage, type BuyIntent } from "@/lib/seller-hub/tariffs/buy-intent";
+import { type BillingView, type Interval, TRIAL_PRICE_RUB } from "@/lib/seller-hub/tariffs/checkout";
 import { BRAND_LOGO_TRIES, PLAN_ORDER, PLANS, type PlanId, type TariffPlan } from "@/lib/seller-hub/tariffs/plans";
 import { formatInt, HubButton, hubSans, hubSerif } from "./hub-ui";
 import { Checkout, type Choice } from "./hub-account-checkout";
@@ -77,18 +79,10 @@ const Pill = ({ text }: { text: string }) => (
   </span>
 );
 
-/** Ссылка с сайта: ?buy=trial | plus | pro | plus-year | pro-year сразу открывает нужный шаг оплаты. */
-export type BuyIntent = "trial" | "plus" | "pro" | "plus-year" | "pro-year";
-export const parseBuy = (v: string | null): BuyIntent | null => (v === "trial" || v === "plus" || v === "pro" || v === "plus-year" || v === "pro-year" ? v : null);
-
 export function PlansDialog({ current, billing, demo, onClose, intent }: { current: PlanId; billing: BillingView | null; demo: boolean; onClose: () => void; intent?: BuyIntent | null }) {
   const [interval, setInterval] = useState<Interval>(intent?.endsWith("year") ? "year" : "month");
-  const [choice, setChoice] = useState<Choice | null>(() => {
-    if (!intent || !billing?.ready) return null;
-    if (intent === "trial") return billing.trial.available ? { trial: true } : { plan: "plus", interval: "month" };
-    const [plan, term] = intent.split("-");
-    return { plan: plan === "pro" ? "pro" : "plus", interval: term === "year" ? "year" : "month" };
-  });
+  const [choice, setChoice] = useState<Choice | null>(() => resolveBuyIntent(intent, billing));
+  const trialNote = trialUnavailableMessage(billing);
   const open = Boolean(billing?.ready);
   const sub = billing?.subscription;
   const paying = sub?.state === "paid" || sub?.state === "grace";
@@ -105,7 +99,7 @@ export function PlansDialog({ current, billing, demo, onClose, intent }: { curre
     if (!open) return <Pill text={current === id ? "Вы здесь" : "Скоро"} />;
     if (same(id)) return <Pill text="Подключён" />;
     const buy = () => setChoice({ plan: id, interval });
-    if (id === "plus" && billing?.trial.available) {
+    if (id === "plus" && interval === "month" && billing?.trial.available) {
       return (
         <>
           <HubButton className="w-full" onClick={() => setChoice({ trial: true })}>
@@ -119,7 +113,7 @@ export function PlansDialog({ current, billing, demo, onClose, intent }: { curre
     }
     return (
       <HubButton className="w-full" variant={id === "plus" ? "primary" : "secondary"} onClick={buy}>
-        {paying && sub?.plan === id ? "Продлить" : "Выбрать"}
+        {paying && sub?.plan === id ? "Продлить" : id === "plus" && intent === "trial" ? "Подключить без пробы" : "Выбрать"}
       </HubButton>
     );
   };
@@ -167,6 +161,17 @@ export function PlansDialog({ current, billing, demo, onClose, intent }: { curre
           {open ? (
             <div className="flex justify-center px-4 pt-3 sm:hidden">
               <Term value={interval} onChange={setInterval} />
+            </div>
+          ) : null}
+          {trialNote && (intent === "trial" || billing?.trial.reason === "no_cabinet") ? (
+            <div role="status" className="mx-4 mt-4 rounded-xl border border-[#d9e3d5] bg-[#f3f8ed] px-4 py-3 text-[13px] sm:mx-6">
+              <p>{trialNote}</p>
+              {billing?.ready && billing.trial.reason === "no_cabinet" ? (
+                <button type="button" className="mt-1 font-semibold underline underline-offset-2" onClick={() => {
+                  ref.current?.close();
+                  requestAccountSection("connect");
+                }}>Подключить кабинет</button>
+              ) : null}
             </div>
           ) : null}
           <ul className="hub-fade-in grid gap-3 p-4 sm:grid-cols-3 sm:p-6 sm:pt-5">
@@ -225,11 +230,6 @@ export function PlansDialog({ current, billing, demo, onClose, intent }: { curre
               );
             })}
           </ul>
-          {open && billing?.trial.reason === "no_cabinet" ? (
-            <p className="px-4 pb-4 text-center text-[13px] sm:px-6" style={{ color: SKIN.muted }}>
-              Проба «Плюса» на {TRIAL_DAYS} дней за {TRIAL_PRICE_RUB} ₽ откроется после подключения кабинета.
-            </p>
-          ) : null}
           {open ? null : (
             <p className="px-4 pb-4 text-center text-[13px] sm:px-6" style={{ color: SKIN.muted }}>
               Сменить тариф можно будет, когда откроется оплата.

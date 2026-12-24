@@ -2,28 +2,15 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { autoRepliesAuthorizedFetch } from "@/lib/auto-replies/auto-replies-fetch";
-import type { BillingView, Interval, PaidPlanId } from "@/lib/seller-hub/tariffs/checkout";
+import type { BillingView } from "@/lib/seller-hub/tariffs/checkout";
+import { deviceId } from "@/lib/seller-hub/tariffs/billing-device";
+import type { BuyRequest } from "@/lib/seller-hub/tariffs/buy-intent";
 import { useSellerHubDemo } from "./demo-context";
 
 /** Оплата тарифа глазами браузера: состояние, начало оплаты, отмена и проверка платежа после возвращения. */
 
-const DEVICE_KEY = "karto.device";
 const NO_LINK = "Нет связи. Попробуйте ещё раз.";
 
-/** Номер этого браузера: проба даётся один раз на устройство. */
-export function deviceId(): string {
-  try {
-    const saved = window.localStorage.getItem(DEVICE_KEY);
-    if (saved) return saved;
-    const fresh = window.crypto.randomUUID();
-    window.localStorage.setItem(DEVICE_KEY, fresh);
-    return fresh;
-  } catch {
-    return "";
-  }
-}
-
-export type BuyRequest = { trial: true } | { plan: PaidPlanId; interval: Interval };
 export type BillingAction = "cancel" | "resume" | "forget";
 
 /** Начать оплату: при успехе браузер уходит на страницу ЮKassa. Возвращает текст ошибки. */

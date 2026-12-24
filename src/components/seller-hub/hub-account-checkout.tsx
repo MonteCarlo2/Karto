@@ -4,10 +4,11 @@ import { motion, useReducedMotion } from "framer-motion";
 import { ArrowRight, Bell, Check, CreditCard, Image as ImageIcon, Lock, type LucideIcon, MessageSquareReply, Package, PenLine, Sparkles, Zap } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
-import { addDays, addPeriod, chargeRub, type Interval, type PaidPlanId, TRIAL_DAYS, TRIAL_PLAN, TRIAL_PRICE_RUB } from "@/lib/seller-hub/tariffs/checkout";
+import { addDays, addPeriod, chargeRub, type Interval, TRIAL_DAYS, TRIAL_PLAN, TRIAL_PRICE_RUB } from "@/lib/seller-hub/tariffs/checkout";
 import { PLANS } from "@/lib/seller-hub/tariffs/plans";
 import { formatInt, HubButton, hubSerif } from "./hub-ui";
-import { startCheckout, type BuyRequest } from "./hub-account-billing-data";
+import { startCheckout } from "./hub-account-billing-data";
+import type { BuyRequest } from "@/lib/seller-hub/tariffs/buy-intent";
 import { FRAME, PayLogos } from "./hub-account-pay-ui";
 import { ResultBody } from "./hub-account-result";
 import { dayMonth, plural } from "./hub-account-usage-hero";
@@ -18,7 +19,7 @@ import { RING, SKIN } from "./hub-account-usage-skin";
  * согласие и одна кнопка. Способ оплаты и данные карты вводятся только на странице ЮKassa.
  */
 
-export type Choice = { trial: true } | { plan: PaidPlanId; interval: Interval };
+export type Choice = BuyRequest;
 
 /** Сумма не разрывается по строкам. */
 const money = (n: number) => `${formatInt(n)} ₽`.replace(/ /g, " ");

@@ -24,12 +24,16 @@ import {
   withSupabaseRetry,
 } from "@/lib/supabase/supabase-retry";
 import { redirectWithSupabaseSession } from "@/lib/auth/establish-supabase-session";
+import { billingBuyPath, parseBuy, type BuyIntent } from "@/lib/seller-hub/tariffs/buy-intent";
 
 const YANDEX_TOKEN_URL = "https://oauth.yandex.ru/token";
 const YANDEX_USER_INFO_URL = "https://login.yandex.ru/info?format=json";
 
-function loginRedirect(baseUrl: string, message: string): NextResponse {
-  const response = NextResponse.redirect(baseUrl + "/login?error=" + encodeURIComponent(message));
+function loginRedirect(baseUrl: string, message: string, buy?: BuyIntent | null): NextResponse {
+  const url = new URL("/login", baseUrl);
+  url.searchParams.set("error", message);
+  if (buy) url.searchParams.set("redirect", billingBuyPath(buy));
+  const response = NextResponse.redirect(url);
   response.cookies.set("karto_yandex_oauth", "", { path: "/api/auth", maxAge: 0 });
   return response;
 }
@@ -48,12 +52,13 @@ export async function GET(request: NextRequest) {
     ? new URL(configured).origin
     : request.nextUrl.origin;
   const raw = request.cookies.get("karto_yandex_oauth")?.value;
-  let attempt: { state?: string; documents?: unknown; expiresAt?: number } | null = null;
+  let attempt: { state?: string; documents?: unknown; buy?: unknown; expiresAt?: number } | null = null;
   try { attempt = raw ? JSON.parse(raw) : null; } catch { /* Invalid OAuth attempt. */ }
   if (!attempt?.state || !attempt.expiresAt || attempt.expiresAt <= Date.now() || attempt.state !== searchParams.get("state")) {
     return loginRedirect(baseUrl, "yandex_state");
   }
 
+  const buy = parseBuy(attempt.buy);
   const redirectUri = getYandexRedirectUri(baseUrl);
 
   if (error) {
@@ -139,7 +144,7 @@ export async function GET(request: NextRequest) {
     let isExistingUser = Boolean(existingUser?.id);
     let newUserId: string | null = existingUser?.id ?? null;
 
-    if (!existingUser && !acceptedRegistrationDocuments(attempt.documents)) return loginRedirect(baseUrl, "yandex_register");
+    if (!existingUser && !acceptedRegistrationDocuments(attempt.documents)) return loginRedirect(baseUrl, "yandex_register", buy);
     if (existingUser && !existingUser.email_confirmed_at) return loginRedirect(baseUrl, "yandex_unconfirmed");
 
     if (!existingUser) {
@@ -213,7 +218,8 @@ export async function GET(request: NextRequest) {
       }
     }
 
-    const redirectPath = isExistingUser ? "/?welcome_back=1" : "/?tour=pending";
+    const landingPath = isExistingUser ? "/?welcome_back=1" : "/?tour=pending";
+    const redirectPath = buy ? billingBuyPath(buy) : landingPath;
 
     const response = await redirectWithSupabaseSession(request, baseUrl, email, redirectPath);
     response.cookies.set("karto_yandex_oauth", "", { path: "/api/auth", maxAge: 0 });

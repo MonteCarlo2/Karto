@@ -2,8 +2,9 @@ import { randomUUID } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { getYandexRedirectUri } from "@/lib/auth/yandex-redirect-uri";
 import { acceptedRegistrationDocuments } from "@/lib/auth/registration-consent";
+import { parseBuy, type BuyIntent } from "@/lib/seller-hub/tariffs/buy-intent";
 
-async function start(request: NextRequest, documents: unknown) {
+async function start(request: NextRequest, documents: unknown, buy: BuyIntent | null) {
   const configured = process.env.NEXT_PUBLIC_APP_URL?.trim();
   const base = process.env.NODE_ENV === "production" && configured
     ? new URL(configured).origin
@@ -22,7 +23,7 @@ async function start(request: NextRequest, documents: unknown) {
     state,
   });
   const response = NextResponse.json({ url: "https://oauth.yandex.ru/authorize?" + params });
-  response.cookies.set("karto_yandex_oauth", JSON.stringify({ state, documents, expiresAt: Date.now() + 600_000 }), {
+  response.cookies.set("karto_yandex_oauth", JSON.stringify({ state, documents, buy, expiresAt: Date.now() + 600_000 }), {
     httpOnly: true, sameSite: "lax", secure: new URL(base).protocol === "https:",
     maxAge: 600, path: "/api/auth",
   });
@@ -35,5 +36,5 @@ export async function POST(request: NextRequest) {
   if (registration && !acceptedRegistrationDocuments(body?.documents)) {
     return NextResponse.json({ error: "Для регистрации примите условия и подтвердите согласие на обработку данных." }, { status: 400 });
   }
-  return start(request, registration ? body.documents : null);
+  return start(request, registration ? body.documents : null, parseBuy(body?.buy));
 }

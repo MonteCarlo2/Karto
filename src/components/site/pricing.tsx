@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { AnimatePresence, motion } from "framer-motion";
 import {
@@ -11,12 +11,17 @@ import { Accordion } from "./accordion";
 import { AskButton } from "./ask";
 import { PLAN_FAQ } from "./faq-data";
 import { BRAND_LOGO_TRIES, PLANS as REAL, type PlanId, type TariffPlan } from "@/lib/seller-hub/tariffs/plans";
+import { createBrowserClient } from "@/lib/supabase/client";
+import { autoRepliesAuthorizedFetch } from "@/lib/auto-replies/auto-replies-fetch";
+import { billingBuyPath, type BuyIntent } from "@/lib/seller-hub/tariffs/buy-intent";
+import { deviceId } from "@/lib/seller-hub/tariffs/billing-device";
+import { TRIAL_DAYS, TRIAL_PRICE_RUB } from "@/lib/seller-hub/tariffs/checkout";
 import p from "./pricing.module.css";
 
 /* Тарифы: в карточке главное общими словами, полные условия с цифрами по кнопке «Все условия». Источник цифр: plans.ts. */
 
 type Plan = {
-  id: PlanId; name: string; tag: string; sub: string; month: number; year: number; cta: string; intent: string;
+  id: PlanId; name: string; tag: string; sub: string; month: number; year: number; cta: string;
   noteMonth: string; noteYear: string; cap: [string, string]; lead: string; features: [LucideIcon, string][];
 };
 
@@ -24,7 +29,7 @@ const rub = (n: number) => `${n.toLocaleString("ru-RU").replace(/\u00a0/g, " ")}
 
 const PLANS: Plan[] = [
   {
-    id: "start", name: "Старт", tag: "Знакомство", sub: "Подключите магазин и увидите, где он теряет и где может заработать.", month: REAL.start.priceRub, year: REAL.start.yearMonthRub, cta: "Начать бесплатно", intent: "",
+    id: "start", name: "Старт", tag: "Знакомство", sub: "Подключите магазин и увидите, где он теряет и где может заработать.", month: REAL.start.priceRub, year: REAL.start.yearMonthRub, cta: "Начать бесплатно",
     noteMonth: "Без карты и без срока", noteYear: "Без карты и без срока", cap: ["до 50", "самых продающихся товаров"], lead: "Что входит",
     features: [
       [Plug, "Подключение магазина и обзор проблем"],
@@ -35,8 +40,8 @@ const PLANS: Plan[] = [
     ],
   },
   {
-    id: "plus", name: "Плюс", tag: "Агент ведёт магазин", sub: "Находит потери и упущенную прибыль каждый день. Вам остаётся нажать «да».", month: REAL.plus.priceRub, year: REAL.plus.yearMonthRub, cta: "Попробовать за 1 ₽", intent: "trial",
-    noteMonth: `Первые 7 дней за 1 ₽, дальше ${rub(REAL.plus.priceRub)} в месяц`, noteYear: `Оплата ${rub(REAL.plus.yearMonthRub * 12)} за год`, cap: ["до 150", "товаров под присмотром"], lead: "Всё из тарифа «Старт», а также",
+    id: "plus", name: "Плюс", tag: "Агент ведёт магазин", sub: "Находит потери и упущенную прибыль каждый день. Вам остаётся нажать «да».", month: REAL.plus.priceRub, year: REAL.plus.yearMonthRub, cta: "Подключить Плюс",
+    noteMonth: "Отмена в один клик", noteYear: `Оплата ${rub(REAL.plus.yearMonthRub * 12)} за год`, cap: ["до 150", "товаров под присмотром"], lead: "Всё из тарифа «Старт», а также",
     features: [
       [Gauge, "Агент без дневного предела"],
       [CalendarRange, "Планы по дням для всех товаров"],
@@ -47,7 +52,7 @@ const PLANS: Plan[] = [
     ],
   },
   {
-    id: "pro", name: "Про", tag: "Для большого каталога", sub: "Когда товаров сотни, агент тянет большой каталог так же уверенно, как маленький.", month: REAL.pro.priceRub, year: REAL.pro.yearMonthRub, cta: "Подключить Про", intent: "pro",
+    id: "pro", name: "Про", tag: "Для большого каталога", sub: "Когда товаров сотни, агент тянет большой каталог так же уверенно, как маленький.", month: REAL.pro.priceRub, year: REAL.pro.yearMonthRub, cta: "Подключить Про",
     noteMonth: "Отмена в один клик", noteYear: `Оплата ${rub(REAL.pro.yearMonthRub * 12)} за год`, cap: ["до 500", "товаров под присмотром"], lead: "Всё из тарифа «Плюс», а также",
     features: [
       [Layers, "Каталог более чем втрое больше"],
@@ -82,8 +87,11 @@ function conditions(x: TariffPlan): Row[] {
   ];
 }
 
-/** Кнопка тарифа ведёт во вход и после него сразу в окно оплаты в кабинете. */
-const buyHref = (intent: string) => (intent ? `/login?redirect=${encodeURIComponent(`/studio/seller-hub?account=billing&buy=${intent}`)}` : "/login");
+function buyHref(intent: BuyIntent | null, signedIn: boolean) {
+  if (!intent) return signedIn ? "/studio/seller-hub?entry=agent" : "/login";
+  const path = billingBuyPath(intent);
+  return signedIn ? path : "/login?redirect=" + encodeURIComponent(path);
+}
 
 const GUARANTEES: [LucideIcon, string, string][] = [
   [WalletCards, "Сумма и дата видны заранее", "До оплаты вы видите, сколько и когда спишется."],
@@ -104,6 +112,36 @@ export function Price({ standalone = false }: { standalone?: boolean }) {
   const [year, setYear] = useState(false);
   const [open, setOpen] = useState(false);
   const calm = useCalm();
+  const [userId, setUserId] = useState<string | null>(null);
+  const [trialUserId, setTrialUserId] = useState<string | null>(null);
+
+  useEffect(() => {
+    const { data } = createBrowserClient().auth.onAuthStateChange((_event, session) => {
+      setUserId(session?.user.id ?? null);
+      if (!session) setTrialUserId(null);
+    });
+    return () => data.subscription.unsubscribe();
+  }, []);
+
+  useEffect(() => {
+    if (!userId) return;
+    let active = true;
+    async function loadOffer(accountId: string) {
+      try {
+        const query = new URLSearchParams({ view: "offer", device: deviceId() });
+        const response = await autoRepliesAuthorizedFetch("/api/seller-hub/billing?" + query, {
+          expectedUserId: accountId, cache: "no-store", timeoutMs: 12_000, retries: 0,
+        });
+        const offer = response.ok ? await response.json() : null;
+        if (active) setTrialUserId(offer?.available === true ? accountId : null);
+      } catch {
+        if (active) setTrialUserId(null);
+      }
+    }
+    void loadOffer(userId);
+    return () => { active = false; };
+  }, [userId]);
+
   return (
     <section className={p.section} id="price" aria-labelledby="pr-h">
       <Reveal className={p.head}>
@@ -122,7 +160,12 @@ export function Price({ standalone = false }: { standalone?: boolean }) {
       </Reveal>
       <div className={p.grid}>
         {PLANS.map((x, i) => {
-          const cur = year ? x.year : x.month;
+          const trial = x.id === "plus" && !year && userId !== null && trialUserId === userId;
+          const cur = trial ? TRIAL_PRICE_RUB : year ? x.year : x.month;
+          const period = trial ? `за первые ${TRIAL_DAYS} дней` : x.month === 0 ? "навсегда" : "в месяц";
+          const note = trial ? `Далее ${rub(x.month)} в месяц. Отмена в кабинете.` : year ? x.noteYear : x.noteMonth;
+          const intent: BuyIntent | null = trial ? "trial" : x.id === "start" ? null : year ? `${x.id}-year` : x.id;
+          const cta = trial ? `Попробовать за ${rub(TRIAL_PRICE_RUB)}` : year && x.id === "plus" ? "Подключить Плюс на год" : x.cta;
           const showOld = year && x.month > 0;
           return (
             <motion.article
@@ -141,18 +184,18 @@ export function Price({ standalone = false }: { standalone?: boolean }) {
                       <motion.b key={cur} {...swap(calm)}>{rub(cur)}</motion.b>
                     </AnimatePresence>
                   </span>
-                  <span className={p.per}>{x.month === 0 ? "навсегда" : "в месяц"}</span>
+                  <span className={p.per}>{period}</span>
                   <AnimatePresence initial={false}>
                     {showOld && <motion.s key="old" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.3 }}>{rub(x.month)}</motion.s>}
                   </AnimatePresence>
                 </div>
                 <div className={p.note}>
                   <AnimatePresence mode="popLayout" initial={false}>
-                    <motion.small key={year ? "y" : "m"} {...swap(calm)}>{year ? x.noteYear : x.noteMonth}</motion.small>
+                    <motion.small key={note} {...swap(calm)}>{note}</motion.small>
                   </AnimatePresence>
                 </div>
               </div>
-              <Link href={buyHref(x.intent === "pro" && year ? "pro-year" : x.intent)} className={p.cta}>{x.cta}<ArrowRight size={20} strokeWidth={2.4} aria-hidden /></Link>
+              <Link href={buyHref(intent, userId !== null)} className={p.cta}>{cta}<ArrowRight size={20} strokeWidth={2.4} aria-hidden /></Link>
               <div className={p.incl}>
                 <div className={p.cap}><b>{x.cap[0]}</b><span>{x.cap[1]}</span></div>
                 <h5>{x.lead}</h5>

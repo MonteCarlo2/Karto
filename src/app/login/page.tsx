@@ -17,6 +17,7 @@ import {
 } from "@/lib/welcome-perks/client-fingerprint";
 import { WELCOME_PERKS_NOTICE_STORAGE_KEY } from "@/lib/welcome-perks/constants";
 import { armProductTourPending } from "@/lib/onboarding/product-tour-storage";
+import { parseBuy } from "@/lib/seller-hub/tariffs/buy-intent";
 
 const AUTH_API_TIMEOUT_MS = 90_000;
 
@@ -471,7 +472,9 @@ function LoginContent() {
       /* fail-open: OAuth без cookie */
     }
     try {
-      const response = await fetchAuthApi("/api/auth/yandex", { register: !isLogin, documents: registrationDocuments() });
+      const [path, query] = redirectAfterAuth.split("?", 2);
+      const buy = path === "/studio/seller-hub" ? parseBuy(new URLSearchParams(query).get("buy")) : null;
+      const response = await fetchAuthApi("/api/auth/yandex", { register: !isLogin, documents: registrationDocuments(), buy });
       const data = await response.json();
       if (!response.ok || !data.url) {
         setError(data.error || "Вход через Яндекс сейчас недоступен.");

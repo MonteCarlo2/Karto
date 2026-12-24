@@ -22,10 +22,15 @@ export async function GET(request: NextRequest) {
 
   let row = await readTariffRow(db, userId);
   const ready = (await billingReady(db)) && yooConfigured();
+  const browserDevice = device(request.nextUrl.searchParams.get("device"));
+  if (request.nextUrl.searchParams.get("view") === "offer") {
+    const available = ready && (await trialAvailable(db, userId, row, browserDevice)).ok;
+    return NextResponse.json({ available }, { headers: { "Cache-Control": "private, no-store" } });
+  }
   if (row && ready) row = await syncTrialBonus(db, userId, row);
   const [history, trial] = await Promise.all([
     db.from("influencer_payment_events").select("payment_id, payment_kind, amount_rub, paid_at").eq("user_id", userId).order("paid_at", { ascending: false }).limit(50),
-    ready ? trialAvailable(db, userId, row, device(request.nextUrl.searchParams.get("device"))) : Promise.resolve({ ok: false as const, reason: "used" as const }),
+    ready ? trialAvailable(db, userId, row, browserDevice) : Promise.resolve({ ok: false as const, reason: "used" as const }),
   ]);
   const now = effectiveTariff(row, Date.now());
   const ids = (history.data ?? []).map((p) => p.payment_id as string);
